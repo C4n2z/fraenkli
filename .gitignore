@@ -1,0 +1,27 @@
+# Abhängigkeiten (werden mit npm neu installiert)
+node_modules/
+
+# Secrets und lokale Konfiguration: NIE ins Repo
+.env
+.env.*
+!.env.example
+
+# Daten: echte Finanzdaten gehören nicht ins Repo
+data/
+*.db
+*.sqlite
+*.sql
+*.bak
+
+# Logs
+*.log
+logs/
+
+# Build-Ergebnisse
+dist/
+coverage/
+
+# Betriebssystem und Editor
+Thumbs.db
+.DS_Store
+.vscode/
