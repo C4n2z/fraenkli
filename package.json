@@ -1,0 +1,18 @@
+{
+  "name": "fraenkli",
+  "version": "0.1.0",
+  "description": "Haushaltsbudget-App für zwei Personen",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
