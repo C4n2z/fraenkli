@@ -11,7 +11,7 @@ Geplanter Stack: Node.js, Express, serverseitig gerendertes HTML, SQL-Datenbank.
 - Kleine Schritte: ein Pull Request pro Aufgabe, in 10 bis 15 Minuten prüfbar.
 - Vor dem Bauen einen kurzen Plan zeigen und auf Freigabe warten.
 - Commit-Nachrichten: kurz, auf Deutsch, als Befehl formuliert (z. B. «Startseite hinzufügen»).
-- Pull-Request-Beschreibung immer mit: Was, Warum, Wie getestet, Risiken.
+- Pull-Request-Beschreibung immer nach der Vorlage .github/pull_request_template.md, mit den Überschriften ## Was, ## Warum, ## Wie getestet und ## Risiken / offene Punkte.
 - Änderungen so erklären, dass ein Einsteiger sie versteht.
 
 ## Sicherheit
