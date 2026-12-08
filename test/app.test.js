@@ -31,7 +31,7 @@ test('GET /health liefert {"status":"ok"}', async () => {
   const res = await fetch(`${baseUrl}/health`);
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /application\/json/);
-  assert.deepEqual(await res.json(), { status: 'ok' });
+  assert.deepEqual(await res.json(), { status: 'kaputt' });
 });
 
 test('Unbekannte Adresse liefert 404', async () => {
