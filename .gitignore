@@ -8,10 +8,15 @@ node_modules/
 
 # Daten: echte Finanzdaten gehören nicht ins Repo
 data/
+dumps/
 *.db
 *.sqlite
 *.sql
+*.dump
 *.bak
+
+# Ausnahme: Migrationsdateien (nur Tabellenstruktur, keine echten Daten) gehören ins Repo
+!migrations/*.sql
 
 # Logs
 *.log
