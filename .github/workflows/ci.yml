@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v6
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Pakete installieren
+        run: npm ci
+
+      - name: Herkunft der Pakete prüfen
+        run: npm audit signatures
+
+      - name: Bekannte Sicherheitslücken prüfen
+        run: npm audit --audit-level=high
+
+      - name: Tests ausführen
+        run: npm test
+
+  pr-beschreibung:
+    name: PR-Beschreibung
+    runs-on: ubuntu-latest
+    steps:
+      - name: Was, Warum und Wie getestet prüfen
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          for h in "## Was" "## Warum" "## Wie getestet"; do
+            if ! printf '%s\n' "$BODY" | grep -qF "$h"; then
+              echo "::error::Überschrift fehlt: $h"
+              exit 1
+            fi
+          done
+          inhalt=$(printf '%s\n' "$BODY" | sed 's/<!--.*-->//g' | grep -v '^##' | tr -d '[:space:]')
+          if [ -z "$inhalt" ]; then
+            echo "::error::Die Beschreibung ist leer. Bitte Was, Warum und Wie getestet ausfüllen."
+            exit 1
+          fi
+          echo "Beschreibung ist vollständig."
