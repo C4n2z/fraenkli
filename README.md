@@ -4,7 +4,7 @@ Haushaltsbudget-App für zwei Personen: Einkommen und Ausgaben erfassen und ausw
 
 ## Status
 
-In Entwicklung. Lernprojekt für den Weg vom Repository bis zum Betrieb.
+In Entwicklung. Die erste Version läuft lokal; die Auslieferung in die Cloud folgt.
 
 ## Lokal starten
 
