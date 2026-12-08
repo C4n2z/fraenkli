@@ -41,7 +41,12 @@ jobs:
       - name: Was, Warum und Wie getestet prüfen
         env:
           BODY: ${{ github.event.pull_request.body }}
+          AUTOR: ${{ github.event.pull_request.user.login }}
         run: |
+          if [ "$AUTOR" = "dependabot[bot]" ]; then
+            echo "PR von Dependabot: Prüfung der Beschreibung entfällt."
+            exit 0
+          fi
           for h in "## Was" "## Warum" "## Wie getestet"; do
             if ! printf '%s\n' "$BODY" | grep -qF "$h"; then
               echo "::error::Überschrift fehlt: $h"
