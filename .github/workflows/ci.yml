@@ -59,3 +59,22 @@ jobs:
             exit 1
           fi
           echo "Beschreibung ist vollständig."
+          
+  alle-pruefungen:
+    name: Alle Prüfungen
+    if: always()
+    needs: [tests, pr-beschreibung]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ergebnisse aller Prüfungen auswerten
+        env:
+          ERGEBNISSE: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Ergebnisse: $ERGEBNISSE"
+          for ergebnis in $ERGEBNISSE; do
+            if [ "$ergebnis" != "success" ]; then
+              echo "Mindestens eine Prüfung war nicht erfolgreich: $ergebnis"
+              exit 1
+            fi
+          done
+          echo "Alle Prüfungen erfolgreich."
