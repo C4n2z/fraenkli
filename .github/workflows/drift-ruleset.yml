@@ -1,0 +1,32 @@
+name: Drift-Prüfung Ruleset
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: Ruleset-Drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Aktives Ruleset mit Vorlage vergleichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/rulesets/28920022" \
+            | jq -S 'del(.id, .node_id, .created_at, .updated_at, ._links, .source, .source_type, .current_user_can_bypass)' \
+            > aktiv.json
+          jq -S . .github/rulesets/main-schutz.json > vorlage.json
+          if diff -u vorlage.json aktiv.json; then
+            echo "Ruleset stimmt mit der Vorlage überein."
+          else
+            echo "::error::Das aktive Ruleset weicht von .github/rulesets/main-schutz.json ab."
+            exit 1
+          fi
