@@ -12,13 +12,13 @@ jobs:
   drift:
     name: Ruleset-Drift
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.RULESET_READ_TOKEN }}
+      REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v7
 
       - name: Aktives Ruleset mit Vorlage vergleichen
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
         run: |
           gh api "repos/$REPO/rulesets/28920022" \
             | jq -S 'del(.id, .node_id, .created_at, .updated_at, ._links, .source, .source_type, .current_user_can_bypass)' \
@@ -28,5 +28,22 @@ jobs:
             echo "Ruleset stimmt mit der Vorlage überein."
           else
             echo "::error::Das aktive Ruleset weicht von .github/rulesets/main-schutz.json ab."
+            exit 1
+          fi
+
+      - name: Ablaufdatum des Tokens prüfen
+        if: always()
+        run: |
+          ablauf=$(gh api -i "repos/$REPO/rulesets/28920022" \
+            | grep -i '^github-authentication-token-expiration:' \
+            | cut -d' ' -f2- | tr -d '\r')
+          if [ -z "$ablauf" ]; then
+            echo "::warning::Ablaufdatum des Tokens nicht gefunden."
+            exit 0
+          fi
+          tage=$(( ( $(date -d "$ablauf" +%s) - $(date +%s) ) / 86400 ))
+          echo "Token läuft ab am $ablauf (noch $tage Tage)."
+          if [ "$tage" -lt 14 ]; then
+            echo "::error::RULESET_READ_TOKEN läuft in $tage Tagen ab. Bitte erneuern (siehe Secrets-Register in Confluence)."
             exit 1
           fi
