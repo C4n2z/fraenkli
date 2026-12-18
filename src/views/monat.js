@@ -1,0 +1,109 @@
+// Seite «Monatsansicht»: Soll, Ist und Übrig aller Posten eines Monats.
+//
+// Kopfbereich: Monat mit Blättern, die Summe «Übrig» gross, darunter die
+// Kacheln «Geplant» (Summe Soll) und «Ausgegeben» (Summe Ist).
+// Blatt: Hauptknopf, danach eine Zeile pro Posten.
+//
+// Alles, was von aussen kommt (Namen), geht durch escapeHtml.
+
+const { escapeHtml } = require('./html');
+const { seite } = require('./layout');
+const { anfangsbuchstabe } = require('./budgetposten');
+const { betragFormatieren } = require('../betrag');
+const { monatAnzeigen, monatVerschieben } = require('../monat');
+
+// Nachbarmonat oder null, wenn es keinen mehr gibt (nach 9999-12 oder vor
+// 1000-01). So stürzt die Seite am Rand nicht ab.
+function nachbarmonat(monat, anzahl) {
+  try {
+    return monatVerschieben(monat, anzahl);
+  } catch {
+    return null;
+  }
+}
+
+// Pfeil zum Blättern. Fehlt der Monat, steht ein leerer Platzhalter gleicher
+// Breite da: kein Link, nicht mit der Tastatur erreichbar, für Screenreader
+// versteckt.
+function pfeil(ziel, zeichen, text) {
+  if (!ziel) return `<span class="blaettern" aria-hidden="true"></span>`;
+  const beschriftung = `${text}: ${monatAnzeigen(ziel)}`;
+  return `<a class="blaettern" href="/monat/${ziel}" aria-label="${beschriftung}"><span aria-hidden="true">${zeichen}</span></a>`;
+}
+
+function kachel(titel, betrag) {
+  return `<div class="kachel">
+          <span class="kachel-titel">${titel}</span>
+          <span class="kachel-betrag">${escapeHtml(betragFormatieren(betrag))}</span>
+        </div>`;
+}
+
+function kopfbereich(monat, summe) {
+  const ueberschritten = summe.uebrig.rappen < 0
+    ? `\n      <p class="kopf-hinweis">überschritten</p>`
+    : '';
+  return `<div class="monat-wahl">
+        ${pfeil(nachbarmonat(monat, -1), '‹', 'Vormonat')}
+        <h1 class="monat-titel">${monatAnzeigen(monat)}</h1>
+        ${pfeil(nachbarmonat(monat, 1), '›', 'Folgemonat')}
+      </div>
+      <p class="kopf-zahl-titel">Übrig</p>
+      <p class="kopf-zahl">${escapeHtml(betragFormatieren(summe.uebrig))}</p>${ueberschritten}
+      <div class="kacheln">
+        ${kachel('Geplant', summe.soll)}
+        ${kachel('Ausgegeben', summe.ist)}
+      </div>`;
+}
+
+// Balken: Anteil Ist am Soll. Als SVG mit width-Attribut, weil die CSP
+// Inline-Styles verbietet. Für Screenreader versteckt: der Text darunter
+// nennt die Zahlen.
+function balken(anteil) {
+  const prozent = Math.round(anteil * 1000) / 10;
+  return `<svg class="balken" width="100%" height="6" aria-hidden="true" focusable="false"><rect class="balken-leer" width="100%" height="6" rx="3"/><rect class="balken-voll" width="${prozent}%" height="6" rx="3"/></svg>`;
+}
+
+// «CHF 645.00 von CHF 600.00». Ohne Ist steht laut Spec «–»; Screenreader
+// hören stattdessen «noch nichts eingetragen».
+function nebenzeile(zeile) {
+  const ist = zeile.ist
+    ? escapeHtml(betragFormatieren(zeile.ist))
+    : `<span aria-hidden="true">–</span><span class="nur-vorlesen">noch nichts eingetragen</span>`;
+  const zusatz = zeile.ueberschritten ? ' · überschritten' : '';
+  return `<span class="nur-vorlesen">Ausgegeben: </span>${ist} von ${escapeHtml(betragFormatieren(zeile.soll))}${zusatz}`;
+}
+
+// Eine Zeile pro Posten. In diesem Teil noch nicht antippbar: das Eintragen
+// des Ist kommt erst (Spec 002, Teil B2).
+function postenZeile(zeile) {
+  const klasse = zeile.ueberschritten ? 'posten posten-ueberschritten' : 'posten';
+  return `      <li class="${klasse}">
+        <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(zeile.posten.name))}</span>
+        <span class="posten-text">
+          <span class="posten-kopf"><span class="posten-name">${escapeHtml(zeile.posten.name)}</span> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${escapeHtml(betragFormatieren(zeile.uebrig))}</span></span>
+          ${balken(zeile.anteil)}
+          <span class="posten-neben">${nebenzeile(zeile)}</span>
+        </span>
+      </li>`;
+}
+
+// monat:      'JJJJ-MM' (schon geprüft)
+// uebersicht: Ergebnis von monatsUebersicht (src/monatsansicht.js)
+function seiteMonat({ monat, uebersicht }) {
+  const hauptknopf = `    <a class="knopf knopf-haupt" href="/budgetposten/neu"><span class="knopf-plus" aria-hidden="true">+</span>Neuer Budgetposten</a>`;
+  const liste = uebersicht.zeilen.length
+    ? `    <div class="spaltenkopf" aria-hidden="true"><span>Posten</span><span>Übrig</span></div>
+    <ul class="postenliste postenliste-monat">
+${uebersicht.zeilen.map(postenZeile).join('\n')}
+    </ul>`
+    : `    <p class="nebentext">In diesem Monat gibt es keine Budgetposten.</p>`;
+
+  return seite({
+    titel: monatAnzeigen(monat),
+    kopf: kopfbereich(monat, uebersicht.summe),
+    aktiv: 'uebersicht',
+    inhalt: `${hauptknopf}\n${liste}`,
+  });
+}
+
+module.exports = { seiteMonat };

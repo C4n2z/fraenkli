@@ -5,8 +5,8 @@
    - Text #1A202C auf Weiss 16.3:1
    - Nebentext #4A5568 auf Weiss 7.5:1            auch inaktive Navigation
    - Überschritten/Fehler #9B2C2C auf Weiss 7.5:1, auf #FDE8E8 ca. 6.3:1
-   Seitentitel im Kopf: 22 px fett. Diese Grösse steht nicht in der Liste von
-   docs/design.md; Unterseiten haben keine grosse Zahl (die kommt mit PR B). */
+   Seitentitel im Kopf: 22 px fett (Unterseiten). Die Monatsansicht hat statt
+   des Seitentitels den Monat (16 px halbfett) und die grosse Zahl (46 px). */
 
 :root {
   --blau-hell: #1d4ed8;
@@ -20,6 +20,7 @@
   --linie: #e2e8f0;
   --fehler-text: #9b2c2c;
   --fehler-flaeche: #fde8e8;
+  --fehler-balken: #c05621;
   --spalte: 560px;
   --abstand: 1rem;
   --nav-hoehe: 64px;
@@ -81,7 +82,9 @@ a {
 .kopfzeile-inhalt {
   max-width: var(--spalte);
   margin: 0 auto;
-  padding: 0.5rem var(--rand-rechts) 1.25rem var(--rand-links);
+  /* Oben mindestens so viel Platz wie die Kamera-Aussparung auf iPhones
+     (nötig wegen viewport-fit=cover). */
+  padding: max(0.5rem, env(safe-area-inset-top)) var(--rand-rechts) 1.25rem var(--rand-links);
 }
 
 .kopfzeile :focus-visible {
@@ -99,6 +102,97 @@ a {
   margin: 0.25rem 0 0;
   font-size: 14px;
   color: rgb(255 255 255 / 0.9);
+}
+
+/* Kopf der Monatsansicht: Monat mit Blättern mittig (so liegt das Glanzlicht
+   oben rechts nie hinter Text oder Pfeilen), grosse Zahl, zwei Kacheln. */
+
+.monat-wahl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.kopfzeile .monat-titel {
+  min-width: 9.5rem;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.blaettern {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--weiss);
+  font-size: 1.75rem;
+  line-height: 1;
+  text-decoration: none;
+}
+
+a.blaettern:hover {
+  background: rgb(255 255 255 / 0.15);
+}
+
+.kopf-zahl-titel {
+  margin: 1rem 0 0;
+  font-size: 13px;
+  text-align: center;
+  color: rgb(255 255 255 / 0.9);
+}
+
+/* Höchstens 46 px; auf schmalen Handys kleiner, damit nichts überläuft. */
+.kopf-zahl {
+  margin: 0;
+  font-size: clamp(28px, 10vw, 46px);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.kopf-hinweis {
+  margin: 0.25rem 0 0;
+  font-size: 13px;
+  text-align: center;
+}
+
+.kacheln {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+/* Infokacheln: dunkles Blau, halbtransparent, feiner heller Rand. Weisser
+   Text bleibt dadurch mindestens so kontrastreich wie auf #1D4ED8 (6.7:1). */
+.kachel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 14px;
+  background: rgb(30 58 138 / 0.55);
+}
+
+.kachel-titel {
+  font-size: 12px;
+  color: rgb(255 255 255 / 0.9);
+}
+
+.kachel-betrag {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .logo {
@@ -265,6 +359,63 @@ a {
 .posten-neben {
   font-size: 13px;
   color: var(--nebentext);
+}
+
+/* Monatsansicht: Spaltenkopf, Balken und überschrittene Posten. */
+
+.spaltenkopf {
+  display: flex;
+  justify-content: space-between;
+  margin: 1.25rem 0 0;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--linie);
+  font-size: 13px;
+  color: var(--nebentext);
+}
+
+.postenliste-monat {
+  margin-top: 0;
+}
+
+.balken {
+  display: block;
+  margin: 0.375rem 0 0.25rem;
+}
+
+.balken-leer {
+  fill: var(--linie);
+}
+
+.balken-voll {
+  fill: var(--hauptblau);
+}
+
+/* Überschritten: ruhig, ohne Ausrufezeichen (Leitsatz 10). Dazu steht im
+   Text das Wort «überschritten», damit es nicht nur an der Farbe hängt. */
+.posten-ueberschritten .kreis {
+  background: var(--fehler-flaeche);
+  color: var(--fehler-text);
+}
+
+.posten-ueberschritten .betrag {
+  color: var(--fehler-text);
+}
+
+.posten-ueberschritten .balken-voll {
+  fill: var(--fehler-balken);
+}
+
+/* Nur für Screenreader: unsichtbar, aber vorgelesen. */
+.nur-vorlesen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Formular */

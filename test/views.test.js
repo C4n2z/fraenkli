@@ -107,3 +107,10 @@ test('anfangsbuchstabe nimmt das erste Zeichen gross, auch Umlaut oder Emoji', (
   assert.equal(anfangsbuchstabe('übrige'), 'Ü');
   assert.equal(anfangsbuchstabe('🎬 Kino'), '🎬');
 });
+
+test('seite mit kopf: eigener Kopfbereich statt Titel, Titel nur im Browser-Tab', () => {
+  const html = seite({ titel: 'Dezember 2026', kopf: '<h1 class="monat-titel">Dezember 2026</h1>', inhalt: '' });
+  assert.match(html, /<title>Dezember 2026 – Fränkli<\/title>/);
+  assert.match(html, /<h1 class="monat-titel">Dezember 2026<\/h1>/);
+  assert.equal(html.match(/<h1/g).length, 1);
+});
