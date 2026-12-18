@@ -1,5 +1,10 @@
 # CLAUDE.md – Regeln für Fränkli
 
+## Sprache
+- Antworte Can immer auf Deutsch, auch in Zwischenmeldungen.
+- Schweizer Schreibweise: immer «ss», nie «ß».
+- Code-Namen dürfen deutsch bleiben wie bisher (zum Beispiel betragLesen).
+
 ## Projekt
 Fränkli ist eine private Haushaltsbudget-App für zwei Personen: Einkommen und Ausgaben erfassen und auswerten.
 Die App verarbeitet sensible Finanzdaten. Sicherheit und Datenschutz haben Vorrang vor Geschwindigkeit.
