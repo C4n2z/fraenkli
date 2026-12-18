@@ -1,0 +1,145 @@
+/* Gestaltung von Fränkli.
+   Leitsätze: docs/design.md. Farben und Kontraste (WCAG, nachgerechnet):
+   - Weiss #FFFFFF              Seitenhintergrund
+   - Babyblau #DCEEFB           Flächen (Kopfzeile, später Karten)
+   - Mittelblau #2B6CB0         Hauptknopf, Links, Fokus  (5.42:1 auf Weiss)
+   - Dunkelblau #2C5282         Links auf Babyblau, Hover (6.70:1 auf Babyblau)
+   - Fast-Schwarz #1A202C       Text (16.32:1 auf Weiss, 13.73:1 auf Babyblau)
+   - Grau #4A5568               Nebentext (7.53:1 auf Weiss)
+   Mittelblau auf Babyblau hat nur 4.56:1. Deshalb dort Dunkelblau für Text. */
+
+:root {
+  --weiss: #ffffff;
+  --babyblau: #dceefb;
+  --mittelblau: #2b6cb0;
+  --dunkelblau: #2c5282;
+  --text: #1a202c;
+  --grau: #4a5568;
+  --rundung: 8px;
+  --abstand: 1rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* Verhindert, dass Handys im Querformat die Schrift vergrössern. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--weiss);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* Kopfzeile */
+
+.kopfzeile {
+  background: var(--babyblau);
+}
+
+.kopfzeile-inhalt {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.5rem var(--abstand);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand);
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: none;
+  border-radius: var(--rundung);
+}
+
+.logo-muenze {
+  flex: none;
+}
+
+.logo-text {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* Inhalt: auf dem Handy volle Breite, auf dem Laptop breiter Rand. */
+
+.inhalt {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem var(--abstand) 3rem;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  margin: 0 0 var(--abstand);
+}
+
+p {
+  margin: 0 0 var(--abstand);
+}
+
+a {
+  color: var(--mittelblau);
+}
+
+a:hover {
+  color: var(--dunkelblau);
+}
+
+/* Fokus immer gut sichtbar, auch für die Tastatur. */
+
+:focus-visible {
+  outline: 3px solid var(--mittelblau);
+  outline-offset: 2px;
+}
+
+/* Knöpfe (auch Links, die wie Knöpfe aussehen) */
+
+.knopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.625rem 1.25rem;
+  border: 2px solid transparent;
+  border-radius: var(--rundung);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.knopf-haupt {
+  background: var(--mittelblau);
+  color: var(--weiss);
+}
+
+.knopf-haupt:hover {
+  background: var(--dunkelblau);
+  color: var(--weiss);
+}
+
+/* Handy zuerst: Hauptknöpfe über die volle Breite, gut mit dem Daumen
+   erreichbar. Ab Laptop-Breite nur so breit wie nötig. */
+
+@media (max-width: 40rem) {
+  .knopf-haupt {
+    width: 100%;
+  }
+}
