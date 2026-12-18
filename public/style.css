@@ -223,6 +223,40 @@ a {
   overflow-wrap: anywhere;
 }
 
+/* Die ganze Zeile ist antippbar, der Link sitzt auf dem Namen: Eine
+   unsichtbare Fläche (::after) legt sich über die ganze Zeile. Der Name ist
+   Hauptblau, damit man auch ohne Maus sieht, dass man tippen kann. */
+.posten {
+  position: relative;
+}
+
+.posten-link {
+  color: var(--hauptblau);
+  text-decoration: none;
+}
+
+.posten-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.posten-link:hover {
+  text-decoration: underline;
+}
+
+/* Fokusring um die ganze antippbare Zeile. Browser ohne :has zeigen den
+   Ring am Namen. */
+.posten:has(.posten-link:focus-visible) {
+  outline: 3px solid var(--hauptblau);
+  outline-offset: 2px;
+  border-radius: 16px;
+}
+
+.posten:has(.posten-link:focus-visible) .posten-link:focus-visible {
+  outline: none;
+}
+
 .betrag {
   flex: none;
   font-variant-numeric: tabular-nums;
@@ -343,6 +377,42 @@ a {
 
 .link-zurueck:hover {
   text-decoration: underline;
+}
+
+/* «Posten löschen» auf der Bearbeiten-Seite: abgetrennt und zurückhaltend
+   (Leitsatz 5), gleicher Aufbau wie «Abbrechen», nur rötlich (7.5:1). */
+.trenner {
+  margin: 1.5rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--linie);
+}
+
+.link-loeschen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--fehler-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link-loeschen:hover {
+  text-decoration: underline;
+}
+
+/* Löschknopf auf der Bestätigungsseite. Die Aktion löscht endgültig, darum
+   hebt sie sich farblich vom normalen Speichern (Babyblau) ab, bleibt aber
+   hell und ruhig (Leitsatz 10). #9B2C2C auf #FDE8E8 ca. 6.3:1, auf #FBD5D5
+   ca. 5.6:1. */
+.knopf-loeschen {
+  background: var(--fehler-flaeche);
+  color: var(--fehler-text);
+  margin-bottom: 0.25rem;
+}
+
+.knopf-loeschen:hover {
+  background: #fbd5d5;
 }
 
 /* Navigation unten, fest, in der gleichen Spalte wie das Blatt. */

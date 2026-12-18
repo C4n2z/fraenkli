@@ -75,7 +75,10 @@ test('Kriterium 1: «Miete» monatlich ab Dezember 2026 wird gespeichert und ang
 
   const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
   // Leerzeichen zwischen Name und Betrag, damit beides nie zusammenklebt.
-  assert.match(body, /<span class="posten-name">Miete<\/span> <span class="betrag">CHF 1&#39;500.00<\/span>/);
+  assert.match(
+    body,
+    /<a class="posten-name posten-link" href="\/budgetposten\/[0-9a-f-]+\/bearbeiten">Miete<\/a> <span class="betrag">CHF 1&#39;500.00<\/span>/,
+  );
   assert.match(body, /Jeden Monat/);
   assert.match(body, /<p class="kopf-nebeninfo">1 Posten<\/p>/);
 
@@ -210,7 +213,9 @@ test('Liste: alphabetisch, Beträge im Format CHF, geplante Änderung sichtbar (
   });
 
   const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
-  const namen = [...body.matchAll(/<span class="posten-name">([^<]*)<\/span>/g)].map((m) => m[1]);
+  const namen = [...body.matchAll(/<a class="posten-name posten-link" href="[^"]*">([^<]*)<\/a>/g)].map(
+    (m) => m[1],
+  );
   assert.deepEqual(namen, ['lebensmittel', 'Miete', 'Streaming']);
   assert.match(body, /CHF 25.90/);
   assert.match(body, /CHF 1&#39;500.00/);

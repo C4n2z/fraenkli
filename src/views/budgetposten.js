@@ -1,5 +1,5 @@
-// Seiten für Budgetposten: Liste und Formular «Neuer Budgetposten».
-// Bearbeiten und Löschen folgen in Teil A2c.
+// Seiten für Budgetposten: Liste, Formular «Neuer Budgetposten»,
+// Formular «Budgetposten bearbeiten» und Bestätigung «Posten löschen?».
 //
 // Alles, was von aussen kommt (Namen, Eingaben), geht durch escapeHtml.
 
@@ -8,6 +8,18 @@ const { seite } = require('./layout');
 const { betragFormatieren } = require('../betrag');
 const { MONATSNAMEN, monatAnzeigen, monatVerschieben, istGueltigerMonat } = require('../monat');
 const { sollIn, geplanteAenderungen, NAME_MAX } = require('../budgetposten');
+
+// Adresse eines Postens. Die ID wird für die Adresse kodiert und danach
+// escaped, weil die Adresse in einem HTML-Attribut steht.
+function postenAdresse(posten, zusatz = '') {
+  return escapeHtml(`/budgetposten/${encodeURIComponent(posten.id)}${zusatz}`);
+}
+
+// Betrag für ein Eingabefeld: wie die Anzeige, aber ohne Währung
+// ({ rappen: 150000 } → "1'500.00"). Die Währung steht in der Beschriftung.
+function betragFuerEingabe(betrag) {
+  return betragFormatieren(betrag).slice(betrag.waehrung.length + 1);
+}
 
 // Wie weit «Gilt ab» zurück und voraus wählbar ist, in Monaten.
 const MONATE_ZURUECK = 12;
@@ -52,7 +64,7 @@ function postenZeile(posten, monat) {
   return `      <li class="posten">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(posten.name))}</span>
         <span class="posten-text">
-          <span class="posten-kopf"><span class="posten-name">${escapeHtml(posten.name)}</span> <span class="betrag">${escapeHtml(betragFormatieren(betrag))}</span></span>${neben}
+          <span class="posten-kopf"><a class="posten-name posten-link" href="${postenAdresse(posten, '/bearbeiten')}">${escapeHtml(posten.name)}</a> <span class="betrag">${escapeHtml(betragFormatieren(betrag))}</span></span>${neben}
         </span>
       </li>`;
 }
@@ -146,28 +158,34 @@ function faelligOptionen(gewaehlt) {
   );
 }
 
-// Formular «Neuer Budgetposten».
-// eingabe: die Texte aus dem Formular (beim ersten Aufruf leer)
+// Gemeinsames Formular für «neu» und «bearbeiten».
+// eingabe: die Texte im Formular
 // fehler:  { feldname: 'Meldung' }
-// heute:   aktueller Monat ('JJJJ-MM'), Vorgabe für «Gilt ab»
-function seiteNeuerPosten({ eingabe = {}, fehler = {}, heute }) {
+// heute:   aktueller Monat ('JJJJ-MM'), Mitte der Auswahl «Gilt ab»
+// action:  Adresse, an die das Formular geht (schon escaped)
+// abText, abHilfe: Beschriftung und Hilfetext für «Gilt ab» (feste Texte)
+// geplant: Hinweis auf schon geplante Soll-Änderungen oder ''
+function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, geplant = '' }) {
   const zyklus = eingabe.zyklus === 'jaehrlich' ? 'jaehrlich' : 'monatlich';
-  const abMonat = eingabe.abMonat === undefined ? heute : textWert(eingabe.abMonat);
-  const hatFehler = Object.keys(fehler).length > 0;
+  const abMonat = textWert(eingabe.abMonat);
   const radio = (wert, text) =>
     `\n        <label class="auswahl"><input type="radio" name="zyklus" id="zyklus-${wert}" value="${wert}"${
       zyklus === wert ? ' checked' : ''
     }${ariaAttribute('zyklus', fehler)}> ${text}</label>`;
+  const betragHilfen = geplant ? 'hilfe-betrag hilfe-geplant' : 'hilfe-betrag';
+  const geplantHtml = geplant
+    ? `\n        <p class="hilfe" id="hilfe-geplant">${escapeHtml(geplant)}</p>`
+    : '';
 
-  const inhalt = `${fehlerbox(fehler)}    <form class="formular" method="post" action="/budgetposten" novalidate>
+  return `${fehlerbox(fehler)}    <form class="formular" method="post" action="${action}" novalidate>
       <div class="feld">
         <label for="feld-name">Name</label>
         <input type="text" id="feld-name" name="name" maxlength="${NAME_MAX}" autocomplete="off" value="${escapeHtml(textWert(eingabe.name))}"${ariaAttribute('name', fehler)}>${feldFehler('name', fehler)}
       </div>
       <div class="feld">
         <label for="feld-betrag">Geplanter Betrag in CHF</label>
-        <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${escapeHtml(textWert(eingabe.betrag))}"${ariaAttribute('betrag', fehler, 'hilfe-betrag')}>
-        <p class="hilfe" id="hilfe-betrag">z. B. 1'250.50</p>${feldFehler('betrag', fehler)}
+        <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${escapeHtml(textWert(eingabe.betrag))}"${ariaAttribute('betrag', fehler, betragHilfen)}>
+        <p class="hilfe" id="hilfe-betrag">z. B. 1'250.50</p>${geplantHtml}${feldFehler('betrag', fehler)}
       </div>
       <fieldset class="feld">
         <legend>Wie oft?</legend>${radio('monatlich', 'Jeden Monat')}${radio('jaehrlich', 'Einmal im Jahr')}${feldFehler('zyklus', fehler)}
@@ -179,16 +197,109 @@ function seiteNeuerPosten({ eingabe = {}, fehler = {}, heute }) {
         <p class="hilfe" id="hilfe-faellig">Nur bei «Einmal im Jahr».</p>${feldFehler('faelligkeitsmonat', fehler)}
       </div>
       <div class="feld">
-        <label for="feld-abMonat">Gilt ab</label>
+        <label for="feld-abMonat">${abText}</label>
         <select id="feld-abMonat" name="abMonat"${ariaAttribute('abMonat', fehler, 'hilfe-abMonat')}>${monatsOptionen(abMonat, heute)}
         </select>
-        <p class="hilfe" id="hilfe-abMonat">Vorher erscheint der Posten nicht.</p>${feldFehler('abMonat', fehler)}
+        <p class="hilfe" id="hilfe-abMonat">${abHilfe}</p>${feldFehler('abMonat', fehler)}
       </div>
       <button class="knopf knopf-haupt" type="submit">Speichern</button>
       <a class="link-zurueck" href="/budgetposten">Abbrechen</a>
     </form>`;
+}
 
+// Formular «Neuer Budgetposten».
+// eingabe: die Texte aus dem Formular (beim ersten Aufruf leer)
+// fehler:  { feldname: 'Meldung' }
+// heute:   aktueller Monat ('JJJJ-MM'), Vorgabe für «Gilt ab»
+function seiteNeuerPosten({ eingabe = {}, fehler = {}, heute }) {
+  const inhalt = postenFormular({
+    eingabe: { ...eingabe, abMonat: eingabe.abMonat === undefined ? heute : eingabe.abMonat },
+    fehler,
+    heute,
+    action: '/budgetposten',
+    abText: 'Gilt ab',
+    abHilfe: 'Vorher erscheint der Posten nicht.',
+  });
+  const hatFehler = Object.keys(fehler).length > 0;
   return seite({ titel: 'Neuer Budgetposten', aktiv: 'budgetposten', fehler: hatFehler, inhalt });
 }
 
-module.exports = { seitePostenliste, seiteNeuerPosten, zyklusText, anfangsbuchstabe };
+// Vorgabe für «Betrag gilt ab» beim Bearbeiten: der aktuelle Monat. Startet
+// der Posten erst später, sein erster Monat. Sonst würde schon ein reines
+// Umbenennen den Start des Postens nach vorne schieben.
+function bearbeitenAbMonat(posten, heute) {
+  const start = posten.sollStaende[0].abMonat;
+  return start > heute ? start : heute;
+}
+
+// Werte, mit denen das Formular «bearbeiten» beim ersten Aufruf gefüllt ist.
+function bearbeitenEingabe(posten, heute) {
+  const abMonat = bearbeitenAbMonat(posten, heute);
+  return {
+    name: posten.name,
+    betrag: betragFuerEingabe(sollIn(posten, abMonat)),
+    zyklus: posten.zyklus,
+    faelligkeitsmonat: posten.faelligkeitsmonat ? String(posten.faelligkeitsmonat) : '',
+    abMonat,
+  };
+}
+
+// Hinweis auf Soll-Änderungen, die nach dem Vorgabe-Monat schon geplant sind.
+// Er hängt am gespeicherten Posten, nicht an der Eingabe, und erscheint
+// deshalb auch nach einem Fehler.
+function geplantHinweis(posten, heute) {
+  const geplant = geplanteAenderungen(posten, bearbeitenAbMonat(posten, heute));
+  if (geplant.length === 0) return '';
+  const teile = geplant
+    .map((s) => `ab ${monatAnzeigen(s.abMonat)} ${betragFormatieren(s.betrag)}`)
+    .join(' · ');
+  const schluss =
+    geplant.length === 1 ? 'Diese Änderung bleibt bestehen.' : 'Diese Änderungen bleiben bestehen.';
+  return `Schon geplant: ${teile}. ${schluss}`;
+}
+
+// Formular «Budgetposten bearbeiten».
+// posten:  der gespeicherte Posten (für Titel, Adressen und Vorgaben)
+// eingabe: die Texte aus dem Formular; fehlt sie, die Werte des Postens
+function seitePostenBearbeiten({ posten, eingabe, fehler = {}, heute }) {
+  const formular = postenFormular({
+    eingabe: eingabe ?? bearbeitenEingabe(posten, heute),
+    fehler,
+    heute,
+    action: postenAdresse(posten),
+    abText: 'Betrag gilt ab',
+    abHilfe: 'Frühere Monate behalten ihren bisherigen Betrag.',
+    geplant: geplantHinweis(posten, heute),
+  });
+  const loeschen = `    <p class="trenner"><a class="link-loeschen" href="${postenAdresse(posten, '/loeschen')}">Posten löschen</a></p>`;
+  const hatFehler = Object.keys(fehler).length > 0;
+  return seite({
+    titel: posten.name,
+    nebeninfo: 'Budgetposten bearbeiten',
+    aktiv: 'budgetposten',
+    fehler: hatFehler,
+    inhalt: `${formular}\n${loeschen}`,
+  });
+}
+
+// Bestätigung vor dem Löschen. Gelöscht wird nur mit POST; ein Link allein
+// löscht nie etwas.
+function seitePostenLoeschen({ posten }) {
+  const inhalt = `    <p>«${escapeHtml(posten.name)}» wird gelöscht, zusammen mit allen eingetragenen Ausgaben. Das lässt sich nicht rückgängig machen.</p>
+    <form method="post" action="${postenAdresse(posten, '/loeschen')}">
+      <button class="knopf knopf-loeschen" type="submit">Ja, Posten löschen</button>
+    </form>
+    <a class="link-zurueck" href="${postenAdresse(posten, '/bearbeiten')}">Abbrechen</a>`;
+  return seite({ titel: 'Posten löschen?', aktiv: 'budgetposten', inhalt });
+}
+
+module.exports = {
+  seitePostenliste,
+  seiteNeuerPosten,
+  seitePostenBearbeiten,
+  seitePostenLoeschen,
+  zyklusText,
+  anfangsbuchstabe,
+  betragFuerEingabe,
+  bearbeitenAbMonat,
+};
