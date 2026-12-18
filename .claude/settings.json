@@ -24,6 +24,8 @@
       "Edit(/.github/**)",
       "Edit(/.claude/**)",
       "Edit(/CLAUDE.md)",
+      "Edit(/docs/design.md)",
+      "Edit(/docs/specs/**)",
       "Read(./.env)",
       "Read(./.env.*)",
       "Bash(gh pr merge *)",

@@ -79,6 +79,7 @@ Nebentext auf Weiss 7.5:1 · `#9B2C2C` auf Weiss 7.5:1.
 - Schrift: Systemschrift (`system-ui, -apple-system, 'Segoe UI', Roboto,
   sans-serif`). Keine Schriften von fremden Servern (CSP und Datenschutz).
 - Zahlen mit gleich breiten Ziffern (`font-variant-numeric: tabular-nums`).
+- Seitentitel im Kopfbereich (zum Beispiel «Budgetposten»): 22 px fett.
 - Grössen: wichtigste Zahl 46 px fett · Monatstitel 16 px halbfett ·
   Zeilen 15 px halbfett · Nebentext 12–13 px.
 - Tippflächen mindestens 44 px hoch.
