@@ -74,7 +74,8 @@ test('Kriterium 1: «Miete» monatlich ab Dezember 2026 wird gespeichert und ang
   assert.equal(res.headers.get('location'), '/budgetposten');
 
   const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
-  assert.match(body, /<span class="posten-name">Miete<\/span><span class="betrag">CHF 1&#39;500.00<\/span>/);
+  // Leerzeichen zwischen Name und Betrag, damit beides nie zusammenklebt.
+  assert.match(body, /<span class="posten-name">Miete<\/span> <span class="betrag">CHF 1&#39;500.00<\/span>/);
   assert.match(body, /Jeden Monat/);
   assert.match(body, /<p class="kopf-nebeninfo">1 Posten<\/p>/);
 

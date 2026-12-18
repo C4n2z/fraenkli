@@ -52,7 +52,7 @@ function postenZeile(posten, monat) {
   return `      <li class="posten">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(posten.name))}</span>
         <span class="posten-text">
-          <span class="posten-kopf"><span class="posten-name">${escapeHtml(posten.name)}</span><span class="betrag">${escapeHtml(betragFormatieren(betrag))}</span></span>${neben}
+          <span class="posten-kopf"><span class="posten-name">${escapeHtml(posten.name)}</span> <span class="betrag">${escapeHtml(betragFormatieren(betrag))}</span></span>${neben}
         </span>
       </li>`;
 }
