@@ -52,6 +52,15 @@ function monatAnzeigen(text) {
   return `${MONATSNAMEN[monat - 1]} ${jahr}`;
 }
 
+// Verschiebt einen Monat um anzahl Monate, auch über Jahresgrenzen.
+// ('2026-12', 1) → '2027-01', ('2027-01', -1) → '2026-12'
+function monatVerschieben(text, anzahl) {
+  if (!Number.isInteger(anzahl)) throw new RangeError('Ungültige Anzahl');
+  const { jahr, monat } = monatZerlegen(text);
+  const gesamt = jahr * 12 + (monat - 1) + anzahl;
+  return monatAus(Math.floor(gesamt / 12), (gesamt % 12) + 1);
+}
+
 module.exports = {
   MONATSNAMEN,
   istGueltigerMonat,
@@ -59,4 +68,5 @@ module.exports = {
   monatAus,
   aktuellerMonat,
   monatAnzeigen,
+  monatVerschieben,
 };

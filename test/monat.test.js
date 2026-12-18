@@ -7,6 +7,7 @@ const {
   monatAus,
   aktuellerMonat,
   monatAnzeigen,
+  monatVerschieben,
 } = require('../src/monat');
 
 test('istGueltigerMonat erkennt das Format JJJJ-MM', () => {
@@ -44,4 +45,18 @@ test('aktuellerMonat richtet sich nach der Schweizer Zeit', () => {
   assert.equal(aktuellerMonat(new Date('2026-12-31T23:30:00Z')), '2027-01');
   // 30.6.2027, 21:30 UTC ist in Zürich (Sommerzeit) noch der 30.6.
   assert.equal(aktuellerMonat(new Date('2027-06-30T21:30:00Z')), '2027-06');
+});
+
+test('monatVerschieben rechnet über Jahresgrenzen', () => {
+  assert.equal(monatVerschieben('2026-12', 1), '2027-01');
+  assert.equal(monatVerschieben('2027-01', -1), '2026-12');
+  assert.equal(monatVerschieben('2026-12', 24), '2028-12');
+  assert.equal(monatVerschieben('2026-12', -12), '2025-12');
+  assert.equal(monatVerschieben('2026-05', 0), '2026-05');
+});
+
+test('monatVerschieben lehnt ungültige Eingaben ab', () => {
+  assert.throws(() => monatVerschieben('2026-13', 1), RangeError);
+  assert.throws(() => monatVerschieben('2026-12', 1.5), RangeError);
+  assert.throws(() => monatVerschieben('9999-12', 1), RangeError);
 });

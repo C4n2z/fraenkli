@@ -2,7 +2,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { nichtGefunden, fehlerBehandeln } = require('../src/fehlerbehandlung');
+const { nichtGefunden, fehlerBehandeln, istAnfrageFehler } = require('../src/fehlerbehandlung');
 
 let server;
 let baseUrl;
@@ -63,4 +63,63 @@ test('Ist die Antwort schon begonnen, wird der Fehler an Express weitergegeben',
   });
 
   assert.equal(weitergegeben, fehler);
+});
+
+// Ein Fehler, wie ihn der Formular-Parser von Express meldet.
+function anfrageFehler(status, expose = true) {
+  return Object.assign(new Error('interne Meldung'), { status, expose, type: 'test.fehler' });
+}
+
+// Ruft fehlerBehandeln mit einer nachgebauten Antwort auf.
+function behandle(err) {
+  const antwort = {};
+  const res = {
+    headersSent: false,
+    status(s) {
+      antwort.status = s;
+      return this;
+    },
+    type() {
+      return this;
+    },
+    send(body) {
+      antwort.body = body;
+      return this;
+    },
+  };
+  fehlerBehandeln(err, {}, res, () => {});
+  return antwort;
+}
+
+test('istAnfrageFehler erkennt nur 4xx-Fehler, die gezeigt werden dürfen', () => {
+  assert.equal(istAnfrageFehler(anfrageFehler(400)), true);
+  assert.equal(istAnfrageFehler(anfrageFehler(413)), true);
+  assert.equal(istAnfrageFehler(anfrageFehler(400, false)), false);
+  assert.equal(istAnfrageFehler(anfrageFehler(500)), false);
+  assert.equal(istAnfrageFehler(new Error('x')), false);
+  assert.equal(istAnfrageFehler(null), false);
+});
+
+test('Fehler 400 aus dem Parser: Status 400 und ruhige Seite ohne Details', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { status, body } = behandle(anfrageFehler(400));
+  assert.equal(status, 400);
+  assert.match(body, /<h1>Das hat nicht geklappt<\/h1>/);
+  assert.match(body, /Bitte nochmals versuchen./);
+  assert.doesNotMatch(body, /interne Meldung/);
+  assert.equal(warn.mock.callCount(), 1);
+});
+
+test('Fehler 413 aus dem Parser: Status 413 und Seite «Die Eingabe ist zu gross»', (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const { status, body } = behandle(anfrageFehler(413));
+  assert.equal(status, 413);
+  assert.match(body, /<h1>Die Eingabe ist zu gross<\/h1>/);
+});
+
+test('Ein 4xx-Fehler ohne expose bleibt ein Serverfehler (500)', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { status, body } = behandle(anfrageFehler(400, false));
+  assert.equal(status, 500);
+  assert.match(body, /<h1>Etwas ist schiefgelaufen<\/h1>/);
 });

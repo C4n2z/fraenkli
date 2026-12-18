@@ -1,13 +1,29 @@
-// Seitengerüst, das jede Seite verwendet: Kopf mit Titel und CSS,
-// Kopfzeile mit Logo und der Inhalt der Seite.
+// Seitengerüst, das jede Seite verwendet:
+// - Kopfbereich mit Logo, Seitentitel und optional einer Nebeninfo
+// - Inhalt der Seite
+// - Navigation unten
+//
+// Unterseiten zeigen im Kopf den Seitentitel statt der grossen Zahl, weil sie
+// keinen Monat und keine Kennzahl haben. Das kommt mit der Monatsansicht.
 
 const { escapeHtml } = require('./html');
 const { logo } = require('./logo');
+const { navigation } = require('./navigation');
 
-// titel: Text für den Browser-Tab (wird escaped). Ohne Titel nur «Fränkli».
-// inhalt: fertiges HTML der Seite. Wer es erzeugt, muss selbst escapen.
-function seite({ titel = '', inhalt }) {
-  const tabTitel = titel ? `${escapeHtml(titel)} – Fränkli` : 'Fränkli';
+// titel:     Seitentitel, im Kopfbereich (h1) und im Browser-Tab (wird escaped).
+// nebeninfo: kurzer Text unter dem Titel, optional (wird escaped).
+// inhalt:    fertiges HTML für das Blatt. Wer es erzeugt, muss selbst escapen.
+// aktiv:     welcher Navigationseintrag aktiv ist ('uebersicht', 'budgetposten'
+//            oder nichts).
+// fehler:    true, wenn ein Formular Fehler hat. Der Tab-Titel beginnt dann
+//            mit «Fehler: », damit Screenreader es sofort ansagen.
+function seite({ titel = '', nebeninfo = '', inhalt, aktiv = null, fehler = false }) {
+  const tabTitel = `${fehler ? 'Fehler: ' : ''}${
+    titel && titel !== 'Fränkli' ? `${escapeHtml(titel)} – Fränkli` : 'Fränkli'
+  }`;
+  const nebeninfoHtml = nebeninfo
+    ? `\n      <p class="kopf-nebeninfo">${escapeHtml(nebeninfo)}</p>`
+    : '';
   return `<!DOCTYPE html>
 <html lang="de-CH">
 <head>
@@ -21,11 +37,13 @@ function seite({ titel = '', inhalt }) {
   <header class="kopfzeile">
     <div class="kopfzeile-inhalt">
       ${logo()}
+      <h1>${escapeHtml(titel || 'Fränkli')}</h1>${nebeninfoHtml}
     </div>
   </header>
   <main class="inhalt">
 ${inhalt}
   </main>
+  ${navigation(aktiv)}
 </body>
 </html>
 `;

@@ -143,3 +143,93 @@ a:hover {
     width: 100%;
   }
 }
+
+/* Übergang bis zum Fränkli-Look (Teil A2b-2): nur so viel, dass die neuen
+   Bausteine lesbar und bedienbar sind. */
+
+.kopfzeile-inhalt {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.kopfzeile h1 {
+  margin: 0.5rem 0 0;
+}
+
+.kopf-nebeninfo,
+.nebentext,
+.hilfe,
+.posten-neben {
+  color: var(--grau);
+}
+
+.postenliste {
+  list-style: none;
+  padding: 0;
+}
+
+.posten-text,
+.feld {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--abstand);
+}
+
+.feld-fehler,
+.fehlerbox {
+  color: #9b2c2c;
+}
+
+.nav-liste {
+  display: flex;
+  gap: var(--abstand);
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--abstand);
+  list-style: none;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 44px;
+}
+
+.nav-link[aria-current='page'] {
+  font-weight: 700;
+}
+
+.knopf {
+  gap: 0.5rem;
+}
+
+.posten {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.kreis {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--babyblau);
+  font-weight: 700;
+}
+
+.posten-text {
+  flex: 1;
+}
+
+.posten-kopf {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-weight: 600;
+}

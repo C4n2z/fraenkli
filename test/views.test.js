@@ -61,3 +61,42 @@ test('seite enthält kein Inline-Script und keinen Inline-Style (wegen CSP)', ()
   const html = seite({ titel: 'Test', inhalt: '' });
   assert.doesNotMatch(html, /<script|<style|\sstyle=/);
 });
+
+const { navigation, EINTRAEGE } = require('../src/views/navigation');
+const { zyklusText, anfangsbuchstabe } = require('../src/views/budgetposten');
+
+test('Navigation hat höchstens 5 Einträge (Leitsatz 2)', () => {
+  assert.ok(EINTRAEGE.length <= 5);
+  const html = navigation();
+  assert.equal([...html.matchAll(/<li>/g)].length, EINTRAEGE.length);
+  assert.doesNotMatch(html, /aria-current/);
+});
+
+test('Navigation markiert den aktiven Eintrag mit aria-current', () => {
+  const html = navigation('budgetposten');
+  assert.match(html, /href="\/budgetposten" aria-current="page"/);
+  assert.equal([...html.matchAll(/aria-current/g)].length, 1);
+  assert.match(html, /<svg class="nav-symbol"[^>]*aria-hidden="true"/);
+});
+
+test('seite mit fehler: true beginnt den Tab-Titel mit «Fehler: »', () => {
+  const html = seite({ titel: 'Neuer Budgetposten', inhalt: '', fehler: true });
+  assert.match(html, /<title>Fehler: Neuer Budgetposten – Fränkli<\/title>/);
+});
+
+test('seite zeigt Titel als h1 und Nebeninfo im Kopfbereich, beides escaped', () => {
+  const html = seite({ titel: '<i>x</i>', nebeninfo: '<b>y</b>', inhalt: '' });
+  assert.match(html, /<h1>&lt;i&gt;x&lt;\/i&gt;<\/h1>/);
+  assert.match(html, /<p class="kopf-nebeninfo">&lt;b&gt;y&lt;\/b&gt;<\/p>/);
+});
+
+test('zyklusText beschreibt den Zyklus in Alltagssprache', () => {
+  assert.equal(zyklusText({ zyklus: 'monatlich', faelligkeitsmonat: null }), 'Jeden Monat');
+  assert.equal(zyklusText({ zyklus: 'jaehrlich', faelligkeitsmonat: 3 }), 'Einmal im Jahr, fällig im März');
+});
+
+test('anfangsbuchstabe nimmt das erste Zeichen gross, auch Umlaut oder Emoji', () => {
+  assert.equal(anfangsbuchstabe('miete'), 'M');
+  assert.equal(anfangsbuchstabe('übrige'), 'Ü');
+  assert.equal(anfangsbuchstabe('🎬 Kino'), '🎬');
+});

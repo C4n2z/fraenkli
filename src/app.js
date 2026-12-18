@@ -4,6 +4,9 @@
 const path = require('node:path');
 const express = require('express');
 const { startseite } = require('./views/startseite');
+const { seitePostenliste, seiteNeuerPosten } = require('./views/budgetposten');
+const { postenEingabePruefen, neuerPosten } = require('./budgetposten');
+const { aktuellerMonat } = require('./monat');
 const { nichtGefunden, fehlerBehandeln } = require('./fehlerbehandlung');
 
 // Sicherheits-Header für jede Antwort.
@@ -19,8 +22,24 @@ const SICHERHEITS_HEADER = {
   'Referrer-Policy': 'no-referrer',
 };
 
-// speicher: das Repository (siehe src/repository/speicher.js). Die Routen
-//           für Budgetposten verwenden es ab Teil A2b.
+// Grenzen für Formulardaten (Spec 002, «Sicherheit»). Ein Formular für einen
+// Posten hat 5 Felder und braucht weit unter 1 KB. Grössere Anfragen lehnt
+// der Parser mit 413 ab, kaputte mit 400 (siehe src/fehlerbehandlung.js).
+const FORMULAR_GRENZEN = { extended: false, limit: '10kb', parameterLimit: 20 };
+
+// Nur diese Felder werden aus dem Formular übernommen.
+function postenFormular(body) {
+  const daten = body ?? {};
+  return {
+    name: daten.name,
+    betrag: daten.betrag,
+    zyklus: daten.zyklus,
+    faelligkeitsmonat: daten.faelligkeitsmonat,
+    abMonat: daten.abMonat,
+  };
+}
+
+// speicher: das Repository (siehe src/repository/speicher.js).
 // jetzt:    liefert das aktuelle Datum. Tests geben ein festes Datum vor.
 function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   if (!speicher) throw new TypeError('erstelleApp braucht einen Speicher');
@@ -42,6 +61,31 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
 
   app.get('/', (req, res) => {
     res.type('html').send(startseite());
+  });
+
+  app.get('/budgetposten', async (req, res) => {
+    const posten = await speicher.postenAlle();
+    res.type('html').send(seitePostenliste({ posten, monat: aktuellerMonat(jetzt()) }));
+  });
+
+  app.get('/budgetposten/neu', (req, res) => {
+    res.type('html').send(seiteNeuerPosten({ heute: aktuellerMonat(jetzt()) }));
+  });
+
+  // Neuer Posten. Bei Fehlern das Formular mit den Eingaben und Meldungen
+  // nochmals zeigen (400). Sonst speichern und auf die Liste umleiten
+  // (Post/Redirect/Get: Neuladen speichert nichts doppelt).
+  app.post('/budgetposten', express.urlencoded(FORMULAR_GRENZEN), async (req, res) => {
+    const eingabe = postenFormular(req.body);
+    const { werte, fehler } = postenEingabePruefen(eingabe, { andere: await speicher.postenAlle() });
+    if (Object.keys(fehler).length > 0) {
+      return res
+        .status(400)
+        .type('html')
+        .send(seiteNeuerPosten({ eingabe, fehler, heute: aktuellerMonat(jetzt()) }));
+    }
+    await speicher.postenSpeichern(neuerPosten(werte));
+    res.redirect(303, '/budgetposten');
   });
 
   app.get('/health', (req, res) => {
