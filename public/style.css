@@ -20,6 +20,7 @@
   --linie: #e2e8f0;
   --fehler-text: #9b2c2c;
   --fehler-flaeche: #fde8e8;
+  --fehler-balken: #c05621;
   --spalte: 560px;
   --abstand: 1rem;
   --nav-hoehe: 64px;
@@ -401,7 +402,7 @@ a.blaettern:hover {
 }
 
 .posten-ueberschritten .balken-voll {
-  fill: #c05621;
+  fill: var(--fehler-balken);
 }
 
 /* Nur für Screenreader: unsichtbar, aber vorgelesen. */
