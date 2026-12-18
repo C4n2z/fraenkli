@@ -87,6 +87,24 @@ test('istSetzen lehnt unbekannte Posten und ungültige Monate ab', async () => {
   await assert.rejects(speicher.istSetzen('p1', '2026-13', chf(100)), RangeError);
 });
 
+test('istSetzen lehnt ungültige Beträge ab und speichert nichts', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Lebensmittel'));
+  const ungueltig = [
+    undefined,
+    {},
+    'CHF 5',
+    { rappen: -1, waehrung: 'CHF' },
+    { rappen: 1.5, waehrung: 'CHF' },
+    { rappen: 100 },
+    { rappen: 100, waehrung: '' },
+  ];
+  for (const betrag of ungueltig) {
+    await assert.rejects(speicher.istSetzen('p1', '2026-12', betrag), TypeError, JSON.stringify(betrag));
+  }
+  assert.equal(await speicher.istFinden('p1', '2026-12'), null);
+});
+
 test('Kriterium 8: Löschen entfernt den Posten und alle seine Ist-Einträge', async () => {
   const speicher = erstelleSpeicher();
   await speicher.postenSpeichern(posten('p1', 'Lebensmittel'));

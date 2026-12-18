@@ -58,6 +58,7 @@ function erstelleSpeicher() {
     async istSetzen(postenId, monat, betrag) {
       if (!posten.has(postenId)) throw new RangeError('Unbekannter Posten');
       if (!istGueltigerMonat(monat)) throw new RangeError('Ungültiger Monat');
+      if (betrag !== null && !istGueltigesIst(betrag)) throw new TypeError('Ungültiger Betrag');
       const schluessel = istSchluessel(postenId, monat);
       if (betrag === null) {
         ist.delete(schluessel);
@@ -72,6 +73,20 @@ function erstelleSpeicher() {
       return betrag ? { ...betrag } : null;
     },
   };
+}
+
+// Ein Ist ist ein Betrag in ganzen Rappen, 0 oder mehr, mit Währung.
+// So landet nie ein kaputter Wert im Speicher, der erst später beim
+// Anzeigen auffallen würde.
+function istGueltigesIst(betrag) {
+  return (
+    typeof betrag === 'object' &&
+    betrag !== null &&
+    Number.isSafeInteger(betrag.rappen) &&
+    betrag.rappen >= 0 &&
+    typeof betrag.waehrung === 'string' &&
+    betrag.waehrung !== ''
+  );
 }
 
 function kopie(wert) {

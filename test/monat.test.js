@@ -13,7 +13,9 @@ test('istGueltigerMonat erkennt das Format JJJJ-MM', () => {
   for (const gut of ['2026-12', '2027-01', '2027-10']) {
     assert.equal(istGueltigerMonat(gut), true, gut);
   }
-  for (const schlecht of ['2026-13', '2026-00', '2026-1', '26-12', 'abc', '', '2026-12-01', ' 2026-12']) {
+  assert.equal(istGueltigerMonat('1000-01'), true);
+  assert.equal(istGueltigerMonat('9999-12'), true);
+  for (const schlecht of ['2026-13', '2026-00', '2026-1', '26-12', 'abc', '', '2026-12-01', ' 2026-12', '0000-01', '0999-12', '10000-01']) {
     assert.equal(istGueltigerMonat(schlecht), false, schlecht);
   }
   assert.equal(istGueltigerMonat(undefined), false);

@@ -8,7 +8,8 @@ const MONATSNAMEN = [
   'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
 ];
 
-const MONAT_MUSTER = /^(\d{4})-(0[1-9]|1[0-2])$/;
+// Jahr 1000–9999 (ohne führende Null), gleicher Bereich wie in monatAus.
+const MONAT_MUSTER = /^([1-9]\d{3})-(0[1-9]|1[0-2])$/;
 
 // Die App wird für einen Haushalt in der Schweiz gebaut. «Aktueller Monat»
 // richtet sich deshalb nach der Schweizer Zeit, auch wenn der Server später
