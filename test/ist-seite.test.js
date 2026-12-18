@@ -282,8 +282,9 @@ test('CSS: «CHF» und Betragsfeld überlappen nicht, auch nicht mit Fokus', () 
   // Kein nach aussen versetzter Ring mehr direkt am Feld.
   assert.doesNotMatch(css, /\.feld-betrag-rahmen input\[aria-invalid='true'\]:focus-visible/);
   // Die Fokusregel steht nach der Fehlerregel, damit Blau gewinnt.
-  assert.ok(
-    css.indexOf('.feld-betrag-rahmen input:focus-visible') >
-      css.indexOf(".feld-betrag-rahmen input[aria-invalid='true'] {"),
-  );
+  const fehlerIndex = css.indexOf(".feld-betrag-rahmen input[aria-invalid='true'] {");
+  const fokusIndex = css.indexOf('.feld-betrag-rahmen input:focus-visible {');
+  assert.ok(fehlerIndex >= 0, 'Fehlerregel am Betragsfeld fehlt');
+  assert.ok(fokusIndex >= 0, 'Fokusregel am Betragsfeld fehlt');
+  assert.ok(fokusIndex > fehlerIndex, 'Fokusregel muss nach der Fehlerregel stehen');
 });
