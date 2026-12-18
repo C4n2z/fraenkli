@@ -1,6 +1,6 @@
-// Seitengerüst, das jede Seite verwendet:
-// - Kopfbereich mit Logo, Seitentitel und optional einer Nebeninfo
-// - Inhalt der Seite
+// Seitengerüst, das jede Seite verwendet (Fränkli-Look, docs/design.md):
+// - blauer Kopfbereich mit Logo, Seitentitel und optional einer Nebeninfo
+// - weisses Blatt mit dem Inhalt der Seite
 // - Navigation unten
 //
 // Unterseiten zeigen im Kopf den Seitentitel statt der grossen Zahl, weil sie
@@ -28,7 +28,7 @@ function seite({ titel = '', nebeninfo = '', inhalt, aktiv = null, fehler = fals
 <html lang="de-CH">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>${tabTitel}</title>
   <link rel="stylesheet" href="/static/style.css">

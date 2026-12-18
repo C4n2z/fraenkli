@@ -38,6 +38,13 @@ test('Logo-Grafik ist für Screenreader versteckt und nicht fokussierbar', () =>
   assert.doesNotMatch(html, /<img|href="http|src=/);
 });
 
+test('Logo-Münze im Fränkli-Look: Babyblau mit «F» in Hauptblau, ohne altes Mittelblau', () => {
+  const html = logo();
+  assert.match(html, /<circle cx="16" cy="16" r="15" fill="#DBEAFE"\/>/);
+  assert.match(html, /<path [^>]*fill="#1E40AF"\/>/);
+  assert.doesNotMatch(html, /#2B6CB0/i);
+});
+
 test('seite escaped den Titel im Browser-Tab', () => {
   const html = seite({ titel: '<b>Miete</b>', inhalt: '' });
   assert.match(html, /<title>&lt;b&gt;Miete&lt;\/b&gt; – Fränkli<\/title>/);
@@ -52,7 +59,7 @@ test('seite enthält Sprache, Viewport, Kopfzeile und Inhalt', () => {
   const html = seite({ titel: 'Test', inhalt: '<p>Hallo</p>' });
   assert.match(html, /^<!DOCTYPE html>/);
   assert.match(html, /<html lang="de-CH">/);
-  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">/);
   assert.match(html, /<header class="kopfzeile">[\s\S]*aria-label="Fränkli"[\s\S]*<\/header>/);
   assert.match(html, /<main class="inhalt">\s*<p>Hallo<\/p>\s*<\/main>/);
 });
