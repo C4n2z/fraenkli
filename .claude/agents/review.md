@@ -28,6 +28,9 @@ Du prüfst Code. Du änderst ihn nie.
 5. Pakete: Neue Abhängigkeiten? Nötig? Name korrekt (Typosquatting)?
 6. Verbotene Bereiche: Änderungen an `.github/`, `.claude/`, `CLAUDE.md` oder Repo-Einstellungen?
 7. Grösse und Verständlichkeit: Ist der Umfang in 10 bis 15 Minuten prüfbar? Sind Namen verständlich?
+8. **Design:** Bei Änderungen an der Oberfläche `docs/design.md` lesen.
+   Muss-Verstoss → 🔴. Soll-Abweichung ohne Begründung im PR → 🟡.
+   Weicht der Code von der Skizze ab, die `design-review` freigegeben hat → 🟡.
 
 ## Berichtsformat
 ### 🔴 Muss behoben werden
