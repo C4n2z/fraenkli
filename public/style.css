@@ -601,10 +601,13 @@ a.blaettern:hover {
 }
 
 /* Ein Rahmen um «CHF» und die Eingabe zusammen. «CHF» in Nebentext-Farbe
-   (7.5:1). Der Fokusring bleibt wie überall am Eingabefeld. */
+   (7.5:1). «CHF» und Eingabe stehen nebeneinander mit festem Abstand (gap),
+   nie übereinander. Der Fokusring liegt um den ganzen Rahmen (siehe unten),
+   damit er nie durch «CHF» schneidet. */
 .feld-betrag-rahmen {
   display: flex;
   align-items: center;
+  gap: 0.25rem;
   width: 9.5rem;
   min-height: 48px;
   padding-left: 0.75rem;
@@ -620,11 +623,12 @@ a.blaettern:hover {
 }
 
 .feld-betrag-rahmen input {
-  flex: 1;
-  width: 100%;
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
   min-height: 46px;
-  padding: 0.5rem 0.75rem 0.5rem 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.5rem 0.25rem;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -653,9 +657,22 @@ a.blaettern:hover {
   outline: none;
 }
 
-.feld-betrag-rahmen input[aria-invalid='true']:focus-visible {
+/* Fokus: Browser ohne :has zeigen den Ring nach innen am Feld, also nie
+   über «CHF». Mit :has liegt der Ring wie überall 2 px ausserhalb, aber um
+   den ganzen Rahmen mit «CHF». Steht nach den Fehlerregeln, damit der
+   blaue Ring auch bei einem Fehler gewinnt. */
+.feld-betrag-rahmen input:focus-visible {
+  outline: 3px solid var(--hauptblau);
+  outline-offset: -3px;
+}
+
+.feld-betrag-rahmen:has(input:focus-visible) {
   outline: 3px solid var(--hauptblau);
   outline-offset: 2px;
+}
+
+.feld-betrag-rahmen:has(input:focus-visible) input:focus-visible {
+  outline: none;
 }
 
 .ist-zeile .hilfe,

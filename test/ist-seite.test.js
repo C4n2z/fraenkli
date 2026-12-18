@@ -268,3 +268,22 @@ test('CSS: Speichern-Leiste bleibt stehen, Felder verschwinden beim Tabben nicht
   assert.match(css, /html:has\(\.speichern-leiste\) \{[^}]*scroll-padding-bottom: calc\(var\(--nav-hoehe\) \+ var\(--leiste-hoehe\)/);
   assert.match(css, /\.feld-betrag-rahmen input \{[^}]*scroll-margin-bottom: calc\(var\(--nav-hoehe\) \+ var\(--leiste-hoehe\)/);
 });
+
+test('CSS: «CHF» und Betragsfeld überlappen nicht, auch nicht mit Fokus', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+  // Nebeneinander mit festem Abstand, das Feld nimmt nur den Restplatz.
+  assert.match(css, /\.feld-betrag-rahmen \{[^}]*display: flex;[^}]*gap: 0\.25rem;/);
+  assert.match(css, /\.feld-betrag-rahmen input \{[^}]*flex: 1 1 0;[^}]*min-width: 0;/);
+  // Ohne :has: Ring nach innen, also nie über «CHF».
+  assert.match(css, /\.feld-betrag-rahmen input:focus-visible \{[^}]*outline-offset: -3px;/);
+  // Mit :has: Ring um den ganzen Rahmen, am Feld selbst keiner.
+  assert.match(css, /\.feld-betrag-rahmen:has\(input:focus-visible\) \{[^}]*outline: 3px solid var\(--hauptblau\);[^}]*outline-offset: 2px;/);
+  assert.match(css, /\.feld-betrag-rahmen:has\(input:focus-visible\) input:focus-visible \{[^}]*outline: none;/);
+  // Kein nach aussen versetzter Ring mehr direkt am Feld.
+  assert.doesNotMatch(css, /\.feld-betrag-rahmen input\[aria-invalid='true'\]:focus-visible/);
+  // Die Fokusregel steht nach der Fehlerregel, damit Blau gewinnt.
+  assert.ok(
+    css.indexOf('.feld-betrag-rahmen input:focus-visible') >
+      css.indexOf(".feld-betrag-rahmen input[aria-invalid='true'] {"),
+  );
+});
