@@ -104,3 +104,26 @@ test('erstelleApp verlangt für jetzt eine Funktion', () => {
     TypeError,
   );
 });
+
+test('Startseite hat den Hauptknopf «Budgetposten verwalten» (Leitsatz 1)', async () => {
+  const body = await (await fetch(`${baseUrl}/`)).text();
+  assert.match(body, /<a class="knopf knopf-haupt" href="\/budgetposten">Budgetposten verwalten/);
+  assert.match(body, /<a class="nav-link" href="\/" aria-current="page">/);
+});
+
+test('Jede Seite hat die Navigation, die 404-Seite ohne aktiven Eintrag', async () => {
+  for (const adresse of ['/', '/budgetposten', '/budgetposten/neu', '/gibt-es-nicht']) {
+    const body = await (await fetch(`${baseUrl}${adresse}`)).text();
+    assert.match(body, /<nav class="navigation" aria-label="Hauptnavigation">/, adresse);
+    pruefeKopfzeile(body); // Kriterium 15
+  }
+  const body404 = await (await fetch(`${baseUrl}/gibt-es-nicht`)).text();
+  assert.doesNotMatch(body404, /aria-current/);
+});
+
+test('Sicherheits-Header stehen auch auf den Seiten der Budgetposten', async () => {
+  for (const adresse of ['/budgetposten', '/budgetposten/neu']) {
+    const res = await fetch(`${baseUrl}${adresse}`);
+    assert.match(res.headers.get('content-security-policy'), /form-action 'self'/, adresse);
+  }
+});

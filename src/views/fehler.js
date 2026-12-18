@@ -1,24 +1,31 @@
-// Seiten für «nicht gefunden» (404) und «Fehler auf dem Server» (500).
-// Beide zeigen bewusst keine technischen Details.
+// Fehlerseiten: «nicht gefunden» (404), «Fehler auf dem Server» (500) und
+// abgelehnte Anfragen (zum Beispiel 400 oder 413 aus dem Formular-Parser).
+// Alle zeigen bewusst keine technischen Details.
 
 const { seite } = require('./layout');
 
-function seiteNichtGefunden() {
+function fehlerSeite(titel, text) {
   return seite({
-    titel: 'Seite nicht gefunden',
-    inhalt: `    <h1>Seite nicht gefunden</h1>
-    <p>Diese Seite gibt es nicht oder nicht mehr.</p>
-    <p><a class="knopf knopf-haupt" href="/">Zur Startseite</a></p>`,
+    titel,
+    inhalt: `    <p>${text}</p>
+    <a class="knopf knopf-haupt" href="/">Zur Startseite</a>`,
   });
+}
+
+function seiteNichtGefunden() {
+  return fehlerSeite('Seite nicht gefunden', 'Diese Seite gibt es nicht oder nicht mehr.');
 }
 
 function seiteServerfehler() {
-  return seite({
-    titel: 'Etwas ist schiefgelaufen',
-    inhalt: `    <h1>Etwas ist schiefgelaufen</h1>
-    <p>Bitte später nochmals versuchen.</p>
-    <p><a class="knopf knopf-haupt" href="/">Zur Startseite</a></p>`,
-  });
+  return fehlerSeite('Etwas ist schiefgelaufen', 'Bitte später nochmals versuchen.');
 }
 
-module.exports = { seiteNichtGefunden, seiteServerfehler };
+// status: HTTP-Status der abgelehnten Anfrage (400–499).
+function seiteAnfrageFehler(status) {
+  if (status === 413) {
+    return fehlerSeite('Die Eingabe ist zu gross', 'Bitte weniger Text eingeben.');
+  }
+  return fehlerSeite('Das hat nicht geklappt', 'Bitte nochmals versuchen.');
+}
+
+module.exports = { seiteNichtGefunden, seiteServerfehler, seiteAnfrageFehler };
