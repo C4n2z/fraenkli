@@ -3,7 +3,7 @@
 // So können die Tests die App auf einem freien Port starten.
 const path = require('node:path');
 const express = require('express');
-const { startseite } = require('./views/startseite');
+const { seiteMonat } = require('./views/monat');
 const {
   seitePostenliste,
   seiteNeuerPosten,
@@ -11,7 +11,8 @@ const {
   seitePostenLoeschen,
 } = require('./views/budgetposten');
 const { postenEingabePruefen, neuerPosten, postenAendern } = require('./budgetposten');
-const { aktuellerMonat } = require('./monat');
+const { aktuellerMonat, istGueltigerMonat } = require('./monat');
+const { monatsUebersicht } = require('./monatsansicht');
 const { nichtGefunden, fehlerBehandeln } = require('./fehlerbehandlung');
 
 // Sicherheits-Header für jede Antwort.
@@ -64,8 +65,26 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   // Ordner als Seite ausgeliefert wird.
   app.use('/static', express.static(path.join(__dirname, '..', 'public'), { index: false }));
 
+  // Die Startseite ist der aktuelle Monat. Die Umleitung hängt vom Datum ab,
+  // darum darf der Browser sie nicht speichern.
   app.get('/', (req, res) => {
-    res.type('html').send(startseite());
+    res.set('Cache-Control', 'no-store');
+    res.redirect(302, `/monat/${aktuellerMonat(jetzt())}`);
+  });
+
+  // Monatsansicht. Ein ungültiger Monat (zum Beispiel 2026-13) geht mit
+  // next() weiter bis zur 404-Seite.
+  app.get('/monat/:monat', async (req, res, next) => {
+    const { monat } = req.params;
+    if (!istGueltigerMonat(monat)) return next();
+    const posten = await speicher.postenAlle();
+    const istJePosten = new Map();
+    for (const p of posten) {
+      const ist = await speicher.istFinden(p.id, monat);
+      if (ist) istJePosten.set(p.id, ist);
+    }
+    const uebersicht = monatsUebersicht(posten, istJePosten, monat);
+    res.type('html').send(seiteMonat({ monat, uebersicht }));
   });
 
   app.get('/budgetposten', async (req, res) => {

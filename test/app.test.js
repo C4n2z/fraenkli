@@ -1,4 +1,4 @@
-// Tests für die App als Ganzes: Startseite, /health, 404, Sicherheits-Header,
+// Tests für die App als Ganzes: Startseite (Umleitung auf den Monat), /health, 404, Sicherheits-Header,
 // Kopfzeile mit Logo (Spec 002, Kriterium 15) und CSS.
 // Ausführen mit: npm test
 const { test, before, after } = require('node:test');
@@ -30,12 +30,13 @@ function pruefeKopfzeile(body) {
   assert.match(body, /<svg[^>]*aria-hidden="true"/);
 }
 
-test('GET / liefert eine HTML-Seite mit der Überschrift «Fränkli»', async () => {
+test('GET / führt (nach der Umleitung) zur Monatsansicht als HTML-Seite', async () => {
   const res = await fetch(`${baseUrl}/`);
   assert.equal(res.status, 200);
+  assert.match(res.url, /\/monat\/\d{4}-\d{2}$/);
   assert.match(res.headers.get('content-type'), /text\/html/);
   const body = await res.text();
-  assert.match(body, /<h1>Fränkli<\/h1>/);
+  assert.match(body, /<h1 class="monat-titel">/);
 });
 
 test('GET /health liefert {"status":"ok"}', async () => {
@@ -105,9 +106,9 @@ test('erstelleApp verlangt für jetzt eine Funktion', () => {
   );
 });
 
-test('Startseite hat den Hauptknopf «Budgetposten verwalten» (Leitsatz 1)', async () => {
+test('Startseite (Monatsansicht) hat einen Hauptknopf und «Übersicht» ist aktiv (Leitsatz 1)', async () => {
   const body = await (await fetch(`${baseUrl}/`)).text();
-  assert.match(body, /<a class="knopf knopf-haupt" href="\/budgetposten">Budgetposten verwalten/);
+  assert.match(body, /<a class="knopf knopf-haupt" href="\/budgetposten\/neu">/);
   assert.match(body, /<a class="nav-link" href="\/" aria-current="page">/);
 });
 
