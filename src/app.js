@@ -4,8 +4,13 @@
 const path = require('node:path');
 const express = require('express');
 const { startseite } = require('./views/startseite');
-const { seitePostenliste, seiteNeuerPosten } = require('./views/budgetposten');
-const { postenEingabePruefen, neuerPosten } = require('./budgetposten');
+const {
+  seitePostenliste,
+  seiteNeuerPosten,
+  seitePostenBearbeiten,
+  seitePostenLoeschen,
+} = require('./views/budgetposten');
+const { postenEingabePruefen, neuerPosten, postenAendern } = require('./budgetposten');
 const { aktuellerMonat } = require('./monat');
 const { nichtGefunden, fehlerBehandeln } = require('./fehlerbehandlung');
 
@@ -85,6 +90,50 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
         .send(seiteNeuerPosten({ eingabe, fehler, heute: aktuellerMonat(jetzt()) }));
     }
     await speicher.postenSpeichern(neuerPosten(werte));
+    res.redirect(303, '/budgetposten');
+  });
+
+  // Die folgenden Routen brauchen einen bestehenden Posten. Gibt es die ID
+  // nicht, geht es mit next() weiter bis zur 404-Seite.
+
+  app.get('/budgetposten/:id/bearbeiten', async (req, res, next) => {
+    const posten = await speicher.postenFinden(req.params.id);
+    if (!posten) return next();
+    res.type('html').send(seitePostenBearbeiten({ posten, heute: aktuellerMonat(jetzt()) }));
+  });
+
+  // Änderung speichern. Gleiche Prüfung wie bei «neu»; der Posten selbst
+  // zählt nicht als «gleicher Name». Das Soll bekommt einen neuen Stand ab
+  // dem gewählten Monat (siehe postenAendern in src/budgetposten.js).
+  app.post('/budgetposten/:id', express.urlencoded(FORMULAR_GRENZEN), async (req, res, next) => {
+    const posten = await speicher.postenFinden(req.params.id);
+    if (!posten) return next();
+    const eingabe = postenFormular(req.body);
+    const { werte, fehler } = postenEingabePruefen(eingabe, {
+      andere: await speicher.postenAlle(),
+      eigeneId: posten.id,
+    });
+    if (Object.keys(fehler).length > 0) {
+      return res
+        .status(400)
+        .type('html')
+        .send(seitePostenBearbeiten({ posten, eingabe, fehler, heute: aktuellerMonat(jetzt()) }));
+    }
+    await speicher.postenSpeichern(postenAendern(posten, werte));
+    res.redirect(303, '/budgetposten');
+  });
+
+  // Bestätigungsseite. Ein GET löscht nie etwas.
+  app.get('/budgetposten/:id/loeschen', async (req, res, next) => {
+    const posten = await speicher.postenFinden(req.params.id);
+    if (!posten) return next();
+    res.type('html').send(seitePostenLoeschen({ posten }));
+  });
+
+  // Löschen ausführen: Posten und alle seine Ist-Einträge.
+  app.post('/budgetposten/:id/loeschen', async (req, res, next) => {
+    const geloescht = await speicher.postenLoeschen(req.params.id);
+    if (!geloescht) return next();
     res.redirect(303, '/budgetposten');
   });
 
