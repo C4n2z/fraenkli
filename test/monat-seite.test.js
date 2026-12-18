@@ -38,13 +38,13 @@ async function seite(baseUrl, monat) {
 
 // Die Postennamen, die eine Monatsseite zeigt, in ihrer Reihenfolge.
 function namen(body) {
-  return [...body.matchAll(/<span class="posten-name">([^<]*)<\/span>/g)].map((t) => t[1]);
+  return [...body.matchAll(/<a class="posten-name posten-link" href="[^"]*">([^<]*)<span/g)].map((t) => t[1]);
 }
 
 // Die Zeile (li) eines Postens.
 function zeile(body, name) {
   const treffer = [...body.matchAll(/<li class="posten[^"]*">[\s\S]*?<\/li>/g)].find((t) =>
-    t[0].includes(`<span class="posten-name">${name}</span>`),
+    t[0].includes(`">${name}<span class="nur-vorlesen">, Ausgaben eintragen</span></a>`),
   );
   assert.ok(treffer, `Zeile für ${name}`);
   return treffer[0];
@@ -214,10 +214,10 @@ test('Kriterium 9: Name mit Script wird als Text angezeigt', async (t) => {
   await speicher.postenSpeichern(posten('x', '<script>alert(1)</script>'));
   const body = await seite(baseUrl, '2026-12');
   assert.doesNotMatch(body, /<script>alert/);
-  assert.match(body, /<span class="posten-name">&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/span>/);
+  assert.match(body, /">&lt;script&gt;alert\(1\)&lt;\/script&gt;<span class="nur-vorlesen">/);
 });
 
-test('Leerer Monat: Hauptknopf, Hinweis und Summen CHF 0.00', async (t) => {
+test('Leerer Monat: Hauptknopf «Neuer Budgetposten», Hinweis und Summen CHF 0.00', async (t) => {
   const { baseUrl } = await starteApp(t);
   const body = await seite(baseUrl, '2026-12');
   assert.match(body, /<a class="knopf knopf-haupt" href="\/budgetposten\/neu">/);
@@ -226,9 +226,25 @@ test('Leerer Monat: Hauptknopf, Hinweis und Summen CHF 0.00', async (t) => {
   assert.doesNotMatch(body, /spaltenkopf/);
 });
 
-test('Zeilen sind in diesem Teil noch nicht antippbar', async (t) => {
+test('Mit Posten: Hauptknopf «Ausgaben eintragen» führt zum Formular des Monats', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(posten('m', 'Miete'));
+  const body = await seite(baseUrl, '2026-12');
+  assert.match(
+    body,
+    /<a class="knopf knopf-haupt" href="\/monat\/2026-12\/ist"><span class="knopf-plus" aria-hidden="true">\+<\/span>Ausgaben eintragen<\/a>/,
+  );
+  assert.doesNotMatch(body, /href="\/budgetposten\/neu"/);
+});
+
+test('Zeilen sind antippbar: der Name führt direkt zum Feld des Postens', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(posten('m', 'Miete'));
   const z = zeile(await seite(baseUrl, '2026-12'), 'Miete');
-  assert.doesNotMatch(z, /<a /);
+  assert.match(
+    z,
+    /<a class="posten-name posten-link" href="\/monat\/2026-12\/ist#feld-ist-m">Miete<span class="nur-vorlesen">, Ausgaben eintragen<\/span><\/a>/,
+  );
+  // Nur ein Link pro Zeile.
+  assert.equal(z.match(/<a /g).length, 1);
 });

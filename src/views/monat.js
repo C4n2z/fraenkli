@@ -2,7 +2,7 @@
 //
 // Kopfbereich: Monat mit Blättern, die Summe «Übrig» gross, darunter die
 // Kacheln «Geplant» (Summe Soll) und «Ausgegeben» (Summe Ist).
-// Blatt: Hauptknopf, danach eine Zeile pro Posten.
+// Blatt: Hauptknopf «Ausgaben eintragen», danach eine Zeile pro Posten.
 //
 // Alles, was von aussen kommt (Namen), geht durch escapeHtml.
 
@@ -11,6 +11,7 @@ const { seite } = require('./layout');
 const { anfangsbuchstabe } = require('./budgetposten');
 const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen, monatVerschieben } = require('../monat');
+const { istAdresse } = require('./ist');
 
 // Nachbarmonat oder null, wenn es keinen mehr gibt (nach 9999-12 oder vor
 // 1000-01). So stürzt die Seite am Rand nicht ab.
@@ -73,14 +74,15 @@ function nebenzeile(zeile) {
   return `<span class="nur-vorlesen">Ausgegeben: </span>${ist} von ${escapeHtml(betragFormatieren(zeile.soll))}${zusatz}`;
 }
 
-// Eine Zeile pro Posten. In diesem Teil noch nicht antippbar: das Eintragen
-// des Ist kommt erst (Spec 002, Teil B2).
-function postenZeile(zeile) {
+// Eine Zeile pro Posten. Die ganze Zeile ist antippbar und führt direkt zum
+// Feld dieses Postens auf «Ausgaben eintragen». Sichtbar ist nur der Name;
+// Screenreader hören dazu das Ziel.
+function postenZeile(zeile, monat) {
   const klasse = zeile.ueberschritten ? 'posten posten-ueberschritten' : 'posten';
   return `      <li class="${klasse}">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(zeile.posten.name))}</span>
         <span class="posten-text">
-          <span class="posten-kopf"><span class="posten-name">${escapeHtml(zeile.posten.name)}</span> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${escapeHtml(betragFormatieren(zeile.uebrig))}</span></span>
+          <span class="posten-kopf"><a class="posten-name posten-link" href="${istAdresse(monat, zeile.posten.id)}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, Ausgaben eintragen</span></a> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${escapeHtml(betragFormatieren(zeile.uebrig))}</span></span>
           ${balken(zeile.anteil)}
           <span class="posten-neben">${nebenzeile(zeile)}</span>
         </span>
@@ -89,12 +91,16 @@ function postenZeile(zeile) {
 
 // monat:      'JJJJ-MM' (schon geprüft)
 // uebersicht: Ergebnis von monatsUebersicht (src/monatsansicht.js)
+// Ohne Posten gibt es nichts einzutragen; dann ist «Neuer Budgetposten» die
+// Hauptaktion.
 function seiteMonat({ monat, uebersicht }) {
-  const hauptknopf = `    <a class="knopf knopf-haupt" href="/budgetposten/neu"><span class="knopf-plus" aria-hidden="true">+</span>Neuer Budgetposten</a>`;
+  const hauptknopf = uebersicht.zeilen.length
+    ? `    <a class="knopf knopf-haupt" href="${istAdresse(monat)}"><span class="knopf-plus" aria-hidden="true">+</span>Ausgaben eintragen</a>`
+    : `    <a class="knopf knopf-haupt" href="/budgetposten/neu"><span class="knopf-plus" aria-hidden="true">+</span>Neuer Budgetposten</a>`;
   const liste = uebersicht.zeilen.length
     ? `    <div class="spaltenkopf" aria-hidden="true"><span>Posten</span><span>Übrig</span></div>
     <ul class="postenliste postenliste-monat">
-${uebersicht.zeilen.map(postenZeile).join('\n')}
+${uebersicht.zeilen.map((z) => postenZeile(z, monat)).join('\n')}
     </ul>`
     : `    <p class="nebentext">In diesem Monat gibt es keine Budgetposten.</p>`;
 
