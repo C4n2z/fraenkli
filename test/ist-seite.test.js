@@ -241,6 +241,18 @@ test('Grenze: 200 Felder werden angenommen, 201 mit 413 abgelehnt', async (t) =>
   assert.equal(await speicher.istFinden(ids[200], '2026-12'), null);
 });
 
+test('Grenze: 200 Felder mit dem längsten gültigen Betrag passen in 20 KB', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  const ids = await vielePosten(speicher, 200);
+  // 20 Zeichen, so lang wie betragLesen höchstens erlaubt.
+  const laengster = "0'000'001'000'000.00";
+  assert.equal(laengster.length, 20);
+  const felder = Object.fromEntries(ids.map((id) => [`ist-${id}`, laengster]));
+
+  assert.equal((await abschicken(baseUrl, '2026-12', felder)).status, 303);
+  assert.deepEqual(await speicher.istFinden(ids[199], '2026-12'), CHF(100000000));
+});
+
 test('Zu grosses Formular wird mit 413 abgelehnt', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(posten('l', 'Lebensmittel'));

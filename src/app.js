@@ -37,9 +37,12 @@ const FORMULAR_GRENZEN = { extended: false, limit: '10kb', parameterLimit: 20 };
 
 // «Ausgaben eintragen» hat ein Feld pro Posten des Monats, darum reichen die
 // 20 Felder oben dort nicht. Ein Haushalt hat etwa 30 bis 50 Posten; mit
-// 200 Feldern bleibt viel Reserve. Das längste Feld braucht 58 Zeichen:
-// «ist-» und die ID (40), «=», der Betrag 1'000'000.00 mit kodierten
-// Apostrophen (16) und «&». 200 solche Felder sind rund 12 KB, also 20 KB.
+// 200 Feldern bleibt viel Reserve. Ein Feld besteht aus «ist-» und der ID
+// (40 Zeichen), «=», dem Betrag und «&». Ein üblicher Betrag wie
+// 1'000'000.00 ist mit kodierten Apostrophen (%27) 16 Zeichen lang, das Feld
+// also 58. Der längste gültige Betrag (20 Zeichen, siehe betragLesen, z. B.
+// 0'000'001'000'000.00) ist kodiert 28 Zeichen lang, das Feld also 70.
+// 200 Felder sind damit höchstens rund 14 KB, also 20 KB.
 // Mehr Felder oder mehr Daten lehnt der Parser mit 413 ab.
 const IST_FORMULAR_GRENZEN = { extended: false, limit: '20kb', parameterLimit: 200 };
 
