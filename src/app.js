@@ -4,6 +4,8 @@
 const path = require('node:path');
 const express = require('express');
 const { seiteMonat } = require('./views/monat');
+const { seiteIstEintragen } = require('./views/ist');
+const { istEingabePruefen } = require('./ist');
 const {
   seitePostenliste,
   seiteNeuerPosten,
@@ -32,6 +34,17 @@ const SICHERHEITS_HEADER = {
 // Posten hat 5 Felder und braucht weit unter 1 KB. Grössere Anfragen lehnt
 // der Parser mit 413 ab, kaputte mit 400 (siehe src/fehlerbehandlung.js).
 const FORMULAR_GRENZEN = { extended: false, limit: '10kb', parameterLimit: 20 };
+
+// «Ausgaben eintragen» hat ein Feld pro Posten des Monats, darum reichen die
+// 20 Felder oben dort nicht. Ein Haushalt hat etwa 30 bis 50 Posten; mit
+// 200 Feldern bleibt viel Reserve. Ein Feld besteht aus «ist-» und der ID
+// (40 Zeichen), «=», dem Betrag und «&». Ein üblicher Betrag wie
+// 1'000'000.00 ist mit kodierten Apostrophen (%27) 16 Zeichen lang, das Feld
+// also 58. Der längste gültige Betrag (20 Zeichen, siehe betragLesen, z. B.
+// 0'000'001'000'000.00) ist kodiert 28 Zeichen lang, das Feld also 70.
+// 200 Felder sind damit höchstens rund 14 KB, also 20 KB.
+// Mehr Felder oder mehr Daten lehnt der Parser mit 413 ab.
+const IST_FORMULAR_GRENZEN = { extended: false, limit: '20kb', parameterLimit: 200 };
 
 // Nur diese Felder werden aus dem Formular übernommen.
 function postenFormular(body) {
@@ -74,17 +87,52 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
 
   // Monatsansicht. Ein ungültiger Monat (zum Beispiel 2026-13) geht mit
   // next() weiter bis zur 404-Seite.
-  app.get('/monat/:monat', async (req, res, next) => {
-    const { monat } = req.params;
-    if (!istGueltigerMonat(monat)) return next();
+  // Soll, Ist und Übrig aller Posten eines Monats aus dem Speicher.
+  async function uebersichtLaden(monat) {
     const posten = await speicher.postenAlle();
     const istJePosten = new Map();
     for (const p of posten) {
       const ist = await speicher.istFinden(p.id, monat);
       if (ist) istJePosten.set(p.id, ist);
     }
-    const uebersicht = monatsUebersicht(posten, istJePosten, monat);
-    res.type('html').send(seiteMonat({ monat, uebersicht }));
+    return monatsUebersicht(posten, istJePosten, monat);
+  }
+
+  app.get('/monat/:monat', async (req, res, next) => {
+    const { monat } = req.params;
+    if (!istGueltigerMonat(monat)) return next();
+    res.type('html').send(seiteMonat({ monat, uebersicht: await uebersichtLaden(monat) }));
+  });
+
+  // Formular «Ausgaben eintragen» für alle Posten des Monats.
+  app.get('/monat/:monat/ist', async (req, res, next) => {
+    const { monat } = req.params;
+    if (!istGueltigerMonat(monat)) return next();
+    res.type('html').send(seiteIstEintragen({ monat, uebersicht: await uebersichtLaden(monat) }));
+  });
+
+  // Ist-Beträge speichern. Alles oder nichts: Hat ein Feld einen Fehler, wird
+  // nichts gespeichert und das Formular mit den Eingaben nochmals gezeigt
+  // (400). Sonst speichern und zurück zum Monat (Post/Redirect/Get).
+  // Nur Posten, die in diesem Monat erscheinen, bekommen ein Ist.
+  app.post('/monat/:monat/ist', express.urlencoded(IST_FORMULAR_GRENZEN), async (req, res, next) => {
+    const { monat } = req.params;
+    if (!istGueltigerMonat(monat)) return next();
+    const uebersicht = await uebersichtLaden(monat);
+    const { eingabe, werte, fehler } = istEingabePruefen(
+      uebersicht.zeilen.map((z) => z.posten),
+      req.body,
+    );
+    if (Object.keys(fehler).length > 0) {
+      return res
+        .status(400)
+        .type('html')
+        .send(seiteIstEintragen({ monat, uebersicht, eingabe, fehler }));
+    }
+    for (const [postenId, betrag] of werte) {
+      await speicher.istSetzen(postenId, monat, betrag);
+    }
+    res.redirect(303, `/monat/${monat}`);
   });
 
   app.get('/budgetposten', async (req, res) => {

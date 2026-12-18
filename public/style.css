@@ -24,6 +24,9 @@
   --spalte: 560px;
   --abstand: 1rem;
   --nav-hoehe: 64px;
+  /* Speichern-Leiste auf «Ausgaben eintragen»: Knopf 52 px, je 12 px Platz
+     oben und unten, 1 px Linie oben. */
+  --leiste-hoehe: 77px;
   /* Seitenrand, auf iPhones im Querformat mindestens so breit wie die
      Kamera-Aussparung (nötig wegen viewport-fit=cover). */
   --rand-links: max(var(--abstand), env(safe-area-inset-left));
@@ -564,6 +567,132 @@ a.blaettern:hover {
 
 .knopf-loeschen:hover {
   background: #fbd5d5;
+}
+
+/* «Ausgaben eintragen»: kompakte Feldzeilen (Name links, Feld rechts,
+   darunter das Soll) und eine Speichern-Leiste, die beim Scrollen über der
+   Navigation stehen bleibt. Ohne JavaScript. */
+
+.ist-formular {
+  display: flex;
+  flex-direction: column;
+}
+
+.ist-zeile {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--linie);
+}
+
+/* Auf sehr schmalen Bildschirmen rutscht das Feld unter den Namen. */
+.ist-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+}
+
+.ist-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Ein Rahmen um «CHF» und die Eingabe zusammen. «CHF» in Nebentext-Farbe
+   (7.5:1). «CHF» und Eingabe stehen nebeneinander mit festem Abstand (gap),
+   nie übereinander. Der Fokusring liegt um den ganzen Rahmen (siehe unten),
+   damit er nie durch «CHF» schneidet. */
+.feld-betrag-rahmen {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 9.5rem;
+  min-height: 48px;
+  padding-left: 0.75rem;
+  border: 1px solid var(--nebentext);
+  border-radius: 12px;
+  background: var(--weiss);
+}
+
+.feld-waehrung {
+  flex: none;
+  font-size: 14px;
+  color: var(--nebentext);
+}
+
+.feld-betrag-rahmen input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  min-height: 46px;
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.5rem 0.25rem;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  /* Beim Tabben und beim Sprung aus der Monatsansicht nicht hinter der
+     Leiste, der Navigation oder oben am Rand verschwinden. Wirkt auch in
+     Browsern ohne :has. */
+  scroll-margin-top: 6rem;
+  scroll-margin-bottom: calc(var(--nav-hoehe) + var(--leiste-hoehe) + env(safe-area-inset-bottom) + 1rem);
+}
+
+/* Fehler: Rahmen 2 px rötlich. Browser ohne :has zeigen den Rahmen am Feld. */
+.feld-betrag-rahmen input[aria-invalid='true'] {
+  outline: 2px solid var(--fehler-text);
+  outline-offset: -2px;
+}
+
+.feld-betrag-rahmen:has(input[aria-invalid='true']) {
+  border: 2px solid var(--fehler-text);
+}
+
+.feld-betrag-rahmen:has(input[aria-invalid='true']) input[aria-invalid='true'] {
+  outline: none;
+}
+
+/* Fokus: Browser ohne :has zeigen den Ring nach innen am Feld, also nie
+   über «CHF». Mit :has liegt der Ring wie überall 2 px ausserhalb, aber um
+   den ganzen Rahmen mit «CHF». Steht nach den Fehlerregeln, damit der
+   blaue Ring auch bei einem Fehler gewinnt. */
+.feld-betrag-rahmen input:focus-visible {
+  outline: 3px solid var(--hauptblau);
+  outline-offset: -3px;
+}
+
+.feld-betrag-rahmen:has(input:focus-visible) {
+  outline: 3px solid var(--hauptblau);
+  outline-offset: 2px;
+}
+
+.feld-betrag-rahmen:has(input:focus-visible) input:focus-visible {
+  outline: none;
+}
+
+.ist-zeile .hilfe,
+.ist-zeile .feld-fehler {
+  margin-top: 0.25rem;
+}
+
+html:has(.speichern-leiste) {
+  scroll-padding-top: 1rem;
+  scroll-padding-bottom: calc(var(--nav-hoehe) + var(--leiste-hoehe) + env(safe-area-inset-bottom) + 1rem);
+}
+
+.speichern-leiste {
+  position: sticky;
+  bottom: calc(var(--nav-hoehe) + env(safe-area-inset-bottom));
+  height: var(--leiste-hoehe);
+  margin-top: 0.5rem;
+  padding: 12px 0;
+  border-top: 1px solid var(--linie);
+  background: var(--weiss);
 }
 
 /* Navigation unten, fest, in der gleichen Spalte wie das Blatt. */
