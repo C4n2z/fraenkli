@@ -1,0 +1,81 @@
+// Repository für Budgetposten und Ist-Einträge, im Arbeitsspeicher.
+//
+// Der Rest der App greift nur über diese Funktionen auf Daten zu. Später wird
+// nur diese Datei gegen eine Datenbank getauscht.
+//
+// - Alle Funktionen sind async (geben ein Promise zurück), obwohl sie hier
+//   sofort fertig sind. Eine Datenbank antwortet später auch nur mit
+//   Verzögerung; so muss beim Tausch niemand seine Aufrufe ändern.
+// - Hinein und heraus gehen immer Kopien. Wer ein geliefertes Objekt ändert,
+//   ändert damit nicht heimlich den Speicher. Bei einer Datenbank wäre das
+//   genauso.
+// - Nach einem Neustart ist alles leer. Das ist in dieser Version gewollt.
+
+const { nameVergleichswert } = require('../budgetposten');
+const { istGueltigerMonat } = require('../monat');
+
+function erstelleSpeicher() {
+  const posten = new Map(); // id → Posten
+  const ist = new Map(); // 'postenId|JJJJ-MM' → Betrag
+
+  const istSchluessel = (postenId, monat) => `${postenId}|${monat}`;
+
+  return {
+    // Alle Posten, alphabetisch nach Name (ohne Gross-/Kleinschreibung).
+    async postenAlle() {
+      return [...posten.values()]
+        .map(kopie)
+        .sort((a, b) =>
+          nameVergleichswert(a.name).localeCompare(nameVergleichswert(b.name), 'de-CH'),
+        );
+    },
+
+    // Ein Posten oder null, wenn es die ID nicht gibt.
+    async postenFinden(id) {
+      return posten.has(id) ? kopie(posten.get(id)) : null;
+    },
+
+    // Legt einen Posten an oder ersetzt ihn (gleiche ID).
+    async postenSpeichern(neu) {
+      if (!neu || typeof neu.id !== 'string' || neu.id === '') {
+        throw new TypeError('Posten braucht eine ID');
+      }
+      posten.set(neu.id, kopie(neu));
+    },
+
+    // Löscht den Posten und alle seine Ist-Einträge.
+    // Rückgabe: true, wenn es den Posten gab.
+    async postenLoeschen(id) {
+      if (!posten.has(id)) return false;
+      posten.delete(id);
+      for (const schluessel of [...ist.keys()]) {
+        if (schluessel.startsWith(`${id}|`)) ist.delete(schluessel);
+      }
+      return true;
+    },
+
+    // Setzt das Ist eines Postens für einen Monat. betrag = null löscht es.
+    async istSetzen(postenId, monat, betrag) {
+      if (!posten.has(postenId)) throw new RangeError('Unbekannter Posten');
+      if (!istGueltigerMonat(monat)) throw new RangeError('Ungültiger Monat');
+      const schluessel = istSchluessel(postenId, monat);
+      if (betrag === null) {
+        ist.delete(schluessel);
+      } else {
+        ist.set(schluessel, { ...betrag });
+      }
+    },
+
+    // Das Ist eines Postens in einem Monat oder null.
+    async istFinden(postenId, monat) {
+      const betrag = ist.get(istSchluessel(postenId, monat));
+      return betrag ? { ...betrag } : null;
+    },
+  };
+}
+
+function kopie(wert) {
+  return structuredClone(wert);
+}
+
+module.exports = { erstelleSpeicher };
