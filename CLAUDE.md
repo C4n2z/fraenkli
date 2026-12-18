@@ -26,3 +26,16 @@ Geplanter Stack: Node.js, Express, serverseitig gerendertes HTML, SQL-Datenbank.
 ## Tests
 - Jede neue Funktion bekommt mindestens einen Test.
 - Vor jedem Commit die Tests lokal ausführen.
+
+## Ablauf mit Review-Agent
+
+Für jede Code-Änderung gilt dieser Ablauf:
+
+1. Plan zeigen und auf Freigabe von Can warten.
+2. Auf einem Feature-Branch bauen, Tests schreiben, `npm test` ausführen, lokal committen.
+3. Den Subagent `review` aufrufen. Er prüft `git diff main...HEAD`.
+4. Bei `ERGEBNIS: NACHBESSERN`: alle 🔴 und 🟡 beheben, committen, `review` erneut aufrufen.
+5. Höchstens 3 Review-Runden. Ist danach noch ein 🔴 offen: anhalten, nicht pushen, Can fragen.
+6. Bei `ERGEBNIS: FREIGABE`: Branch pushen (`git push -u origin <branch>`) und PR mit `gh pr create` erstellen. Die PR-Beschreibung folgt der Vorlage und hat zusätzlich den Abschnitt `## Review-Agent` mit Anzahl Runden, Funden, Behebungen und offenen Punkten.
+7. Nie mergen. Das Mergen macht nur Can.
+8. Bei `ERGEBNIS: ABLEHNEN`: anhalten und Can fragen.
