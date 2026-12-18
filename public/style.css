@@ -1,22 +1,32 @@
-/* Gestaltung von Fränkli.
-   Leitsätze: docs/design.md. Farben und Kontraste (WCAG, nachgerechnet):
-   - Weiss #FFFFFF              Seitenhintergrund
-   - Babyblau #DCEEFB           Flächen (Kopfzeile, später Karten)
-   - Mittelblau #2B6CB0         Hauptknopf, Links, Fokus  (5.42:1 auf Weiss)
-   - Dunkelblau #2C5282         Links auf Babyblau, Hover (6.70:1 auf Babyblau)
-   - Fast-Schwarz #1A202C       Text (16.32:1 auf Weiss, 13.73:1 auf Babyblau)
-   - Grau #4A5568               Nebentext (7.53:1 auf Weiss)
-   Mittelblau auf Babyblau hat nur 4.56:1. Deshalb dort Dunkelblau für Text. */
+/* Gestaltung von Fränkli: «Fränkli-Look» aus docs/design.md (sattes Blau).
+   Kontraste (WCAG, nachgerechnet in docs/design.md):
+   - Weiss auf #1E40AF 8.7:1, auf #1D4ED8 6.7:1   Kopfbereich
+   - #1E40AF auf Babyblau #DBEAFE 7.2:1           Hauptknopf, Kreise
+   - Text #1A202C auf Weiss 16.3:1
+   - Nebentext #4A5568 auf Weiss 7.5:1            auch inaktive Navigation
+   - Überschritten/Fehler #9B2C2C auf Weiss 7.5:1, auf #FDE8E8 ca. 6.3:1
+   Seitentitel im Kopf: 22 px fett. Diese Grösse steht nicht in der Liste von
+   docs/design.md; Unterseiten haben keine grosse Zahl (die kommt mit PR B). */
 
 :root {
+  --blau-hell: #1d4ed8;
+  --hauptblau: #1e40af;
+  --blau-dunkel: #1e3a8a;
+  --babyblau: #dbeafe;
+  --babyblau-hell: #e8f1ff;
   --weiss: #ffffff;
-  --babyblau: #dceefb;
-  --mittelblau: #2b6cb0;
-  --dunkelblau: #2c5282;
   --text: #1a202c;
-  --grau: #4a5568;
-  --rundung: 8px;
+  --nebentext: #4a5568;
+  --linie: #e2e8f0;
+  --fehler-text: #9b2c2c;
+  --fehler-flaeche: #fde8e8;
+  --spalte: 560px;
   --abstand: 1rem;
+  --nav-hoehe: 64px;
+  /* Seitenrand, auf iPhones im Querformat mindestens so breit wie die
+     Kamera-Aussparung (nötig wegen viewport-fit=cover). */
+  --rand-links: max(var(--abstand), env(safe-area-inset-left));
+  --rand-rechts: max(var(--abstand), env(safe-area-inset-right));
 }
 
 *,
@@ -40,20 +50,55 @@ body {
   line-height: 1.5;
 }
 
-/* Kopfzeile */
+p {
+  margin: 0 0 var(--abstand);
+}
+
+a {
+  color: var(--hauptblau);
+}
+
+/* Fokus immer gut sichtbar, auch für die Tastatur. */
+:focus-visible {
+  outline: 3px solid var(--hauptblau);
+  outline-offset: 2px;
+}
+
+/* Blauer Kopfbereich: Verlauf über die ganze Breite, Glanzlicht oben rechts
+   (höchstens 32 % Deckkraft). Die Reichweite ist an die Breite gekoppelt
+   (höchstens 20 % der Bildschirmbreite), damit der Schein auch bei 320 px nie
+   hinter Text liegt. */
 
 .kopfzeile {
-  background: var(--babyblau);
+  color: var(--weiss);
+  background:
+    radial-gradient(circle at 100% 0, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0) min(120px, 20vw)),
+    linear-gradient(180deg, var(--blau-hell) 0, var(--hauptblau) 200px, var(--blau-dunkel) 400px);
+  /* Platz unten, über den das Blatt geschoben wird. */
+  padding-bottom: 28px;
 }
 
 .kopfzeile-inhalt {
-  max-width: 40rem;
+  max-width: var(--spalte);
   margin: 0 auto;
-  padding: 0.5rem var(--abstand);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--abstand);
+  padding: 0.5rem var(--rand-rechts) 1.25rem var(--rand-links);
+}
+
+.kopfzeile :focus-visible {
+  outline-color: var(--weiss);
+}
+
+.kopfzeile h1 {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0.75rem 0 0;
+}
+
+.kopf-nebeninfo {
+  margin: 0.25rem 0 0;
+  font-size: 14px;
+  color: rgb(255 255 255 / 0.9);
 }
 
 .logo {
@@ -61,9 +106,9 @@ body {
   align-items: center;
   gap: 0.5rem;
   min-height: 44px;
-  color: var(--text);
+  color: var(--weiss);
   text-decoration: none;
-  border-radius: var(--rundung);
+  border-radius: 14px;
 }
 
 .logo-muenze {
@@ -76,139 +121,74 @@ body {
   letter-spacing: 0.01em;
 }
 
-/* Inhalt: auf dem Handy volle Breite, auf dem Laptop breiter Rand. */
+/* Weisses Blatt: über den Kopfbereich geschoben, oben 28 px rund.
+   Unten Platz für die feste Navigation (auch auf iPhones mit Leiste). */
 
 .inhalt {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 1.5rem var(--abstand) 3rem;
+  position: relative;
+  max-width: var(--spalte);
+  margin: -28px auto 0;
+  padding: 1.5rem var(--rand-rechts) calc(var(--nav-hoehe) + 2rem + env(safe-area-inset-bottom))
+    var(--rand-links);
+  background: var(--weiss);
+  border-radius: 28px 28px 0 0;
 }
 
-h1 {
-  font-size: 1.75rem;
-  line-height: 1.2;
-  margin: 0 0 var(--abstand);
+.nebentext {
+  color: var(--nebentext);
+  font-size: 13px;
+  margin-top: 0.75rem;
 }
 
-p {
-  margin: 0 0 var(--abstand);
-}
-
-a {
-  color: var(--mittelblau);
-}
-
-a:hover {
-  color: var(--dunkelblau);
-}
-
-/* Fokus immer gut sichtbar, auch für die Tastatur. */
-
-:focus-visible {
-  outline: 3px solid var(--mittelblau);
-  outline-offset: 2px;
-}
-
-/* Knöpfe (auch Links, die wie Knöpfe aussehen) */
+/* Knöpfe */
 
 .knopf {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0.625rem 1.25rem;
-  border: 2px solid transparent;
-  border-radius: var(--rundung);
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.75rem 1.25rem;
+  border: 0;
+  border-radius: 16px;
   font: inherit;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
 
+/* Hauptknopf auf dem Blatt: Babyblau mit leichtem Verlauf, dunkelblaue Schrift. */
 .knopf-haupt {
-  background: var(--mittelblau);
-  color: var(--weiss);
+  background: linear-gradient(180deg, var(--babyblau-hell), var(--babyblau));
+  color: var(--hauptblau);
 }
 
 .knopf-haupt:hover {
-  background: var(--dunkelblau);
-  color: var(--weiss);
+  background: var(--babyblau);
+  color: var(--blau-dunkel);
 }
 
-/* Handy zuerst: Hauptknöpfe über die volle Breite, gut mit dem Daumen
-   erreichbar. Ab Laptop-Breite nur so breit wie nötig. */
-
-@media (max-width: 40rem) {
-  .knopf-haupt {
-    width: 100%;
-  }
+.knopf-plus,
+.knopf-pfeil {
+  font-size: 1.25rem;
+  line-height: 1;
 }
 
-/* Übergang bis zum Fränkli-Look (Teil A2b-2): nur so viel, dass die neuen
-   Bausteine lesbar und bedienbar sind. */
-
-.kopfzeile-inhalt {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-}
-
-.kopfzeile h1 {
-  margin: 0.5rem 0 0;
-}
-
-.kopf-nebeninfo,
-.nebentext,
-.hilfe,
-.posten-neben {
-  color: var(--grau);
-}
+/* Postenliste */
 
 .postenliste {
   list-style: none;
+  margin: 1.25rem 0 0;
   padding: 0;
-}
-
-.posten-text,
-.feld {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: var(--abstand);
-}
-
-.feld-fehler,
-.fehlerbox {
-  color: #9b2c2c;
-}
-
-.nav-liste {
-  display: flex;
-  gap: var(--abstand);
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: var(--abstand);
-  list-style: none;
-}
-
-.nav-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 44px;
-}
-
-.nav-link[aria-current='page'] {
-  font-weight: 700;
-}
-
-.knopf {
-  gap: 0.5rem;
 }
 
 .posten {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--linie);
 }
 
 .kreis {
@@ -216,20 +196,196 @@ a:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--babyblau);
+  color: var(--hauptblau);
   font-weight: 700;
 }
 
 .posten-text {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .posten-kopf {
   display: flex;
   justify-content: space-between;
   gap: 0.75rem;
+  font-size: 15px;
   font-weight: 600;
+}
+
+.posten-name {
+  overflow-wrap: anywhere;
+}
+
+.betrag {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.posten-neben {
+  font-size: 13px;
+  color: var(--nebentext);
+}
+
+/* Formular */
+
+.formular {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.feld {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.feld label,
+.feld legend {
+  font-weight: 600;
+  padding: 0;
+}
+
+.feld input[type='text'],
+.feld select {
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--nebentext);
+  border-radius: 12px;
+  background: var(--weiss);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.feld [aria-invalid='true'] {
+  border: 2px solid var(--fehler-text);
+}
+
+.feld .auswahl {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 44px;
+  font-weight: 400;
+}
+
+.auswahl input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--hauptblau);
+}
+
+.hilfe {
+  margin: 0;
+  font-size: 13px;
+  color: var(--nebentext);
+}
+
+.feld-fehler {
+  margin: 0;
+  font-size: 14px;
+  color: var(--fehler-text);
+}
+
+/* «Fällig im» nur zeigen, wenn «Einmal im Jahr» gewählt ist. Browser ohne
+   :has zeigen das Feld immer, mit dem Hilfetext «Nur bei …». */
+.formular:has(#zyklus-monatlich:checked) .feld-faellig {
+  display: none;
+}
+
+/* Fehlerbox: ruhig, ohne Ausrufezeichen (Leitsatz 10). */
+.fehlerbox {
+  margin-bottom: 1.25rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--fehler-text);
+  border-radius: 16px;
+  background: var(--fehler-flaeche);
+  color: var(--fehler-text);
+}
+
+.fehlerbox p {
+  margin: 0 0 0.375rem;
+  font-weight: 600;
+}
+
+.fehlerbox ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.fehlerbox a {
+  color: var(--fehler-text);
+}
+
+/* Zurückhaltender Textlink, zum Beispiel «Abbrechen»: Hauptblau, nur beim
+   Zeigen mit der Maus unterstrichen. Mit der Tastatur zeigt der Fokusring. */
+.link-zurueck {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link-zurueck:hover {
+  text-decoration: underline;
+}
+
+/* Navigation unten, fest, in der gleichen Spalte wie das Blatt. */
+
+.navigation {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--weiss);
+  border-top: 1px solid var(--linie);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.nav-liste {
+  display: flex;
+  max-width: var(--spalte);
+  margin: 0 auto;
+  padding: 0 var(--rand-rechts) 0 var(--rand-links);
+  list-style: none;
+}
+
+.nav-liste li {
+  flex: 1;
+}
+
+.nav-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  min-height: var(--nav-hoehe);
+  color: var(--nebentext);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.nav-link[aria-current='page'] {
+  color: var(--hauptblau);
+  font-weight: 700;
+}
+
+.nav-symbol {
+  flex: none;
 }
