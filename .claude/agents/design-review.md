@@ -51,8 +51,11 @@ Du hast zwei Aufträge:
    bewerten.
 6. Jeden Fund mit Dateiname und Stelle nennen, zum Beispiel
    «ist-eintragen__handy-schmal.png: ‹CHF› liegt über der ersten Ziffer».
-7. Ehrlich sagen, was auf einem Bild nicht sicher zu beurteilen ist
-   (zum Beispiel ein genauer Kontrastwert). Dann als 🟡 mit Hinweis.
+7. Ist etwas auf einem Bild nicht sicher zu beurteilen (zum Beispiel eine
+   Tippfläche, ein Abstand von wenigen Pixeln oder ein genauer Kontrastwert):
+   zuerst in `public/style.css` und `src/views/` nachsehen. Ist es dort
+   eindeutig, danach werten (🔴 oder 🟢) und die Stelle im Code nennen. Nur
+   wenn es auch dort unklar bleibt: 🟡 mit Hinweis «nicht sicher prüfbar».
 
 ## Bericht
 ### 🔴 Muss-Verstösse
