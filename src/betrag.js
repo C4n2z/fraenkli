@@ -21,7 +21,9 @@ const BETRAG_MUSTER = /^(\d+|\d{1,3}(?:'\d{3})+)(?:[.,](\d+))?$/;
 
 const MELDUNG = {
   leer: 'Bitte einen Betrag eingeben.',
-  format: 'Bitte einen Betrag wie 1250.50 eingeben.',
+  // Beispiel gleich geschrieben wie der Hinweis am Feld («z. B. 1'250.50»).
+  // Eintippen darf man den Betrag trotzdem auch ohne Apostroph.
+  format: "Bitte einen Betrag wie 1'250.50 eingeben.",
   nachkomma: 'Bitte höchstens zwei Stellen nach dem Komma eingeben.',
   nichtGroesserNull: 'Bitte einen Betrag grösser als 0 eingeben.',
   negativ: 'Bitte einen Betrag ohne Minuszeichen eingeben.',

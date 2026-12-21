@@ -99,6 +99,10 @@ a {
   font-weight: 700;
   line-height: 1.25;
   margin: 0.75rem 0 0;
+  /* Auf «Bearbeiten» ist der Postenname der Titel: lange Wörter umbrechen. */
+  overflow-wrap: anywhere;
+  -webkit-hyphens: auto;
+  hyphens: auto;
 }
 
 .kopf-nebeninfo {
@@ -316,8 +320,12 @@ a.blaettern:hover {
   font-weight: 600;
 }
 
+/* Lange Namen mit Trennstrich umbrechen (Sprache de-CH aus dem Layout).
+   overflow-wrap greift nur, wenn der Browser keine Trennstelle kennt. */
 .posten-name {
   overflow-wrap: anywhere;
+  -webkit-hyphens: auto;
+  hyphens: auto;
 }
 
 /* Die ganze Zeile ist antippbar, der Link sitzt auf dem Namen: Eine
@@ -342,16 +350,19 @@ a.blaettern:hover {
   text-decoration: underline;
 }
 
-/* Fokusring um die ganze antippbare Zeile. Browser ohne :has zeigen den
-   Ring am Namen. */
-.posten:has(.posten-link:focus-visible) {
+/* Fokusring um die ganze antippbare Zeile. Er sitzt an der unsichtbaren
+   Fläche, die beim Fokus links und rechts 8 px über die Zeile hinausreicht.
+   So hat der Ring Luft zu Kreis und Betrag und bleibt im 16-px-Rand des
+   Blatts. Die Fläche liegt absolut, darum verschiebt sich nichts. */
+.posten-link:focus-visible {
+  outline: none;
+}
+
+.posten-link:focus-visible::after {
+  inset: 0 -0.5rem;
   outline: 3px solid var(--hauptblau);
   outline-offset: 2px;
   border-radius: 16px;
-}
-
-.posten:has(.posten-link:focus-visible) .posten-link:focus-visible {
-  outline: none;
 }
 
 .betrag {
@@ -457,7 +468,12 @@ a.blaettern:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.feld [aria-invalid='true'] {
+/* Fehler: Rand 2 px rötlich, wie auf «Ausgaben eintragen». Die Regel muss
+   mindestens so genau sein wie die Regel oben, sonst bleibt der Rand grau.
+   Radioknöpfe («Wie oft?») haben keinen Rand: Dort zeigen die Meldung am
+   Feld und die Fehlerbox den Fehler. */
+.feld input[type='text'][aria-invalid='true'],
+.feld select[aria-invalid='true'] {
   border: 2px solid var(--fehler-text);
 }
 
@@ -598,6 +614,8 @@ a.blaettern:hover {
   font-size: 15px;
   font-weight: 600;
   overflow-wrap: anywhere;
+  -webkit-hyphens: auto;
+  hyphens: auto;
 }
 
 /* Ein Rahmen um «CHF» und die Eingabe zusammen. «CHF» in Nebentext-Farbe

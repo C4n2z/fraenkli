@@ -26,7 +26,7 @@ test('betragLesen akzeptiert die erlaubten Schreibweisen', () => {
 
 test('betragLesen lehnt ungültige Beträge mit Meldung ab (Kriterium 4)', () => {
   const faelle = [
-    ['abc', 'Bitte einen Betrag wie 1250.50 eingeben.'],
+    ['abc', "Bitte einen Betrag wie 1'250.50 eingeben."],
     ['0', 'Bitte einen Betrag grösser als 0 eingeben.'],
     ['0.00', 'Bitte einen Betrag grösser als 0 eingeben.'],
     ['-5', 'Bitte einen Betrag ohne Minuszeichen eingeben.'],
