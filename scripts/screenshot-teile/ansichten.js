@@ -1,0 +1,61 @@
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und zwölf
+// Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
+//
+// Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
+// Tests (npm test) sie prüfen.
+//
+// Eine Ansicht beschreibt:
+// - name:     Teil des Dateinamens, z. B. «monat-mit-posten»
+// - pfad:     die Seite, die zuerst geöffnet wird
+// - formular: (optional) Felder, die ausgefüllt werden, bevor das Formular
+//             abgeschickt wird. Schlüssel ist der Feldname (name-Attribut).
+// - fokus:    (optional) wohin der Fokus vor dem Bild kommt:
+//             'erstes-feld'  erstes Eingabefeld der Seite
+//             'fehlerfeld'   erstes Feld mit aria-invalid="true"
+//             'postenzeile'  mit der Tab-Taste bis zur ersten Postenzeile
+// - status:   der HTTP-Status der Seite, die am Ende fotografiert wird
+
+const { MONAT, MONAT_OHNE_POSTEN, ID } = require('./testdaten');
+const { istFeldname } = require('../../src/ist');
+
+const GROESSEN = [
+  { name: 'handy', breite: 390, hoehe: 844 },
+  { name: 'handy-schmal', breite: 320, hoehe: 700 },
+  { name: 'handy-quer', breite: 844, hoehe: 390 },
+  { name: 'laptop', breite: 1280, hoehe: 800 },
+];
+
+const ANSICHTEN = [
+  { name: 'monat-mit-posten', pfad: `/monat/${MONAT}`, status: 200 },
+  { name: 'monat-leer', pfad: `/monat/${MONAT_OHNE_POSTEN}`, status: 200 },
+  { name: 'ist-eintragen', pfad: `/monat/${MONAT}/ist`, status: 200 },
+  { name: 'ist-eintragen-fokus', pfad: `/monat/${MONAT}/ist`, fokus: 'erstes-feld', status: 200 },
+  {
+    // Fehler beim langen Namen (Label, «CHF», Feld und Meldung auf 320 px)
+    // und ein zweiter, damit die Fehlerbox mehrere Einträge zeigt.
+    name: 'ist-eintragen-fehler',
+    pfad: `/monat/${MONAT}/ist`,
+    formular: { [istFeldname(ID.haftpflicht)]: 'abc', [istFeldname(ID.streaming)]: '-5' },
+    fokus: 'fehlerfeld',
+    status: 400,
+  },
+  { name: 'postenliste', pfad: '/budgetposten', status: 200 },
+  { name: 'posten-neu', pfad: '/budgetposten/neu', status: 200 },
+  {
+    name: 'posten-neu-fehler',
+    pfad: '/budgetposten/neu',
+    formular: { name: '', betrag: 'abc' },
+    status: 400,
+  },
+  { name: 'posten-bearbeiten', pfad: `/budgetposten/${ID.miete}/bearbeiten`, status: 200 },
+  { name: 'posten-loeschen', pfad: `/budgetposten/${ID.miete}/loeschen`, status: 200 },
+  { name: 'nicht-gefunden', pfad: '/gibt-es-nicht', status: 404 },
+  { name: 'tastatur-fokus', pfad: `/monat/${MONAT}`, fokus: 'postenzeile', status: 200 },
+];
+
+// «monat-mit-posten» + «handy» → «monat-mit-posten__handy.png»
+function dateiname(ansicht, groesse) {
+  return `${ansicht.name}__${groesse.name}.png`;
+}
+
+module.exports = { GROESSEN, ANSICHTEN, dateiname };

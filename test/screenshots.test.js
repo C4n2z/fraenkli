@@ -18,8 +18,8 @@ const {
   ID,
   POSTEN,
   testdatenEinfuellen,
-} = require('../scripts/screenshots/testdaten');
-const { GROESSEN, ANSICHTEN, dateiname } = require('../scripts/screenshots/ansichten');
+} = require('../scripts/screenshot-teile/testdaten');
+const { GROESSEN, ANSICHTEN, dateiname } = require('../scripts/screenshot-teile/ansichten');
 const { ordnerLeeren, istErlaubteAdresse } = require('../scripts/screenshots');
 
 async function gefuellterSpeicher() {

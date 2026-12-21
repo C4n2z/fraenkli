@@ -20,8 +20,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { erstelleApp } = require('../src/app');
 const { erstelleSpeicher } = require('../src/repository/speicher');
-const { HEUTE, testdatenEinfuellen } = require('./screenshots/testdaten');
-const { GROESSEN, ANSICHTEN, dateiname } = require('./screenshots/ansichten');
+const { HEUTE, testdatenEinfuellen } = require('./screenshot-teile/testdaten');
+const { GROESSEN, ANSICHTEN, dateiname } = require('./screenshot-teile/ansichten');
 
 const ORDNER = path.join(__dirname, '..', 'screenshots');
 const HOST = '127.0.0.1';
