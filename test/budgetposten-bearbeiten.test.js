@@ -300,3 +300,48 @@ test('Kriterium 9: Name und ID werden auf Bearbeiten- und Löschseite escaped', 
     assert.doesNotMatch(body, /a"b<c/, adresse);
   }
 });
+
+// Spec 004: Rhythmus und Fälligkeitsmonat gehören zum Soll-Stand. Ein
+// geplanter Wechsel muss in Liste und Formular erkennbar sein.
+test('Geplanter Rhythmus-Wechsel: Liste zeigt den heutigen Rhythmus und den geplanten', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(
+    posten({
+      name: 'Versicherung',
+      sollStaende: [
+        stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 }),
+        stand('2027-04', 150000),
+        stand('2027-06', 160000),
+      ],
+    }),
+  );
+  const liste = await (await fetch(`${baseUrl}/budgetposten`)).text();
+  assert.match(liste, /<span class="posten-neben">Einmal im Jahr, fällig im März<\/span>/);
+  assert.match(liste, /<span class="posten-neben">Ab April 2027: CHF 1&#39;500.00 \(Jeden Monat\)<\/span>/);
+  // Gleicher Rhythmus wie davor: nur der Betrag
+  assert.match(liste, /<span class="posten-neben">Ab Juni 2027: CHF 1&#39;600.00<\/span>/);
+  assert.doesNotMatch(liste, /<span class="posten-neben">Jeden Monat<\/span>/);
+
+  const formular = await (await fetch(`${baseUrl}/budgetposten/miete-1/bearbeiten`)).text();
+  assert.match(
+    formular,
+    /Schon geplant: ab April 2027 CHF 1&#39;500.00 \(Jeden Monat\) · ab Juni 2027 CHF 1&#39;600.00\. Diese Änderungen bleiben bestehen\./,
+  );
+});
+
+test('Posten mit späterem Start: Liste zeigt den Rhythmus des ersten Soll-Stands', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(
+    posten({
+      name: 'Versicherung',
+      sollStaende: [
+        stand('2027-02', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 5 }),
+        stand('2027-08', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 9 }),
+      ],
+    }),
+  );
+  const liste = await (await fetch(`${baseUrl}/budgetposten`)).text();
+  assert.match(liste, /<span class="posten-neben">Einmal im Jahr, fällig im Mai<\/span>/);
+  assert.match(liste, /<span class="posten-neben">Startet im Februar 2027<\/span>/);
+  assert.match(liste, /Ab August 2027: CHF 600.00 \(Einmal im Jahr, fällig im September\)/);
+});
