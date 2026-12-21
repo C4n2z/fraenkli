@@ -1,0 +1,76 @@
+// Feste, erfundene Testdaten für `npm run screenshots` (Spec 003).
+//
+// Die Bilder zeigen nur diese Daten. Sie sind so gewählt, dass auf den
+// Bildern möglichst viele Fälle zu sehen sind:
+// - überschritten (Lebensmittel), ohne Ist (Streaming), teilweise
+//   (Mobilität), genau aufgebraucht (Miete)
+// - jährlich und im Dezember fällig, mit fünfstelligem Betrag (Ferien)
+// - jährlich und im Dezember nicht fällig (Versicherung, nur in der Liste)
+// - geplante Änderung «ab April 2027» (Miete)
+// - langer Name mit einem langen Wort ohne Leerzeichen (Haftpflicht…)
+// Die Summe «Übrig» im Dezember 2026 bleibt trotzdem positiv, damit die
+// Monatsansicht den normalen Kopf zeigt.
+//
+// Alle Soll-Stände beginnen im Januar 2026. Darum hat Dezember 2025 keine
+// Posten («Monat ohne Posten»).
+
+// Das feste «Heute» der App für die Bilder.
+const HEUTE = new Date('2026-12-10T12:00:00Z');
+const MONAT = '2026-12';
+const MONAT_OHNE_POSTEN = '2025-12';
+
+const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+
+// Feste IDs in der Form, die auch die App vergibt (UUID).
+const ID = {
+  ferien: '00000000-0000-4000-8000-000000000001',
+  haftpflicht: '00000000-0000-4000-8000-000000000002',
+  lebensmittel: '00000000-0000-4000-8000-000000000003',
+  miete: '00000000-0000-4000-8000-000000000004',
+  mobilitaet: '00000000-0000-4000-8000-000000000005',
+  streaming: '00000000-0000-4000-8000-000000000006',
+  versicherung: '00000000-0000-4000-8000-000000000007',
+};
+
+function posten(id, name, rappen, felder = {}) {
+  return {
+    id,
+    name,
+    zyklus: 'monatlich',
+    faelligkeitsmonat: null,
+    sollStaende: [{ abMonat: '2026-01', betrag: CHF(rappen) }],
+    ...felder,
+  };
+}
+
+const POSTEN = [
+  posten(ID.ferien, 'Ferien', 1250000, { zyklus: 'jaehrlich', faelligkeitsmonat: 12 }),
+  posten(ID.haftpflicht, 'Haftpflichtversicherungsprämie Familie und Hausrat', 41230),
+  posten(ID.lebensmittel, 'Lebensmittel', 80000),
+  posten(ID.miete, 'Miete', 185000, {
+    sollStaende: [
+      { abMonat: '2026-01', betrag: CHF(185000) },
+      { abMonat: '2027-04', betrag: CHF(192000) },
+    ],
+  }),
+  posten(ID.mobilitaet, 'Mobilität', 15000),
+  posten(ID.streaming, 'Streaming', 3500),
+  posten(ID.versicherung, 'Versicherung', 120000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 }),
+];
+
+// Ist-Beträge im Dezember 2026. Streaming hat absichtlich keines.
+const IST = [
+  [ID.ferien, 987000],
+  [ID.haftpflicht, 41230],
+  [ID.lebensmittel, 84520],
+  [ID.miete, 185000],
+  [ID.mobilitaet, 9860],
+];
+
+// Füllt einen frischen Speicher (siehe src/repository/speicher.js).
+async function testdatenEinfuellen(speicher) {
+  for (const p of POSTEN) await speicher.postenSpeichern(p);
+  for (const [postenId, rappen] of IST) await speicher.istSetzen(postenId, MONAT, CHF(rappen));
+}
+
+module.exports = { HEUTE, MONAT, MONAT_OHNE_POSTEN, ID, POSTEN, testdatenEinfuellen };

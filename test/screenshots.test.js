@@ -1,0 +1,156 @@
+// Tests für die Bausteine von `npm run screenshots` (Spec 003).
+// Sie brauchen weder Playwright noch Edge: Geprüft werden die Testdaten, die
+// Liste der Ansichten und dass jede Ansicht über die App wirklich so
+// erreichbar ist, wie das Skript sie fotografiert.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { erstelleApp } = require('../src/app');
+const { erstelleSpeicher } = require('../src/repository/speicher');
+const { monatsUebersicht } = require('../src/monatsansicht');
+const { NAME_MAX } = require('../src/budgetposten');
+const {
+  HEUTE,
+  MONAT,
+  MONAT_OHNE_POSTEN,
+  ID,
+  POSTEN,
+  testdatenEinfuellen,
+} = require('../scripts/screenshot-teile/testdaten');
+const { GROESSEN, ANSICHTEN, dateiname } = require('../scripts/screenshot-teile/ansichten');
+const { ordnerLeeren, istErlaubteAdresse } = require('../scripts/screenshots');
+
+async function gefuellterSpeicher() {
+  const speicher = erstelleSpeicher();
+  await testdatenEinfuellen(speicher);
+  return speicher;
+}
+
+async function uebersicht(speicher, monat) {
+  const posten = await speicher.postenAlle();
+  const ist = new Map();
+  for (const p of posten) {
+    const betrag = await speicher.istFinden(p.id, monat);
+    if (betrag) ist.set(p.id, betrag);
+  }
+  return monatsUebersicht(posten, ist, monat);
+}
+
+async function starteApp(t) {
+  const app = erstelleApp({ speicher: await gefuellterSpeicher(), jetzt: () => HEUTE });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+test('Testdaten: Dezember 2026 zeigt alle geforderten Fälle, Übrig bleibt positiv', async () => {
+  const { zeilen, summe } = await uebersicht(await gefuellterSpeicher(), MONAT);
+  const name = (z) => z.posten.name;
+
+  assert.deepEqual(zeilen.filter((z) => z.ueberschritten).map(name), ['Lebensmittel']);
+  assert.deepEqual(zeilen.filter((z) => z.ist === null).map(name), ['Streaming']);
+  assert.ok(summe.uebrig.rappen > 0, 'Summe Übrig positiv');
+  // Jährlicher Posten mit fünfstelligem Betrag ist im Dezember zu sehen,
+  // die Versicherung (März) nicht.
+  const ferien = zeilen.find((z) => z.posten.id === ID.ferien);
+  assert.ok(ferien && ferien.soll.rappen >= 1000000);
+  assert.ok(!zeilen.some((z) => z.posten.id === ID.versicherung));
+});
+
+test('Testdaten: Dezember 2025 hat keine Posten', async () => {
+  const { zeilen } = await uebersicht(await gefuellterSpeicher(), MONAT_OHNE_POSTEN);
+  assert.equal(zeilen.length, 0);
+});
+
+test('Testdaten: geplante Änderung ab April 2027, langer Name innerhalb der Grenze', () => {
+  const miete = POSTEN.find((p) => p.id === ID.miete);
+  assert.ok(miete.sollStaende.some((s) => s.abMonat === '2027-04'));
+  for (const p of POSTEN) assert.ok(p.name.length <= NAME_MAX, p.name);
+  assert.ok(POSTEN.some((p) => /\S{25,}/.test(p.name)), 'ein langes Wort ohne Leerzeichen');
+});
+
+test('Ansichten: 12 eindeutige Ansichten, 4 Grössen nach Spec, 48 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 12);
+  assert.deepEqual(
+    GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
+    ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
+  );
+  const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
+  assert.equal(new Set(namen).size, 48);
+  assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
+  for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
+});
+
+test('Ansichten: jede ist über die App erreichbar wie im Skript', async (t) => {
+  const baseUrl = await starteApp(t);
+  for (const ansicht of ANSICHTEN) {
+    const seite = await fetch(baseUrl + ansicht.pfad);
+    let body = await seite.text();
+    let status = seite.status;
+
+    if (ansicht.formular) {
+      assert.equal(status, 200, ansicht.name);
+      for (const feld of Object.keys(ansicht.formular)) {
+        assert.ok(body.includes(`name="${feld}"`), `${ansicht.name}: Feld ${feld}`);
+      }
+      const action = /<form[^>]*action="([^"]+)"/.exec(body);
+      assert.ok(action, `${ansicht.name}: Formular`);
+      const antwort = await fetch(baseUrl + action[1], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(ansicht.formular).toString(),
+      });
+      body = await antwort.text();
+      status = antwort.status;
+    }
+
+    assert.equal(status, ansicht.status, ansicht.name);
+    if (ansicht.fokus === 'erstes-feld') assert.match(body, /<input/, ansicht.name);
+    if (ansicht.fokus === 'fehlerfeld') assert.match(body, /aria-invalid="true"/, ansicht.name);
+    if (ansicht.fokus === 'postenzeile') assert.match(body, /class="posten-name posten-link"/);
+  }
+});
+
+test('Ansichten: Fehler-Ansicht von «Ausgaben eintragen» zeigt zwei Fehler', async (t) => {
+  const baseUrl = await starteApp(t);
+  const ansicht = ANSICHTEN.find((a) => a.name === 'ist-eintragen-fehler');
+  const antwort = await fetch(baseUrl + ansicht.pfad, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(ansicht.formular).toString(),
+  });
+  const body = await antwort.text();
+  assert.equal(body.match(/aria-invalid="true"/g).length, 2);
+});
+
+test('ordnerLeeren: leert nur einen Ordner namens «screenshots»', (t) => {
+  const basis = fs.mkdtempSync(path.join(os.tmpdir(), 'fraenkli-'));
+  t.after(() => fs.rmSync(basis, { recursive: true, force: true }));
+
+  const ordner = path.join(basis, 'screenshots');
+  fs.mkdirSync(ordner);
+  fs.writeFileSync(path.join(ordner, 'alt.png'), 'x');
+  ordnerLeeren(ordner);
+  assert.deepEqual(fs.readdirSync(ordner), []);
+
+  const anderer = path.join(basis, 'anderes');
+  fs.mkdirSync(anderer);
+  fs.writeFileSync(path.join(anderer, 'wichtig.txt'), 'x');
+  assert.throws(() => ordnerLeeren(anderer), /nicht «screenshots»/);
+  assert.deepEqual(fs.readdirSync(anderer), ['wichtig.txt']);
+});
+
+test('istErlaubteAdresse: nur Fränkli auf 127.0.0.1 mit dem eigenen Port', () => {
+  assert.equal(istErlaubteAdresse('http://127.0.0.1:4321/monat/2026-12', 4321), true);
+  assert.equal(istErlaubteAdresse('http://127.0.0.1:4321/static/style.css', 4321), true);
+  assert.equal(istErlaubteAdresse('http://127.0.0.1:3000/', 4321), false);
+  assert.equal(istErlaubteAdresse('http://localhost:4321/', 4321), false);
+  assert.equal(istErlaubteAdresse('https://127.0.0.1:4321/', 4321), false);
+  assert.equal(istErlaubteAdresse('https://example.com/', 4321), false);
+  assert.equal(istErlaubteAdresse('http://127.0.0.1.example.com:4321/', 4321), false);
+  assert.equal(istErlaubteAdresse('kein url', 4321), false);
+});
