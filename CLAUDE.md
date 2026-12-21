@@ -47,15 +47,21 @@ Rückfragen bis zum fertigen PR. Can prüft den PR und mergt.
    `design-review` erneut aufrufen. Höchstens 3 Runden.
 4. Bei `ERGEBNIS: FREIGABE`: ohne Rückfrage weiter. Auf einem Feature-Branch
    bauen, Tests schreiben, `npm test` ausführen, lokal committen.
-5. Den Subagent `review` aufrufen. Er prüft `git diff main...HEAD`.
-6. Bei `ERGEBNIS: NACHBESSERN`: alle 🔴 und 🟡 beheben, committen, `review`
+5. Wenn die Oberfläche betroffen ist: `npm run screenshots` ausführen. Kommt
+   eine neue Seite dazu, sie vorher in `scripts/screenshot-teile/ansichten.js`
+   eintragen. Dann `design-review` erneut aufrufen, Auftrag «Bilder prüfen»,
+   mit der Liste der Bilder in `screenshots/`. Bei `ERGEBNIS: NACHBESSERN`:
+   beheben, committen, neu fotografieren, erneut prüfen. Höchstens 3 Runden.
+   Schlägt `npm run screenshots` fehl: anhalten und Can fragen.
+6. Den Subagent `review` aufrufen. Er prüft `git diff main...HEAD`.
+7. Bei `ERGEBNIS: NACHBESSERN`: alle 🔴 und 🟡 beheben, committen, `review`
    erneut aufrufen. Höchstens 3 Review-Runden.
-7. Bei `ERGEBNIS: FREIGABE`: Branch pushen (`git push -u origin <branch>`) und
+8. Bei `ERGEBNIS: FREIGABE`: Branch pushen (`git push -u origin <branch>`) und
    PR mit `gh pr create` erstellen. Die PR-Beschreibung folgt der Vorlage und
-   hat zusätzlich die Abschnitte `## Design-Review` und `## Review-Agent`,
-   je mit Anzahl Runden, Funden, Behebungen und offenen Punkten. Eigene
-   Auslegungen der Spec stehen unter «Risiken / offene Punkte».
-8. Danach anhalten und Can den PR-Link nennen. Nie mergen. Das Mergen macht
+   hat zusätzlich die Abschnitte `## Design-Review` (Plan und Bilder getrennt)
+   und `## Review-Agent`, je mit Anzahl Runden, Funden, Behebungen und offenen
+   Punkten. Eigene Auslegungen der Spec stehen unter «Risiken / offene Punkte».
+9. Danach anhalten und Can den PR-Link nennen. Nie mergen. Das Mergen macht
    nur Can.
 
 ### Nur in diesen Fällen anhalten und Can fragen
