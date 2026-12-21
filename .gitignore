@@ -25,6 +25,7 @@ logs/
 # Build-Ergebnisse
 dist/
 coverage/
+screenshots/
 
 # Betriebssystem und Editor
 Thumbs.db
