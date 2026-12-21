@@ -39,7 +39,7 @@ test('Fehlendes Feld bleibt unverändert, unbekannte Felder werden ignoriert', (
 
 test('Ungültige Beträge geben eine Meldung pro Posten und behalten die Eingabe', () => {
   const { werte, eingabe, fehler } = istEingabePruefen(POSTEN, { 'ist-a': 'abc', 'ist-b': '-5' });
-  assert.equal(fehler.a, 'Bitte einen Betrag wie 1250.50 eingeben.');
+  assert.equal(fehler.a, "Bitte einen Betrag wie 1'250.50 eingeben.");
   assert.equal(fehler.b, 'Bitte einen Betrag ohne Minuszeichen eingeben.');
   assert.equal(werte.size, 0);
   assert.deepEqual(eingabe, { a: 'abc', b: '-5' });
@@ -59,7 +59,7 @@ test('Obergrenze CHF 1\'000\'000.00 ist erlaubt', () => {
 
 test('Doppelt geschicktes Feld (Liste) ist ein Fehler', () => {
   const { fehler, eingabe } = istEingabePruefen(POSTEN, { 'ist-a': ['1', '2'] });
-  assert.equal(fehler.a, 'Bitte einen Betrag wie 1250.50 eingeben.');
+  assert.equal(fehler.a, "Bitte einen Betrag wie 1'250.50 eingeben.");
   assert.equal(eingabe.a, '');
 });
 
