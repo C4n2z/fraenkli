@@ -64,6 +64,12 @@ Rückfragen bis zum fertigen PR. Can prüft den PR und mergt.
 9. Danach anhalten und Can den PR-Link nennen. Nie mergen. Das Mergen macht
    nur Can.
 
+### Produkt-Coach (nur auf Abruf)
+- Sagt Can «Prüfe Spec-Entwurf …» oder «Etappen-Rückblick»: `produkt-review`
+  mit diesem Auftrag aufrufen, den Bericht vollständig zeigen, nichts ändern.
+- `produkt-review` gehört nicht zum normalen Ablauf. Seine Ideen nie selbst
+  umsetzen und nie deswegen anhalten. Can entscheidet.
+
 ### Nur in diesen Fällen anhalten und Can fragen
 
 - Die Spec ist unklar oder widersprüchlich, und die Entscheidung ändert, was

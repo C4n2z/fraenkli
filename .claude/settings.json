@@ -27,6 +27,7 @@
       "Edit(/.claude/**)",
       "Edit(/CLAUDE.md)",
       "Edit(/docs/design.md)",
+      "Edit(/docs/vision.md)",
       "Edit(/docs/specs/**)",
       "Read(./.env)",
       "Read(./.env.*)",
