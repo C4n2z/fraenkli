@@ -4,24 +4,28 @@ const assert = require('node:assert/strict');
 const { monatsUebersicht } = require('../src/monatsansicht');
 
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+// Ein Soll-Stand (Spec 004). Ohne weitere Angaben monatlich.
+const stand = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: CHF(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ...felder,
+});
 
 function posten(id, name, felder = {}) {
   return {
     id,
     name,
-    zyklus: 'monatlich',
-    faelligkeitsmonat: null,
-    sollStaende: [{ abMonat: '2026-12', betrag: CHF(60000) }],
+    sollStaende: [stand('2026-12', 60000)],
     ...felder,
   };
 }
 
 const LEBENSMITTEL = posten('l', 'Lebensmittel');
-const MIETE = posten('m', 'Miete', { sollStaende: [{ abMonat: '2026-12', betrag: CHF(150000) }] });
+const MIETE = posten('m', 'Miete', { sollStaende: [stand('2026-12', 150000)] });
 const VERSICHERUNG = posten('v', 'Versicherung', {
-  zyklus: 'jaehrlich',
-  faelligkeitsmonat: 3,
-  sollStaende: [{ abMonat: '2027-01', betrag: CHF(60000) }],
+  sollStaende: [stand('2027-01', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 })],
 });
 
 test('Ohne Ist: Ist ist null, Übrig gleich Soll, Balken leer', () => {
@@ -91,8 +95,8 @@ test('Kriterium 2: jährlicher Posten nur im Fälligkeitsmonat, ab seinem Start'
 test('Kriterium 14: Soll gilt ab dem gewählten Monat, frühere Monate bleiben', () => {
   const miete = posten('m', 'Miete', {
     sollStaende: [
-      { abMonat: '2026-12', betrag: CHF(150000) },
-      { abMonat: '2027-04', betrag: CHF(160000) },
+      stand('2026-12', 150000),
+      stand('2027-04', 160000),
     ],
   });
   const soll = (monat) => monatsUebersicht([miete], new Map(), monat).zeilen[0].soll.rappen;

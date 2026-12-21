@@ -8,6 +8,14 @@ const { erstelleSpeicher } = require('../src/repository/speicher');
 
 const HEUTE = new Date('2026-12-10T12:00:00Z');
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+// Ein Soll-Stand (Spec 004). Ohne weitere Angaben monatlich.
+const stand = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: CHF(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ...felder,
+});
 
 async function starteApp(t) {
   const speicher = erstelleSpeicher();
@@ -23,9 +31,7 @@ function posten(id, name, felder = {}) {
   return {
     id,
     name,
-    zyklus: 'monatlich',
-    faelligkeitsmonat: null,
-    sollStaende: [{ abMonat: '2026-12', betrag: CHF(60000) }],
+    sollStaende: [stand('2026-12', 60000)],
     ...felder,
   };
 }
@@ -103,7 +109,7 @@ test('Blättern am Rand: kein Link, nur ein versteckter Platzhalter', async (t) 
 
 test('Kriterium 1: Posten erscheint ab Dezember 2026, nicht im November', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
-  await speicher.postenSpeichern(posten('m', 'Miete', { sollStaende: [{ abMonat: '2026-12', betrag: CHF(150000) }] }));
+  await speicher.postenSpeichern(posten('m', 'Miete', { sollStaende: [stand('2026-12', 150000)] }));
   assert.deepEqual(namen(await seite(baseUrl, '2026-11')), []);
   assert.deepEqual(namen(await seite(baseUrl, '2026-12')), ['Miete']);
   assert.deepEqual(namen(await seite(baseUrl, '2027-06')), ['Miete']);
@@ -113,9 +119,7 @@ test('Kriterium 2: jährlicher Posten nur im Fälligkeitsmonat, ab 2027', async 
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(
     posten('v', 'Versicherung', {
-      zyklus: 'jaehrlich',
-      faelligkeitsmonat: 3,
-      sollStaende: [{ abMonat: '2027-01', betrag: CHF(60000) }],
+      sollStaende: [stand('2027-01', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 })],
     }),
   );
   assert.deepEqual(namen(await seite(baseUrl, '2027-02')), []);
@@ -134,7 +138,7 @@ test('Posten stehen alphabetisch', async (t) => {
 
 test('Kriterium 5: Ist über dem Soll zeigt CHF -45.00 und markiert ruhig; November bleibt', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
-  await speicher.postenSpeichern(posten('l', 'Lebensmittel', { sollStaende: [{ abMonat: '2026-11', betrag: CHF(60000) }] }));
+  await speicher.postenSpeichern(posten('l', 'Lebensmittel', { sollStaende: [stand('2026-11', 60000)] }));
   await speicher.istSetzen('l', '2026-12', CHF(64500));
 
   const dezember = zeile(await seite(baseUrl, '2026-12'), 'Lebensmittel');
@@ -151,7 +155,7 @@ test('Kriterium 5: Ist über dem Soll zeigt CHF -45.00 und markiert ruhig; Novem
 
 test('Ohne Ist steht «–», Übrig ist das Soll und der Balken ist leer', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
-  await speicher.postenSpeichern(posten('m', 'Miete', { sollStaende: [{ abMonat: '2026-12', betrag: CHF(150000) }] }));
+  await speicher.postenSpeichern(posten('m', 'Miete', { sollStaende: [stand('2026-12', 150000)] }));
   const z = zeile(await seite(baseUrl, '2026-12'), 'Miete');
   assert.match(z, /Übrig: <\/span>CHF 1&#39;500.00<\/span>/);
   assert.match(z, /<span aria-hidden="true">–<\/span><span class="nur-vorlesen">noch nichts eingetragen<\/span> von CHF 1&#39;500.00/);
@@ -170,8 +174,8 @@ test('Balken zeigt den Anteil Ist am Soll', async (t) => {
 test('Kriterium 6 und 13: Summen im Kopf stimmen und sind im Format CHF 1\'250.50', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(posten('l', 'Lebensmittel'));
-  await speicher.postenSpeichern(posten('m', 'Miete', { sollStaende: [{ abMonat: '2026-12', betrag: CHF(150000) }] }));
-  await speicher.postenSpeichern(posten('s', 'Streaming', { sollStaende: [{ abMonat: '2026-12', betrag: CHF(2550) }] }));
+  await speicher.postenSpeichern(posten('m', 'Miete', { sollStaende: [stand('2026-12', 150000)] }));
+  await speicher.postenSpeichern(posten('s', 'Streaming', { sollStaende: [stand('2026-12', 2550)] }));
   await speicher.istSetzen('l', '2026-12', CHF(64500));
   await speicher.istSetzen('s', '2026-12', CHF(2550));
 
@@ -196,8 +200,8 @@ test('Kriterium 14: geändertes Soll erscheint erst ab April 2027', async (t) =>
   await speicher.postenSpeichern(
     posten('m', 'Miete', {
       sollStaende: [
-        { abMonat: '2026-12', betrag: CHF(150000) },
-        { abMonat: '2027-04', betrag: CHF(160000) },
+        stand('2026-12', 150000),
+        stand('2027-04', 160000),
       ],
     }),
   );

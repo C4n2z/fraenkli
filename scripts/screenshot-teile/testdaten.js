@@ -32,30 +32,25 @@ const ID = {
   versicherung: '00000000-0000-4000-8000-000000000007',
 };
 
-function posten(id, name, rappen, felder = {}) {
-  return {
-    id,
-    name,
-    zyklus: 'monatlich',
-    faelligkeitsmonat: null,
-    sollStaende: [{ abMonat: '2026-01', betrag: CHF(rappen) }],
-    ...felder,
-  };
+// Ein Soll-Stand (Spec 004). Ohne Angaben: monatlich ab Januar 2026.
+function stand(rappen, felder = {}) {
+  return { abMonat: '2026-01', betrag: CHF(rappen), zyklus: 'monatlich', faelligkeitsmonat: null, ...felder };
+}
+
+const jaehrlich = (faelligkeitsmonat) => ({ zyklus: 'jaehrlich', faelligkeitsmonat });
+
+function posten(id, name, sollStaende) {
+  return { id, name, sollStaende };
 }
 
 const POSTEN = [
-  posten(ID.ferien, 'Ferien', 1250000, { zyklus: 'jaehrlich', faelligkeitsmonat: 12 }),
-  posten(ID.haftpflicht, 'Haftpflichtversicherungsprämie Familie und Hausrat', 41230),
-  posten(ID.lebensmittel, 'Lebensmittel', 80000),
-  posten(ID.miete, 'Miete', 185000, {
-    sollStaende: [
-      { abMonat: '2026-01', betrag: CHF(185000) },
-      { abMonat: '2027-04', betrag: CHF(192000) },
-    ],
-  }),
-  posten(ID.mobilitaet, 'Mobilität', 15000),
-  posten(ID.streaming, 'Streaming', 3500),
-  posten(ID.versicherung, 'Versicherung', 120000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 }),
+  posten(ID.ferien, 'Ferien', [stand(1250000, jaehrlich(12))]),
+  posten(ID.haftpflicht, 'Haftpflichtversicherungsprämie Familie und Hausrat', [stand(41230)]),
+  posten(ID.lebensmittel, 'Lebensmittel', [stand(80000)]),
+  posten(ID.miete, 'Miete', [stand(185000), stand(192000, { abMonat: '2027-04' })]),
+  posten(ID.mobilitaet, 'Mobilität', [stand(15000)]),
+  posten(ID.streaming, 'Streaming', [stand(3500)]),
+  posten(ID.versicherung, 'Versicherung', [stand(120000, jaehrlich(3))]),
 ];
 
 // Ist-Beträge im Dezember 2026. Streaming hat absichtlich keines.

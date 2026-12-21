@@ -1,5 +1,6 @@
 // Tests für src/budgetposten.js (Spec 002, Regeln und Akzeptanzkriterien
-// 1, 2, 3, 4 und 14). Nur erfundene Testdaten.
+// 1, 2, 3, 4 und 14; Spec 004: Rhythmus und Fälligkeit im Soll-Stand).
+// Nur erfundene Testdaten.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
@@ -7,12 +8,22 @@ const {
   neuerPosten,
   postenAendern,
   sollStandSetzen,
+  geltenderSollStand,
   sollIn,
   erscheintIn,
   geplanteAenderungen,
 } = require('../src/budgetposten');
 
 const chf = (rappen) => ({ rappen, waehrung: 'CHF' });
+
+// Ein Soll-Stand (Spec 004). Ohne weitere Angaben monatlich.
+const stand = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: chf(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ...felder,
+});
 
 // Hilfsfunktion: Eingabe wie aus einem Formular, prüfen und Posten anlegen.
 function anlegen(eingabe, andere = []) {
@@ -40,7 +51,7 @@ test('neuerPosten erzeugt eine zufällige ID und einen ersten Soll-Stand', () =>
   const b = anlegen({ ...mieteEingabe, name: 'Streaming' });
   assert.match(a.id, /^[0-9a-f-]{36}$/);
   assert.notEqual(a.id, b.id);
-  assert.deepEqual(a.sollStaende, [{ abMonat: '2026-12', betrag: chf(150000) }]);
+  assert.deepEqual(a, { id: a.id, name: 'Miete', sollStaende: [stand('2026-12', 150000)] });
 });
 
 test('Kriterium 1: monatlicher Posten erscheint ab dem Startmonat, nicht davor', () => {
@@ -61,7 +72,9 @@ test('Kriterium 2: jährlicher Posten erscheint nur im Fälligkeitsmonat, ab dem
     faelligkeitsmonat: '3',
     abMonat: '2027-01',
   });
-  assert.equal(versicherung.faelligkeitsmonat, 3);
+  assert.deepEqual(versicherung.sollStaende, [
+    stand('2027-01', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 }),
+  ]);
   assert.equal(erscheintIn(versicherung, '2026-03'), false);
   assert.equal(erscheintIn(versicherung, '2027-01'), false);
   assert.equal(erscheintIn(versicherung, '2027-02'), false);
@@ -158,7 +171,7 @@ test('Kriterium 14: neues Soll ab April 2027 lässt frühere Monate unverändert
   assert.deepEqual(sollIn(geaendert, '2028-01'), chf(160000));
 
   // Für die Postenliste im Dezember 2026: geplante Änderung ab April 2027
-  assert.deepEqual(geplanteAenderungen(geaendert, '2026-12'), [{ abMonat: '2027-04', betrag: chf(160000) }]);
+  assert.deepEqual(geplanteAenderungen(geaendert, '2026-12'), [stand('2027-04', 160000)]);
   assert.deepEqual(geplanteAenderungen(geaendert, '2027-04'), []);
 
   // Der ursprüngliche Posten bleibt unverändert.
@@ -192,13 +205,12 @@ test('Neues Soll dazwischen lässt spätere geplante Stände bestehen', () => {
 
 test('Soll im selben Monat ersetzt den bisherigen Stand', () => {
   const staende = sollStandSetzen(
-    [{ abMonat: '2026-12', betrag: chf(150000) }, { abMonat: '2027-04', betrag: chf(160000) }],
-    '2027-04',
-    chf(170000),
+    [stand('2026-12', 150000), stand('2027-04', 160000)],
+    stand('2027-04', 170000, { zyklus: 'jaehrlich', faelligkeitsmonat: 5 }),
   );
   assert.deepEqual(staende, [
-    { abMonat: '2026-12', betrag: chf(150000) },
-    { abMonat: '2027-04', betrag: chf(170000) },
+    stand('2026-12', 150000),
+    stand('2027-04', 170000, { zyklus: 'jaehrlich', faelligkeitsmonat: 5 }),
   ]);
 });
 
@@ -227,4 +239,65 @@ test('Zyklus wechseln: von monatlich zu jährlich', () => {
   });
   assert.equal(erscheintIn(geaendert, '2027-05'), false);
   assert.equal(erscheintIn(geaendert, '2027-06'), true);
+});
+
+// ---------------------------------------------------------------------------
+// Spec 004: Rhythmus und Fälligkeitsmonat gehören zum Soll-Stand
+
+const versicherungEingabe = {
+  name: 'Versicherung',
+  betrag: '240',
+  zyklus: 'jaehrlich',
+  faelligkeitsmonat: '3',
+  abMonat: '2027-01',
+};
+
+test('geltenderSollStand: spätester Stand bis zum Monat, sonst null; liefert eine Kopie', () => {
+  const posten = { id: 'x', name: 'X', sollStaende: [stand('2027-01', 100), stand('2027-04', 200)] };
+  assert.equal(geltenderSollStand(posten, '2026-12'), null);
+  assert.deepEqual(geltenderSollStand(posten, '2027-03'), stand('2027-01', 100));
+  assert.deepEqual(geltenderSollStand(posten, '2027-04'), stand('2027-04', 200));
+  geltenderSollStand(posten, '2027-04').betrag.rappen = 1;
+  assert.equal(posten.sollStaende[1].betrag.rappen, 200);
+});
+
+test('Rhythmus-Wechsel auf monatlich ab April 2027 wirkt nicht zurück', () => {
+  const versicherung = anlegen(versicherungEingabe);
+  const { werte } = postenEingabePruefen({ ...versicherungEingabe, betrag: '20', zyklus: 'monatlich', abMonat: '2027-04' });
+  const geaendert = postenAendern(versicherung, werte);
+
+  // Januar bis März 2027 wie bisher: jährlich, nur im März
+  assert.deepEqual(
+    ['2027-01', '2027-02', '2027-03'].filter((m) => erscheintIn(geaendert, m)),
+    ['2027-03'],
+  );
+  assert.deepEqual(sollIn(geaendert, '2027-03'), chf(24000));
+  assert.equal(geltenderSollStand(geaendert, '2027-03').zyklus, 'jaehrlich');
+  // Ab April 2027 monatlich in jedem Monat
+  for (const monat of ['2027-04', '2027-05', '2028-03']) {
+    assert.equal(erscheintIn(geaendert, monat), true, monat);
+    assert.deepEqual(sollIn(geaendert, monat), chf(2000), monat);
+  }
+});
+
+test('Fälligkeitsmonat ändern ab Juli 2027 wirkt nicht zurück', () => {
+  const versicherung = anlegen(versicherungEingabe);
+  const { werte } = postenEingabePruefen({ ...versicherungEingabe, faelligkeitsmonat: '9', abMonat: '2027-07' });
+  const geaendert = postenAendern(versicherung, werte);
+  const monate = ['2027-03', '2027-09', '2028-03', '2028-09'];
+  assert.deepEqual(monate.filter((m) => erscheintIn(geaendert, m)), ['2027-03', '2027-09', '2028-09']);
+});
+
+test('Gleiche Werte erzeugen keinen neuen Soll-Stand, jeder geänderte Wert schon', () => {
+  const versicherung = anlegen(versicherungEingabe);
+  const gleich = postenEingabePruefen({ ...versicherungEingabe, name: 'Hausrat', abMonat: '2027-06' }).werte;
+  const unveraendert = postenAendern(versicherung, gleich);
+  assert.equal(unveraendert.name, 'Hausrat');
+  assert.deepEqual(unveraendert.sollStaende, versicherung.sollStaende);
+
+  for (const anders of [{ betrag: '241' }, { zyklus: 'monatlich' }, { faelligkeitsmonat: '4' }]) {
+    const { werte } = postenEingabePruefen({ ...versicherungEingabe, ...anders, abMonat: '2027-06' });
+    const geaendert = postenAendern(versicherung, werte);
+    assert.deepEqual(geaendert.sollStaende.map((s) => s.abMonat), ['2027-01', '2027-06'], JSON.stringify(anders));
+  }
 });

@@ -12,6 +12,14 @@ const { erstelleSpeicher } = require('../src/repository/speicher');
 
 const HEUTE = new Date('2026-12-10T12:00:00Z');
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+// Ein Soll-Stand (Spec 004). Ohne weitere Angaben monatlich.
+const stand = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: CHF(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ...felder,
+});
 
 async function starteApp(t) {
   const speicher = erstelleSpeicher();
@@ -27,9 +35,7 @@ function posten(id, name, felder = {}) {
   return {
     id,
     name,
-    zyklus: 'monatlich',
-    faelligkeitsmonat: null,
-    sollStaende: [{ abMonat: '2026-12', betrag: CHF(60000) }],
+    sollStaende: [stand('2026-12', 60000)],
     ...felder,
   };
 }
@@ -52,10 +58,10 @@ async function formular(baseUrl, monat) {
 
 test('Formular: ein beschriftetes Feld pro Posten des Monats, alphabetisch, mit Soll', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
-  await speicher.postenSpeichern(posten('m', 'Miete', { sollStaende: [{ abMonat: '2026-12', betrag: CHF(150000) }] }));
+  await speicher.postenSpeichern(posten('m', 'Miete', { sollStaende: [stand('2026-12', 150000)] }));
   await speicher.postenSpeichern(posten('l', 'Lebensmittel'));
   await speicher.postenSpeichern(
-    posten('v', 'Versicherung', { zyklus: 'jaehrlich', faelligkeitsmonat: 3 }),
+    posten('v', 'Versicherung', { sollStaende: [stand('2026-12', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 })] }),
   );
   const body = await formular(baseUrl, '2026-12');
 
@@ -87,7 +93,7 @@ test('Formular zeigt ein gespeichertes Ist ohne Währung', async (t) => {
 
 test('Kriterium 5: Ist CHF 645.00 bei Soll CHF 600.00 zeigt CHF -45.00, November bleibt', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
-  await speicher.postenSpeichern(posten('l', 'Lebensmittel', { sollStaende: [{ abMonat: '2026-11', betrag: CHF(60000) }] }));
+  await speicher.postenSpeichern(posten('l', 'Lebensmittel', { sollStaende: [stand('2026-11', 60000)] }));
 
   const res = await abschicken(baseUrl, '2026-12', { 'ist-l': '645' });
   assert.equal(res.status, 303);
@@ -118,7 +124,7 @@ test('Kriterium 7: leeres Feld setzt den Monat zurück auf «–»', async (t) =
 test('Kriterium 6: nach dem Eintragen stimmen die Summen im Kopf', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(posten('l', 'Lebensmittel'));
-  await speicher.postenSpeichern(posten('s', 'Streaming', { sollStaende: [{ abMonat: '2026-12', betrag: CHF(2500) }] }));
+  await speicher.postenSpeichern(posten('s', 'Streaming', { sollStaende: [stand('2026-12', 2500)] }));
   await abschicken(baseUrl, '2026-12', { 'ist-l': '645', 'ist-s': '0' });
   const body = await (await fetch(`${baseUrl}/monat/2026-12`)).text();
   assert.match(body, /<p class="kopf-zahl">CHF -20.00<\/p>/);
@@ -164,7 +170,7 @@ test('Fehlendes Feld bleibt unverändert; Posten, die im Monat nicht erscheinen,
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(posten('l', 'Lebensmittel'));
   await speicher.postenSpeichern(posten('m', 'Miete'));
-  await speicher.postenSpeichern(posten('v', 'Versicherung', { zyklus: 'jaehrlich', faelligkeitsmonat: 3 }));
+  await speicher.postenSpeichern(posten('v', 'Versicherung', { sollStaende: [stand('2026-12', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 })] }));
   await speicher.istSetzen('m', '2026-12', CHF(1000));
 
   const res = await abschicken(baseUrl, '2026-12', { 'ist-l': '5', 'ist-v': '600', 'ist-fremd': '1' });

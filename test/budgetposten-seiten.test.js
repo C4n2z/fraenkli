@@ -204,11 +204,9 @@ test('Liste: alphabetisch, Beträge im Format CHF, geplante Änderung sichtbar (
   await speicher.postenSpeichern({
     id: 'miete-1',
     name: 'Miete',
-    zyklus: 'monatlich',
-    faelligkeitsmonat: null,
     sollStaende: [
-      { abMonat: '2026-12', betrag: { rappen: 150000, waehrung: 'CHF' } },
-      { abMonat: '2027-04', betrag: { rappen: 160000, waehrung: 'CHF' } },
+      { abMonat: '2026-12', betrag: { rappen: 150000, waehrung: 'CHF' }, zyklus: 'monatlich', faelligkeitsmonat: null },
+      { abMonat: '2027-04', betrag: { rappen: 160000, waehrung: 'CHF' }, zyklus: 'monatlich', faelligkeitsmonat: null },
     ],
   });
 

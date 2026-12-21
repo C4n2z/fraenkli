@@ -5,14 +5,20 @@ const assert = require('node:assert/strict');
 const { erstelleSpeicher } = require('../src/repository/speicher');
 
 const chf = (rappen) => ({ rappen, waehrung: 'CHF' });
+// Ein Soll-Stand (Spec 004). Ohne weitere Angaben monatlich.
+const stand = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: chf(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ...felder,
+});
 
 function posten(id, name) {
   return {
     id,
     name,
-    zyklus: 'monatlich',
-    faelligkeitsmonat: null,
-    sollStaende: [{ abMonat: '2026-12', betrag: chf(60000) }],
+    sollStaende: [stand('2026-12', 60000)],
   };
 }
 
@@ -51,11 +57,11 @@ test('Geliefertes Objekt ändern ändert den Speicher nicht', async () => {
 
   const gefunden = await speicher.postenFinden('p1');
   gefunden.name = 'Auch verändert';
-  (await speicher.postenAlle())[0].sollStaende.push({ abMonat: '2030-01', betrag: chf(1) });
+  (await speicher.postenAlle())[0].sollStaende.push(stand('2030-01', 1));
 
   const nochmals = await speicher.postenFinden('p1');
   assert.equal(nochmals.name, 'Miete');
-  assert.deepEqual(nochmals.sollStaende, [{ abMonat: '2026-12', betrag: chf(60000) }]);
+  assert.deepEqual(nochmals.sollStaende, [stand('2026-12', 60000)]);
 });
 
 test('postenSpeichern verlangt eine ID', async () => {

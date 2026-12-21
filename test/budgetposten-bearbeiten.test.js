@@ -10,6 +10,14 @@ const { betragFuerEingabe, bearbeitenAbMonat } = require('../src/views/budgetpos
 
 const HEUTE = new Date('2026-12-10T12:00:00Z');
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+// Ein Soll-Stand (Spec 004). Ohne weitere Angaben monatlich.
+const stand = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: CHF(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ...felder,
+});
 
 async function starteApp(t) {
   const speicher = erstelleSpeicher();
@@ -25,9 +33,7 @@ function posten(felder) {
   return {
     id: 'miete-1',
     name: 'Miete',
-    zyklus: 'monatlich',
-    faelligkeitsmonat: null,
-    sollStaende: [{ abMonat: '2026-12', betrag: CHF(150000) }],
+    sollStaende: [stand('2026-12', 150000)],
     ...felder,
   };
 }
@@ -52,7 +58,7 @@ test('betragFuerEingabe: Betrag ohne Währung, im Format des Hilfetexts', () => 
 test('bearbeitenAbMonat: aktueller Monat, ausser der Posten startet später', () => {
   assert.equal(bearbeitenAbMonat(posten(), '2026-12'), '2026-12');
   assert.equal(bearbeitenAbMonat(posten(), '2027-05'), '2027-05');
-  const spaeter = posten({ sollStaende: [{ abMonat: '2027-03', betrag: CHF(1000) }] });
+  const spaeter = posten({ sollStaende: [stand('2027-03', 1000)] });
   assert.equal(bearbeitenAbMonat(spaeter, '2026-12'), '2027-03');
 });
 
@@ -66,7 +72,7 @@ test('Liste: Name führt zum Bearbeiten', async (t) => {
 test('Bearbeiten-Formular ist mit den Werten des Postens gefüllt', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(
-    posten({ name: 'Versicherung', zyklus: 'jaehrlich', faelligkeitsmonat: 3 }),
+    posten({ name: 'Versicherung', sollStaende: [stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 })] }),
   );
   const res = await fetch(`${baseUrl}/budgetposten/miete-1/bearbeiten`);
   assert.equal(res.status, 200);
@@ -86,7 +92,19 @@ test('Bearbeiten-Formular ist mit den Werten des Postens gefüllt', async (t) =>
   assert.doesNotMatch(body, /hilfe-geplant|fehlerbox/);
 });
 
-test('Umbenennen und Zyklus ändern ohne neuen Soll-Stand', async (t) => {
+test('Umbenennen allein erzeugt keinen neuen Soll-Stand', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(posten());
+  const res = await absenden(baseUrl, '/budgetposten/miete-1', { ...MIETE_FORMULAR, name: 'Wohnung' });
+  assert.equal(res.status, 303);
+  const gespeichert = await speicher.postenFinden('miete-1');
+  assert.equal(gespeichert.name, 'Wohnung');
+  assert.deepEqual(gespeichert.sollStaende, [stand('2026-12', 150000)]);
+});
+
+// Spec 004: Der Rhythmus gehört zum Soll-Stand. Im selben Monat ersetzt
+// die Änderung den bisherigen Stand.
+test('Umbenennen und Rhythmus ändern ersetzt den Soll-Stand im selben Monat', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(posten());
   const res = await absenden(baseUrl, '/budgetposten/miete-1', {
@@ -99,9 +117,9 @@ test('Umbenennen und Zyklus ändern ohne neuen Soll-Stand', async (t) => {
   assert.equal(res.headers.get('location'), '/budgetposten');
   const gespeichert = await speicher.postenFinden('miete-1');
   assert.equal(gespeichert.name, 'Wohnung');
-  assert.equal(gespeichert.zyklus, 'jaehrlich');
-  assert.equal(gespeichert.faelligkeitsmonat, 6);
-  assert.deepEqual(gespeichert.sollStaende, [{ abMonat: '2026-12', betrag: CHF(150000) }]);
+  assert.deepEqual(gespeichert.sollStaende, [
+    stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 6 }),
+  ]);
 });
 
 test('Kriterium 14: Soll ab April 2027 auf CHF 1600.00 ändern', async (t) => {
@@ -137,9 +155,9 @@ test('Hinweis nennt mehrere geplante Änderungen', async (t) => {
   await speicher.postenSpeichern(
     posten({
       sollStaende: [
-        { abMonat: '2026-12', betrag: CHF(150000) },
-        { abMonat: '2027-04', betrag: CHF(160000) },
-        { abMonat: '2028-01', betrag: CHF(170000) },
+        stand('2026-12', 150000),
+        stand('2027-04', 160000),
+        stand('2028-01', 170000),
       ],
     }),
   );
@@ -153,7 +171,7 @@ test('Hinweis nennt mehrere geplante Änderungen', async (t) => {
 test('Posten mit späterem Start: Vorgabe ist der Startmonat, Umbenennen verschiebt nichts', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(
-    posten({ name: 'Versicherung', sollStaende: [{ abMonat: '2027-03', betrag: CHF(60000) }] }),
+    posten({ name: 'Versicherung', sollStaende: [stand('2027-03', 60000)] }),
   );
   const body = await (await fetch(`${baseUrl}/budgetposten/miete-1/bearbeiten`)).text();
   assert.match(body, /<option value="2027-03" selected>März 2027<\/option>/);
@@ -168,7 +186,7 @@ test('Posten mit späterem Start: Vorgabe ist der Startmonat, Umbenennen verschi
   assert.equal(res.status, 303);
   const gespeichert = await speicher.postenFinden('miete-1');
   assert.equal(gespeichert.name, 'Hausrat');
-  assert.deepEqual(gespeichert.sollStaende, [{ abMonat: '2027-03', betrag: CHF(60000) }]);
+  assert.deepEqual(gespeichert.sollStaende, [stand('2027-03', 60000)]);
 });
 
 test('Kriterium 3 beim Ändern: fremder Name abgelehnt, eigener in anderer Schreibweise erlaubt', async (t) => {
@@ -194,8 +212,8 @@ test('Kriterium 4 beim Ändern: ungültiger Betrag, Eingaben und Hinweis bleiben
   await speicher.postenSpeichern(
     posten({
       sollStaende: [
-        { abMonat: '2026-12', betrag: CHF(150000) },
-        { abMonat: '2027-04', betrag: CHF(160000) },
+        stand('2026-12', 150000),
+        stand('2027-04', 160000),
       ],
     }),
   );
