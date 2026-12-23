@@ -217,7 +217,7 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   app.use('/beitraege', beitraegeRouten({ speicher, jetzt, formularGrenzen: FORMULAR_GRENZEN }));
 
   // Seite «Töpfe» (Spec 006), in eigener Datei.
-  app.use('/toepfe', toepfeRouten({ speicher, jetzt }));
+  app.use('/toepfe', toepfeRouten({ speicher, jetzt, formularGrenzen: FORMULAR_GRENZEN }));
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });

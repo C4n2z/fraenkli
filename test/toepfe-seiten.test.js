@@ -1,4 +1,5 @@
-// Tests für die Seite «Töpfe» (Spec 006, Teil 2a). Jeder Test startet die App mit einem frischen, leeren Speicher und
+// Tests für die Seite «Töpfe» und das Formular «Neuer Topf» (Spec 006,
+// Teil 2). Jeder Test startet die App mit einem frischen, leeren Speicher und
 // dem festen Datum 10. Dezember 2026. Alle Daten sind erfunden.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,6 +32,15 @@ async function seite(baseUrl, pfad = '/toepfe') {
   return { res, body: await res.text() };
 }
 
+function senden(baseUrl, felder) {
+  return fetch(`${baseUrl}/toepfe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(felder).toString(),
+    redirect: 'manual',
+  });
+}
+
 const RECHTSSCHUTZ = {
   id: 'p-rechtsschutz',
   name: 'Rechtsschutz',
@@ -38,6 +48,13 @@ const RECHTSSCHUTZ = {
 };
 const KAUTION = { id: 'p-kaution', name: 'Kaution', sollStaende: [stand('2026-12', 1000)] };
 const URLAUB = { id: 'p-urlaub', name: 'Urlaub', sollStaende: [stand('2026-12', 20000)] };
+const LEBENSMITTEL = {
+  id: 'p-lebensmittel',
+  name: 'Lebensmittel',
+  sollStaende: [
+    { abMonat: '2026-12', betrag: null, zyklus: 'monatlich', faelligkeitsmonat: null, ansparen: null, rest: true },
+  ],
+};
 
 const topf = (id, name, postenId, felder = {}) => ({
   id,
@@ -68,7 +85,7 @@ test('Leere Seite «Töpfe»: Hauptknopf, Hinweis, «Töpfe» aktiv in der Navig
 
 test('Navigation: «Töpfe» als dritter Eintrag auf jeder Seite', async (t) => {
   const { baseUrl } = await starteApp(t);
-  for (const adresse of ['/monat/2026-12', '/budgetposten', '/toepfe']) {
+  for (const adresse of ['/monat/2026-12', '/budgetposten', '/toepfe', '/toepfe/neu']) {
     const { body } = await seite(baseUrl, adresse);
     const links = [...body.matchAll(/class="nav-link" href="([^"]+)"/g)].map((m) => m[1]);
     assert.deepEqual(links, ['/', '/budgetposten', '/toepfe'], adresse);
@@ -158,8 +175,147 @@ test('Kriterium 18: Name mit Script wird in der Liste als Text gezeigt', async (
   assert.match(body, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
 });
 
-test('Sicherheits-Header auf der Seite «Töpfe»', async (t) => {
+test('«Neuer Topf»: Felder, Vorgaben, Hilfetexte, nur freie Posten ohne Restposten (Kriterium 15)', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  for (const p of [RECHTSSCHUTZ, KAUTION, URLAUB, LEBENSMITTEL]) await speicher.postenSpeichern(p);
+  await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id));
+
+  const { res, body } = await seite(baseUrl, '/toepfe/neu');
+  assert.equal(res.status, 200);
+  assert.match(body, /<title>Neuer Topf – Fränkli<\/title>/);
+  assert.match(body, /<a class="nav-link" href="\/toepfe" aria-current="page">/);
+  assert.match(body, /<form class="formular" method="post" action="\/toepfe" novalidate>/);
+  // Posten: «Bitte wählen», dann nur Posten ohne Topf und ohne Restposten
+  const auswahl = /<select id="feld-postenId" name="postenId">([\s\S]*?)<\/select>/.exec(body)[1];
+  assert.match(auswahl, /<option value="" selected>Bitte wählen<\/option>/);
+  assert.match(auswahl, /<option value="p-rechtsschutz">Rechtsschutz<\/option>/);
+  assert.match(auswahl, /<option value="p-urlaub">Urlaub<\/option>/);
+  assert.doesNotMatch(auswahl, /Kaution|Lebensmittel/);
+  // Startmonat: Vorgabe aktueller Monat
+  assert.match(body, /<select id="feld-startMonat" name="startMonat">[\s\S]*?<option value="2026-12" selected>Dezember 2026<\/option>/);
+  // Hilfetexte und Schuld-Block
+  assert.match(body, /aria-describedby="hilfe-startbetrag">\s*<p class="hilfe" id="hilfe-startbetrag">Startbetrag: was heute schon im Space liegt.<\/p>/);
+  assert.match(body, /<label for="feld-zielbetrag">Zielbetrag in CHF \(optional\)<\/label>/);
+  assert.match(body, /Nur für ein Sparziel, zum Beispiel Urlaub. Sonst leer lassen./);
+  assert.match(body, /<fieldset class="feld feld-gruppe">\s*<legend>Schon offene interne Schuld \(optional\)<\/legend>/);
+  assert.match(body, /Hast du früher schon Geld aus diesem Space für etwas anderes genommen\? Dann hier eintragen./);
+  assert.match(body, /name="startschuld" inputmode="decimal" autocomplete="off" value="0.00" aria-describedby="hilfe-schuld"/);
+  assert.match(body, /<label for="feld-startschuldText">Wofür\?<\/label>/);
+  assert.match(body, /Nötig, wenn oben ein Betrag steht./);
+  assert.match(body, /<button class="knopf knopf-haupt" type="submit">Speichern<\/button>\s*<a class="link-zurueck" href="\/toepfe">Abbrechen<\/a>/);
+});
+
+test('«Neuer Topf» ohne freien Posten: Hinweis und «Neuer Budgetposten» statt Formular', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(LEBENSMITTEL);
+  const { res, body } = await seite(baseUrl, '/toepfe/neu');
+  assert.equal(res.status, 200);
+  assert.match(
+    body,
+    /Alle Budgetposten haben schon einen Topf, oder es gibt noch keine. Ein Topf gehört immer zu einem Budgetposten./,
+  );
+  assert.match(body, /<a class="knopf knopf-haupt" href="\/budgetposten\/neu">[\s\S]*Neuer Budgetposten<\/a>/);
+  assert.doesNotMatch(body, /<form/);
+
+  // Auch ein POST speichert dann nichts.
+  const antwort = await senden(baseUrl, { name: 'Essen', postenId: LEBENSMITTEL.id, startMonat: '2026-12', startbetrag: '0' });
+  assert.equal(antwort.status, 400);
+  const antwortText = await antwort.text();
+  assert.match(antwortText, /<title>Neuer Topf – Fränkli<\/title>/);
+  assert.doesNotMatch(antwortText, /Fehler:/);
+  assert.deepEqual(await speicher.toepfeAlle(), []);
+});
+
+test('«Neuer Topf» speichern: Werte übernommen, zurück zur Liste', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(URLAUB);
+  const antwort = await senden(baseUrl, {
+    name: ' Urlaub ',
+    postenId: URLAUB.id,
+    startMonat: '2026-12',
+    startbetrag: "800",
+    zielbetrag: "3'000",
+    startschuld: '0.00',
+    startschuldText: '',
+  });
+  assert.equal(antwort.status, 303);
+  assert.equal(antwort.headers.get('location'), '/toepfe');
+  const [gespeichert] = await speicher.toepfeAlle();
+  assert.equal(gespeichert.name, 'Urlaub');
+  assert.equal(gespeichert.postenId, URLAUB.id);
+  assert.deepEqual(gespeichert.startbetrag, CHF(80000));
+  assert.deepEqual(gespeichert.zielbetrag, CHF(300000));
+  assert.deepEqual(gespeichert.startschuld, CHF(0));
+
+  const { body } = await seite(baseUrl);
+  assert.match(body, /CHF 800.00 von CHF 3&#39;000.00 \(26 %\)/);
+});
+
+test('Kriterium 13: schon offene Schuld mit Begründung, ohne Begründung Meldung am Feld', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(KAUTION);
+  const felder = { name: 'Rücklagen', postenId: KAUTION.id, startMonat: '2026-12', startbetrag: '500', startschuld: '300' };
+
+  const fehler = await senden(baseUrl, { ...felder, startschuldText: '' });
+  assert.equal(fehler.status, 400);
+  const body = await fehler.text();
+  assert.match(body, /<title>Fehler: Neuer Topf – Fränkli<\/title>/);
+  assert.match(body, /<a href="#feld-startschuldText">Wofür: Bitte eintragen, wofür das Geld genommen wurde.<\/a>/);
+  assert.match(body, /id="feld-startschuldText"[^>]*aria-invalid="true" aria-describedby="fehler-startschuldText hilfe-startschuldText"/);
+  // Eingaben bleiben erhalten
+  assert.match(body, /name="name" maxlength="30" autocomplete="off" value="Rücklagen"/);
+  assert.match(body, /<option value="p-kaution" selected>Kaution<\/option>/);
+  assert.deepEqual(await speicher.toepfeAlle(), []);
+
+  const ok = await senden(baseUrl, { ...felder, startschuldText: 'Möbel vorgestreckt' });
+  assert.equal(ok.status, 303);
+  const [gespeichert] = await speicher.toepfeAlle();
+  assert.deepEqual(gespeichert.startschuld, CHF(30000));
+  assert.equal(gespeichert.startschuldText, 'Möbel vorgestreckt');
+  const liste = (await seite(baseUrl)).body;
+  assert.match(liste, /Interne Schulden CHF 300.00/);
+  assert.match(liste, /<span class="neben-teil">Schuld CHF 300.00<\/span>/);
+});
+
+test('«Neuer Topf» mit Fehlern: Fehlerbox in Feldreihenfolge, nichts gespeichert, Werte escaped', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(KAUTION);
+  await speicher.postenSpeichern(URLAUB);
+  await speicher.topfSpeichern(topf('t-u', 'Urlaub', URLAUB.id));
+  const antwort = await senden(baseUrl, {
+    name: 'urlaub',
+    postenId: URLAUB.id, // hat schon einen Topf
+    startMonat: '2026-13',
+    startbetrag: 'abc',
+    zielbetrag: '0',
+    startschuld: '-5',
+    startschuldText: '"><b>x</b>',
+  });
+  assert.equal(antwort.status, 400);
+  const body = await antwort.text();
+  const ziele = [...body.matchAll(/<li><a href="#([^"]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(ziele, [
+    'feld-name',
+    'feld-postenId',
+    'feld-startMonat',
+    'feld-startbetrag',
+    'feld-zielbetrag',
+    'feld-startschuld',
+  ]);
+  assert.match(body, /Bitte einen anderen Namen wählen: «Urlaub» gibt es schon./);
+  assert.match(body, /Bitte einen Budgetposten wählen./);
+  assert.match(body, /<option value="" selected>Bitte wählen<\/option>/);
+  assert.doesNotMatch(body, /<b>x<\/b>/);
+  assert.match(body, /value="&quot;&gt;&lt;b&gt;x&lt;\/b&gt;"/);
+  assert.equal((await speicher.toepfeAlle()).length, 1);
+});
+
+test('Sicherheits-Header und zu grosse Formulare auf den Seiten der Töpfe', async (t) => {
   const { baseUrl } = await starteApp(t);
-  const res = await fetch(`${baseUrl}/toepfe`);
-  assert.match(res.headers.get('content-security-policy'), /form-action 'self'/);
+  for (const adresse of ['/toepfe', '/toepfe/neu']) {
+    const res = await fetch(`${baseUrl}${adresse}`);
+    assert.match(res.headers.get('content-security-policy'), /form-action 'self'/, adresse);
+  }
+  const gross = await senden(baseUrl, { name: 'x'.repeat(20000) });
+  assert.equal(gross.status, 413);
 });

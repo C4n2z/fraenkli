@@ -238,6 +238,7 @@ function textPruefen(text, { pflicht, leerMeldung }) {
 
 module.exports = {
   TOPF_NAME_MAX,
+  TEXT_MAX,
   waehlbarePosten,
   topfEingabePruefen,
   neuerTopf,
