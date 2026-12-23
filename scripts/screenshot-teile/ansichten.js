@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und siebzehn
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und achtzehn
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -55,6 +55,15 @@ const ANSICHTEN = [
     pfad: '/budgetposten/neu',
     formular: { name: 'Hausrat', zyklus: 'jaehrlich', betrag: '240', faelligkeitsmonat: '' },
     fokus: 'fehlerfeld',
+    status: 400,
+  },
+  {
+    // Spec 005, Kriterium 8: «Bekommt den Rest» für einen zweiten Posten.
+    // Lebensmittel bekommt in den Testdaten schon den Rest. Betrag und
+    // Rhythmus-Block sind ausgeblendet, die Meldung steht am Feld.
+    name: 'posten-neu-rest-fehler',
+    pfad: '/budgetposten/neu',
+    formular: { name: 'Urlaub', zyklus: 'rest' },
     status: 400,
   },
   { name: 'posten-bearbeiten', pfad: `/budgetposten/${ID.miete}/bearbeiten`, status: 200 },

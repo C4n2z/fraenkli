@@ -106,14 +106,14 @@ test('Testdaten: Lebensmittel bekommt erst ab Februar 2027 den Rest', () => {
   assert.equal(ersterRest.betrag, null);
 });
 
-test('Ansichten: 17 eindeutige Ansichten, 4 Grössen nach Spec, 68 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 17);
+test('Ansichten: 18 eindeutige Ansichten, 4 Grössen nach Spec, 72 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 18);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 68);
+  assert.equal(new Set(namen).size, 72);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });

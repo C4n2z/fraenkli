@@ -558,6 +558,20 @@ a.blaettern:hover {
   display: none;
 }
 
+/* «Bekommt den Rest» (Spec 005): kein Betrag, keine Fälligkeit. Beide
+   Felder verschwinden. Ohne :has bleiben sie sichtbar; was mitkommt, wird
+   ignoriert. */
+.formular:has(#zyklus-rest:checked) .feld-betrag,
+.formular:has(#zyklus-rest:checked) .feld-rhythmus {
+  display: none;
+}
+
+/* Hilfetext unter einem Radioknopf, bündig mit dem Knopftext
+   (Knopf 22px plus Abstand, siehe .feld .auswahl). */
+.hilfe-auswahl {
+  padding-left: calc(22px + 0.625rem);
+}
+
 /* Teile der Rhythmus-Zeilen («Jährlich · CHF 20.00 pro Monat · fällig im
    März 2027» in der Postenliste, «CHF 240.00 jährlich · fällig im März 2027»
    in der Monatsansicht, «Geplant: CHF 20.00 (Anteil von …)» auf der

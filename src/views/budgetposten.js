@@ -22,12 +22,16 @@ const {
   naechsteFaelligkeit,
   istRestStand,
   NAME_MAX,
+  ZYKLUS_REST,
 } = require('../budgetposten');
 
 // Text für einen Soll-Stand, der den Rest bekommt (Spec 005). Klein im Satz
 // («Ab Februar 2027: bekommt den Rest»), gross am Zeilenanfang.
 const REST_TEXT = 'bekommt den Rest';
 const REST_KNOPF = 'Bekommt den Rest';
+const REST_HILFE =
+  'Fränkli rechnet: Beiträge minus alle anderen Posten. Gedacht für Lebensmittel. ' +
+  'Posten ohne monatliches Ansparen machen den Rest in ihrem Fälligkeitsmonat kleiner.';
 
 // Adresse eines Postens. Die ID wird für die Adresse kodiert und danach
 // escaped, weil die Adresse in einem HTML-Attribut steht.
@@ -190,22 +194,31 @@ function faelligOptionen(gewaehlt) {
 // abText, abHilfe: Beschriftung und Hilfetext für «Gilt ab» (feste Texte)
 // geplant: Hinweis auf schon geplante Soll-Änderungen oder ''
 function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, geplant = '' }) {
-  // Ohne gültigen Rhythmus ist «Monatlich» gewählt (wie bisher).
-  const zyklus = RHYTHMEN.some((r) => r.wert === eingabe.zyklus) ? eingabe.zyklus : 'monatlich';
+  // Ohne gültige Wahl ist «Monatlich» gewählt (wie bisher).
+  const gueltig = eingabe.zyklus === ZYKLUS_REST || RHYTHMEN.some((r) => r.wert === eingabe.zyklus);
+  const zyklus = gueltig ? eingabe.zyklus : 'monatlich';
   const abMonat = textWert(eingabe.abMonat);
-  const radios = RHYTHMEN.map(
-    (r) =>
-      `\n        <label class="auswahl"><input type="radio" name="zyklus" id="zyklus-${r.wert}" value="${r.wert}"${
-        zyklus === r.wert ? ' checked' : ''
-      }${ariaAttribute('zyklus', fehler)}> ${r.knopf}</label>`,
-  ).join('');
+  const radio = (wert, knopf, hilfe = null) =>
+    `\n        <label class="auswahl"><input type="radio" name="zyklus" id="zyklus-${wert}" value="${wert}"${
+      zyklus === wert ? ' checked' : ''
+    }${ariaAttribute('zyklus', fehler, hilfe)}> ${knopf}</label>`;
+  // Fünfte Wahl (Spec 005) mit Hilfetext, der nur an diesem Knopf hängt.
+  // Die Meldung am Feld folgt direkt danach (Ende des Fieldsets).
+  const radios =
+    RHYTHMEN.map((r) => radio(r.wert, r.knopf)).join('') +
+    radio(ZYKLUS_REST, REST_KNOPF, 'hilfe-rest') +
+    `\n        <p class="hilfe hilfe-auswahl" id="hilfe-rest">${REST_HILFE}</p>`;
+  // Bei «Bekommt den Rest» springt der Link der Fehlerbox zu diesem Knopf.
+  const felder = FELDER.map((f) =>
+    f.name === 'zyklus' && zyklus === ZYKLUS_REST ? { ...f, ziel: `zyklus-${ZYKLUS_REST}` } : f,
+  );
   const ansparen = eingabe.ansparen === 'ja' ? ' checked' : '';
   const abHilfen = geplant ? 'hilfe-abMonat hilfe-geplant' : 'hilfe-abMonat';
   const geplantHtml = geplant
     ? `\n        <p class="hilfe" id="hilfe-geplant">${escapeHtml(geplant)}</p>`
     : '';
 
-  return `${fehlerbox(FELDER, fehler)}    <form class="formular" method="post" action="${action}" novalidate>
+  return `${fehlerbox(felder, fehler)}    <form class="formular" method="post" action="${action}" novalidate>
       <div class="feld">
         <label for="feld-name">Name</label>
         <input type="text" id="feld-name" name="name" maxlength="${NAME_MAX}" autocomplete="off" value="${escapeHtml(textWert(eingabe.name))}"${ariaAttribute('name', fehler)}>${feldFehler('name', fehler)}
@@ -213,7 +226,7 @@ function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, gepla
       <fieldset class="feld">
         <legend>Wie oft?</legend>${radios}${feldFehler('zyklus', fehler)}
       </fieldset>
-      <div class="feld">
+      <div class="feld feld-betrag">
         <label for="feld-betrag">Betrag in CHF</label>
         <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${escapeHtml(textWert(eingabe.betrag))}"${ariaAttribute('betrag', fehler, 'hilfe-betrag')}>
         <p class="hilfe" id="hilfe-betrag">Bei monatlich: Betrag pro Monat. Sonst: Betrag pro Rechnung, z. B. 1'250.50.</p>${feldFehler('betrag', fehler)}
@@ -274,12 +287,11 @@ function bearbeitenEingabe(posten, heute) {
   const abMonat = bearbeitenAbMonat(posten, heute);
   // Ab dem Vorgabe-Monat gilt immer ein Soll-Stand (siehe bearbeitenAbMonat).
   const stand = geltenderSollStand(posten, abMonat);
-  // Ein Restposten hat keinen Betrag. Die Wahl «Bekommt den Rest» kommt mit
-  // Spec 005, Teil 3 ins Formular; bis dahin ist «Monatlich» gewählt.
+  // Ein Restposten hat keinen Betrag; gewählt ist «Bekommt den Rest».
   return {
     name: posten.name,
     betrag: stand.betrag ? betragFuerEingabe(stand.betrag) : '',
-    zyklus: istRestStand(stand) ? 'rest' : stand.zyklus,
+    zyklus: istRestStand(stand) ? ZYKLUS_REST : stand.zyklus,
     faelligkeitsmonat: stand.faelligkeitsmonat ? String(stand.faelligkeitsmonat) : '',
     // Bei monatlich (ansparen ist null) an, damit das Umstellen auf einen
     // anderen Rhythmus «ansparen» vorschlägt.
