@@ -25,7 +25,7 @@ const {
 } = require('./toepfe-eingaben');
 const {
   topfZusammenfassung,
-  letzterVerlauf,
+  verlaufFuerSeite,
   bewegungenFuerTopf,
   verfuegbarAb,
   schuldenNachSchuldner,
@@ -166,7 +166,8 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       seiteTopf({
         ...daten,
         zusammenfassung: topfZusammenfassung(daten, monat),
-        verlauf: letzterVerlauf(topf, daten.ist, daten.bewegungen, monat),
+        // ?verlauf=alle zeigt alle Monate, jeder andere Wert wird ignoriert.
+        verlauf: verlaufFuerSeite(topf, daten.ist, daten.bewegungen, monat, req.query.verlauf === 'alle'),
         monat,
         offen: offeneSchulden(topf, daten.bewegungen),
         schuldet: schuldetAn(topf.id, await toepfeMitBewegungen()),
@@ -334,9 +335,20 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     const bewegungen = await speicher.bewegungenZuTopf(topf.id);
     const bewegung = bewegungen.find((b) => b.id === req.params.bewegungId);
     if (!bewegung) return null;
+    // ?von=<id> (Spec 006b, Teil 5b): Man kam von der Seite des Topfs, der
+    // zurückgezahlt hat. Es zählt nur genau dieser Topf, sonst wird von
+    // ignoriert. So führt der Rückweg nie auf eine fremde Adresse.
+    const vonId = req.query.von;
+    const passt =
+      typeof vonId === 'string' &&
+      bewegung.art === 'ausgleich' &&
+      bewegung.schuldner?.art === 'topf' &&
+      bewegung.schuldner.id === vonId;
+    const von = passt ? await speicher.topfFinden(vonId) : null;
     return {
       topf,
       bewegung,
+      von,
       loeschbar: bewegungLoeschbar(topf, bewegungen, bewegung.id),
       ...(await schuldnerNamen()),
     };
@@ -358,7 +370,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       return res.status(409).type('html').send(seiteBewegungLoeschen(daten));
     }
     await speicher.bewegungLoeschen(daten.bewegung.id);
-    res.redirect(303, `/toepfe/${encodeURIComponent(daten.topf.id)}`);
+    res.redirect(303, `/toepfe/${encodeURIComponent((daten.von ?? daten.topf).id)}`);
   });
 
   return router;

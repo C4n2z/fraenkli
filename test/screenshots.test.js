@@ -183,14 +183,14 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
   assert.equal(z.Zahnarzt.stand, null);
 });
 
-test('Ansichten: 44 eindeutige Ansichten, 4 Grössen nach Spec, 176 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 44);
+test('Ansichten: 46 eindeutige Ansichten, 4 Grössen nach Spec, 184 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 46);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 176);
+  assert.equal(new Set(namen).size, 184);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });

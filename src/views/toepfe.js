@@ -16,7 +16,7 @@ const {
   textWert,
   monatsOptionen,
 } = require('./formular');
-const { betragFormatieren } = require('../betrag');
+const { betragFormatieren, betragMitVorzeichen } = require('../betrag');
 const { monatAnzeigen } = require('../monat');
 const { interneSchuldGesamt, standSumme, schuldnerSchluessel } = require('../toepfe');
 const { TOPF_NAME_MAX, TEXT_MAX, SCHULDNER_TEXT_MAX, schuldnerName } = require('../toepfe-eingaben');
@@ -293,17 +293,33 @@ function kopfTopf(topf, posten, z, monat) {
       </div>`;
 }
 
-// Eine Zeile im Blatt der Detailseite: links ein Text, rechts ein Betrag,
-// darunter optional Nebentext und ein eigener Link (fertiges HTML). Die
-// Zeile selbst ist kein Link.
-function zeile(links, betragHtml, nebenHtml = '', linkHtml = '') {
-  const neben = nebenHtml ? `\n          <span class="posten-neben">${nebenHtml}</span>` : '';
-  const link = linkHtml ? `\n          ${linkHtml}` : '';
-  return `      <li class="posten">
-        <span class="posten-text">
-          <span class="posten-kopf"><span class="posten-name">${escapeHtml(links)}</span> ${betragHtml}</span>${neben}${link}
-        </span>
-      </li>`;
+// Symbol je Zeile im Verlauf (Spec 006b, Leitsatz 12: Farbe + Symbol +
+// Wort). U+FE0E verlangt die Textform, damit Handys keine bunten Emoji
+// zeigen. Die Farben der Kreise stehen in style.css (verlauf-<art>).
+const VERLAUF_SYMBOLE = {
+  eingezahlt: '↓\uFE0E',
+  auszahlung: '✓\uFE0E',
+  entnahme: '↗\uFE0E',
+  ausgleich: '↩\uFE0E',
+  rueckzahlung: '↪\uFE0E',
+};
+
+// Vorzeichen je Art im Verlauf (Spec 006b): «+» wenn Geld in diesen Topf
+// kommt, «-» wenn es hinausgeht. Auch «Zurückgezahlt an …» ist «-»: der
+// Topf zahlt einem anderen zurück, sein Stand sinkt.
+const VERLAUF_RICHTUNG = {
+  eingezahlt: '+',
+  ausgleich: '+',
+  auszahlung: '-',
+  entnahme: '-',
+  rueckzahlung: '-',
+};
+
+// Art einer Bewegung im Verlauf: wie b.art, nur eine Rückzahlung an einen
+// anderen Topf ist 'rueckzahlung'. Einmal bestimmt, damit Kreis, Betrag und
+// Vorlesetext dieselbe Richtung zeigen.
+function verlaufArt(topf, b) {
+  return istRueckzahlung(topf, b) ? 'rueckzahlung' : b.art;
 }
 
 // Adresse der Bestätigung «Bewegung löschen?». Sie liegt immer beim Topf,
@@ -313,17 +329,23 @@ function bewegungLoeschenAdresse(b) {
   return `/toepfe/${encodeURIComponent(b.topfId)}/bewegungen/${encodeURIComponent(b.id)}/loeschen`;
 }
 
-// Link «Löschen ›» unter einer Bewegung. Vorgelesen wird zum Beispiel
-// «Ausgeliehen November 2026 löschen».
-function loeschenLink(topf, b, namen) {
-  const titel = escapeHtml(`${bewegungWort(topf, b, namen)} ${monatAnzeigen(b.monat)}`);
-  return `<a class="link-neben link-bewegung" href="${bewegungLoeschenAdresse(b)}"><span class="nur-vorlesen">${titel} </span>Löschen<span aria-hidden="true">›</span></a>`;
+// Wort im Verlauf: wie bewegungWort, dazu beim Ausleihen der Schuldner
+// («Ausgeliehen an Auto»). Für Vorlesetexte, damit gleiche Zeilen im
+// selben Monat unterscheidbar sind.
+function verlaufWort(topf, b, namen) {
+  if (b.art === 'entnahme' && b.schuldner) return `${BEWEGUNGSWOERTER[b.art]} an ${schuldnerName(b.schuldner, namen)}`;
+  return bewegungWort(topf, b, namen);
 }
 
-function betragSpan(betrag, vorlesen = '') {
-  const minus = betrag.rappen < 0 ? ' betrag-minus' : '';
-  const zusatz = vorlesen ? `<span class="nur-vorlesen">${vorlesen}</span>` : '';
-  return `<span class="betrag${minus}">${zusatz}${escapeHtml(betragFormatieren(betrag))}</span>`;
+// Link «Löschen ›» unter einer Bewegung. Vorgelesen wird zum Beispiel
+// «Ausgeliehen an Auto, Dezember 2026, CHF -200.00 Löschen». Bei einer
+// Rückzahlung an einen anderen Topf liegt die Bestätigung beim Gläubiger;
+// ?von= führt danach zurück auf diese Seite.
+function loeschenLink(topf, b, namen) {
+  const betrag = betragMitVorzeichen(b.betrag, VERLAUF_RICHTUNG[verlaufArt(topf, b)]);
+  const titel = escapeHtml(`${verlaufWort(topf, b, namen)}, ${monatAnzeigen(b.monat)}, ${betrag}`);
+  const von = istRueckzahlung(topf, b) ? `?von=${encodeURIComponent(topf.id)}` : '';
+  return `<a class="link-neben link-bewegung" href="${bewegungLoeschenAdresse(b)}${von}"><span class="nur-vorlesen">${titel} </span>Löschen<span aria-hidden="true">›</span></a>`;
 }
 
 // Karte «Interne Schulden» oben im Blatt (Teil des Überblicks): wer diesem
@@ -381,71 +403,88 @@ function bewegungNeben(topf, b, namen) {
   return teile(texte);
 }
 
-// Abschnitt «Bewegungen»: zuerst eine schon offene Schuld beim Start, dann
-// die Bewegungen nach Monat, je mit Schuldner und Text darunter.
-function bewegungenHtml(topf, bewegungen, namen) {
+// Eine Zeile im Verlauf: links der Kreis mit Symbol (art aus
+// VERLAUF_SYMBOLE) oder ohne art ein ruhiger Punkt, dann Wort und Betrag
+// (mit art samt Vorzeichen aus VERLAUF_RICHTUNG; ohne art ohne Vorzeichen),
+// darunter optional Nebentext und «Löschen ›» (fertiges HTML). Die Zeile
+// selbst ist kein Link.
+function verlaufZeile({ art = null, wort, betrag, nebenHtml = '', linkHtml = '' }) {
+  const kreis = art
+    ? `<span class="verlauf-kreis verlauf-${art}" aria-hidden="true">${VERLAUF_SYMBOLE[art]}</span>`
+    : '<span class="verlauf-punkt" aria-hidden="true">•</span>';
+  const neben = nebenHtml ? `\n          <span class="posten-neben">${nebenHtml}</span>` : '';
+  const link = linkHtml ? `\n          ${linkHtml}` : '';
+  return `      <li class="posten${art ? '' : ' verlauf-start'}">
+        ${kreis}
+        <span class="posten-text">
+          <span class="posten-kopf"><span class="posten-name">${escapeHtml(wort)}</span> <span class="betrag">${escapeHtml(art ? betragMitVorzeichen(betrag, VERLAUF_RICHTUNG[art]) : betragFormatieren(betrag))}</span></span>${neben}${link}
+        </span>
+      </li>`;
+}
+
+// Ein Monat im Verlauf: Kopf «Dezember 2026 · Stand CHF 180.00», darunter
+// zuerst «Eingezahlt» aus dem Ist (oder bis heute ruhig «Kein Ist
+// eingetragen»), dann die Bewegungen des Monats.
+// heute: aktueller Monat ('JJJJ-MM')
+function verlaufMonat(topf, z, heute, namen) {
   const zeilen = [];
-  if (topf.startschuld.rappen > 0) {
-    const neben = [topf.startschuldner ? `an ${schuldnerName(topf.startschuldner, namen)}` : null, topf.startschuldText];
-    zeilen.push(zeile('Schon offen beim Start', betragSpan(topf.startschuld), teile(neben.filter(Boolean))));
+  if (z.einzahlung) {
+    zeilen.push(verlaufZeile({ art: 'eingezahlt', wort: 'Eingezahlt', betrag: z.einzahlung }));
+  } else if (z.monat <= heute) {
+    zeilen.push('      <li class="verlauf-leer">Kein Ist eingetragen</li>');
   }
-  for (const b of bewegungen) {
-    // Titel: das Wort, bei einer Rückzahlung an einen anderen Topf mit
-    // Ziel («Zurückgezahlt an Notgroschen»).
-    const wort = istRueckzahlung(topf, b) ? bewegungWort(topf, b, namen) : BEWEGUNGSWOERTER[b.art];
+  for (const b of z.bewegungen) {
+    const art = verlaufArt(topf, b);
+    const rueck = art === 'rueckzahlung';
     zeilen.push(
-      zeile(
-        `${monatAnzeigen(b.monat)} · ${wort}`,
-        betragSpan(b.betrag),
-        bewegungNeben(topf, b, namen),
-        loeschenLink(topf, b, namen),
-      ),
+      verlaufZeile({
+        art,
+        // Bei einer Rückzahlung an einen anderen Topf steht das Ziel im
+        // Wort («Zurückgezahlt an Notgroschen»), sonst in der Nebenzeile.
+        wort: rueck ? bewegungWort(topf, b, namen) : BEWEGUNGSWOERTER[b.art],
+        betrag: b.betrag,
+        nebenHtml: bewegungNeben(topf, b, namen),
+        linkHtml: loeschenLink(topf, b, namen),
+      }),
     );
   }
-  if (zeilen.length === 0) return '';
+  // Der Stand bleibt ganz (Leitsatz 11); unter CHF 0.00 rötlich.
+  const minus = z.stand.rappen < 0 ? ' betrag-minus' : '';
   return `
-    <h2 class="zwischentitel">Bewegungen</h2>
-    <ul class="postenliste">
+    <h3 class="verlauf-monat">${escapeHtml(monatAnzeigen(z.monat))} · Stand <span class="neben-teil${minus}">${escapeHtml(betragFormatieren(z.stand))}</span></h3>
+    <ul class="postenliste verlauf-liste">
 ${zeilen.join('\n')}
     </ul>`;
 }
 
-// Wort im Verlauf: wie bewegungWort, dazu beim Ausleihen der Schuldner
-// («Ausgeliehen an Auto»), damit mehrere Zeilen im selben Monat
-// unterscheidbar sind.
-function verlaufWort(topf, b, namen) {
-  if (b.art === 'entnahme' && b.schuldner) return `${BEWEGUNGSWOERTER[b.art]} an ${schuldnerName(b.schuldner, namen)}`;
-  return bewegungWort(topf, b, namen);
-}
-
-// Nebenzeile im Verlauf: Eingezahlt (oder «–») und die Bewegungen des
-// Monats, mit Richtung («Ausgeliehen an …», «Zurückgezahlt von …»).
-function verlaufNeben(topf, { einzahlung, bewegungen }, namen) {
-  const teileHtml = [
-    einzahlung
-      ? `<span class="neben-teil">Eingezahlt ${escapeHtml(betragFormatieren(einzahlung))}</span>`
-      : '<span class="neben-teil"><span aria-hidden="true">Eingezahlt –</span><span class="nur-vorlesen">nichts eingezahlt</span></span>',
-    ...bewegungen.map(
-      (b) =>
-        // Der Name darf umbrechen (lange «Sonstiges»), nur der Betrag
-        // bleibt ganz (Leitsätze 4 und 11).
-        `<span>${escapeHtml(verlaufWort(topf, b, namen))} <span class="neben-teil">${escapeHtml(betragFormatieren(b.betrag))}</span></span>`,
-    ),
-  ];
-  return teileHtml.join(TRENNER);
-}
-
-// Abschnitt «Verlauf», neueste Monate zuerst. Vor dem Start nur ein Satz.
-function verlaufHtml(topf, verlauf, namen) {
-  if (verlauf.length === 0) {
-    return `
-    <p class="nebentext">Der Verlauf beginnt im ${monatAnzeigen(topf.startMonat)}.</p>`;
-  }
+// Letzte, ruhige Zeile «Schon offen beim Start»: ohne Kreis, zählt nicht
+// zum Stand. Leer ohne Startschuld.
+function startschuldHtml(topf, namen) {
+  if (topf.startschuld.rappen <= 0) return '';
+  const neben = [topf.startschuldner ? `an ${schuldnerName(topf.startschuldner, namen)}` : null, topf.startschuldText];
   return `
-    <h2 class="zwischentitel">Verlauf</h2>
-    <ul class="postenliste">
-${verlauf.map((z) => zeile(monatAnzeigen(z.monat), betragSpan(z.stand, 'Stand: '), verlaufNeben(topf, z, namen))).join('\n')}
+    <ul class="postenliste verlauf-liste verlauf-ende">
+${verlaufZeile({ wort: 'Schon offen beim Start', betrag: topf.startschuld, nebenHtml: teile(neben.filter(Boolean)) })}
     </ul>`;
+}
+
+// Bereich «Verlauf» (Spec 006b, Teil 5b): nach Monat, neueste oben. Gibt es
+// ältere Monate, steht unten «Ältere Monate zeigen ›». «Schon offen beim
+// Start» nur, wenn der ganze Verlauf sichtbar ist. Vor dem Start nur ein
+// Satz (und die Startschuld).
+// verlauf: verlaufFuerSeite, { monate, aeltere, ganz }
+function verlaufHtml(topf, { monate, aeltere, ganz }, heute, namen) {
+  const start = ganz ? startschuldHtml(topf, namen) : '';
+  if (monate.length === 0) {
+    return `
+    <p class="nebentext">Der Verlauf beginnt im ${monatAnzeigen(topf.startMonat)}.</p>${start}`;
+  }
+  const mehr = aeltere
+    ? `
+    <a class="link-neben verlauf-mehr" href="${topfAdresse(topf, '?verlauf=alle')}">Ältere Monate zeigen<span aria-hidden="true">›</span></a>`
+    : '';
+  return `
+    <h2 class="zwischentitel">Verlauf</h2>${monate.map((z) => verlaufMonat(topf, z, heute, namen)).join('')}${mehr}${start}`;
 }
 
 // Bereich «Aktionen» (Leitsatz 14): genau ein Hauptknopf, je nach Art.
@@ -481,11 +520,10 @@ ${zeilen.join('\n')}
 
 // Detailseite eines Topfs, in Bereichen (Spec 006b, Leitsatz 13): oben der
 // Überblick (Kopf und Karte «Interne Schulden»), dann die Aktionen, dann
-// Bewegungen und Verlauf.
-// topf, posten, bewegungen: aus dem Speicher (bewegungen nach Monat, mit
-//                           den Rückzahlungen an andere Töpfe)
+// der Verlauf nach Monat.
+// topf, posten:             aus dem Speicher
 // zusammenfassung:          topfZusammenfassung für monat
-// verlauf:                  letzterVerlauf bis monat
+// verlauf:                  verlaufFuerSeite bis monat
 // monat:                    aktueller Monat ('JJJJ-MM')
 // offen:                    offeneSchulden des Topfs
 // schuldet:                 schuldetAn, wem der Topf noch schuldet
@@ -494,7 +532,6 @@ ${zeilen.join('\n')}
 function seiteTopf({
   topf,
   posten,
-  bewegungen,
   zusammenfassung: z,
   verlauf,
   monat,
@@ -508,7 +545,7 @@ function seiteTopf({
     titel: topf.name,
     kopf: kopfTopf(topf, posten, z, monat),
     aktiv: 'toepfe',
-    inhalt: `${schuldenKarte(offen, schuldet, namen)}${aktionenHtml(topf, z)}${bewegungenHtml(topf, bewegungen, namen)}${verlaufHtml(topf, verlauf, namen)}`,
+    inhalt: `${schuldenKarte(offen, schuldet, namen)}${aktionenHtml(topf, z)}${verlaufHtml(topf, verlauf, monat, namen)}`,
   });
 }
 
@@ -723,21 +760,28 @@ function seiteBewegungNeu({
 //            es keinen Löschknopf, nur einen ruhigen Satz und den Weg
 //            zurück zum Topf.
 // toepfe, personen: für den Namen bei «Zurückgezahlt von …»
-function seiteBewegungLoeschen({ topf, bewegung, loeschbar, toepfe = [], personen = [] }) {
+// von:       der Topf, der zurückgezahlt hat, wenn man von seiner Seite
+//            kam (?von=, Spec 006b, Teil 5b), sonst null. Dann führen
+//            Abbrechen und der Rückweg dorthin, und der Satz nennt beide.
+function seiteBewegungLoeschen({ topf, bewegung, loeschbar, von = null, toepfe = [], personen = [] }) {
   // «Ausgeliehen, November 2026, über CHF 150.00» oder «Zurückgezahlt von
-  // Auto, …». Der Betrag bleibt ganz: kein Umbruch zwischen «CHF» und der
-  // Zahl (Leitsatz 11).
-  const titel = `${bewegungWort(topf, bewegung, { toepfe, personen })}, ${monatAnzeigen(bewegung.monat)},`;
+  // Auto, …», mit von «Zurückgezahlt von Auto an Rechtsschutz, …». Der
+  // Betrag bleibt ganz: kein Umbruch zwischen «CHF» und der Zahl
+  // (Leitsatz 11).
+  const wort = bewegungWort(topf, bewegung, { toepfe, personen });
+  const titel = `${von ? `${wort} an ${topf.name}` : wort}, ${monatAnzeigen(bewegung.monat)},`;
+  const zurueck = topfAdresse(von ?? topf);
+  const aktion = `${bewegungLoeschenAdresse(bewegung)}${von ? `?von=${encodeURIComponent(von.id)}` : ''}`;
   const was = `${escapeHtml(titel)} über <span class="neben-teil">${escapeHtml(betragFormatieren(bewegung.betrag))}</span>`;
   const inhalt = loeschbar
     ? `    <p>${was} wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.</p>
-    <form method="post" action="${bewegungLoeschenAdresse(bewegung)}">
+    <form method="post" action="${aktion}">
       <button class="knopf knopf-loeschen" type="submit">Ja, Bewegung löschen</button>
     </form>
-    <a class="link-zurueck" href="${topfAdresse(topf)}">Abbrechen</a>`
+    <a class="link-zurueck" href="${zurueck}">Abbrechen</a>`
     : `    <p class="nebentext">${was}.</p>
     <p>Zuerst die Rückzahlung löschen, sonst wäre die Schuld negativ.</p>
-    <a class="knopf knopf-haupt" href="${topfAdresse(topf)}">Zurück zum Topf</a>`;
+    <a class="knopf knopf-haupt" href="${zurueck}">Zurück zum Topf</a>`;
   return seite({ titel: 'Bewegung löschen?', nebeninfo: topf.name, aktiv: 'toepfe', inhalt });
 }
 

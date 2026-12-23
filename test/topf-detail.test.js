@@ -94,11 +94,15 @@ test('Detailseite Rechnung: Kopf mit Art, Posten, Stand, «fehlen» und Vorschla
   // Ohne Entnahme, Ausgleich oder Startschuld: keine Karte «Interne
   // Schulden», keine Bewegungen.
   assert.doesNotMatch(body, /schulden-karte|Interne Schuld/);
+  // Spec 006b, Teil 5b: nur noch ein Bereich «Verlauf», nach Monat. Ohne
+  // Ist steht ruhig «Kein Ist eingetragen», ohne Bewegung kein «Löschen ›».
   assert.doesNotMatch(body, /<h2 class="zwischentitel">Bewegungen<\/h2>/);
+  assert.equal((body.match(/<h2 class="zwischentitel">Verlauf<\/h2>/g) || []).length, 1);
   assert.match(
     body,
-    /<span class="posten-name">Dezember 2026<\/span> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a00.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil"><span aria-hidden="true">Eingezahlt –<\/span><span class="nur-vorlesen">nichts eingezahlt<\/span><\/span><\/span>/,
+    /<h3 class="verlauf-monat">Dezember 2026 · Stand <span class="neben-teil">CHF 0.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*<\/ul>/,
   );
+  assert.doesNotMatch(body, /link-bewegung|verlauf-mehr|Schon offen beim Start/);
 });
 
 test('Detailseite: «Reicht bis» (Kriterium 3) und Sparziel-Fortschritt (Kriterium 14)', async (t) => {
@@ -126,7 +130,13 @@ test('Detailseite: «Reicht bis» (Kriterium 3) und Sparziel-Fortschritt (Kriter
   );
   assert.equal((body.match(/knopf-haupt/g) || []).length, 1);
   assert.doesNotMatch(body, /auszahlung\/neu|Rechnung bezahlt erfassen/);
-  assert.match(body, /<span class="neben-teil">Eingezahlt CHF\u00a0200.00<\/span>/);
+  // Das Ist steht im Verlauf als \u00abEingezahlt\u00bb mit gr\u00fcnem Pfeil, ohne
+  // \u00abL\u00f6schen \u203a\u00bb (das Ist \u00e4ndert man auf der Seite \u00abIst\u00bb).
+  assert.match(
+    body,
+    /<h3 class="verlauf-monat">Dezember 2026 \u00b7 Stand <span class="neben-teil">CHF\u00a01&#39;000.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-eingezahlt" aria-hidden="true">\u2193\ufe0e<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Eingezahlt<\/span> <span class="betrag">CHF\u00a0\+200.00<\/span><\/span>\s*<\/span>\s*<\/li>\s*<\/ul>/,
+  );
+  assert.doesNotMatch(body, /Kein Ist eingetragen|link-bewegung/);
 });
 
 test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kriterien 5, 13)', async (t) => {
@@ -165,38 +175,78 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
     /<section class="schulden-karte">\s*<h2 class="karte-titel">Diesem Topf schulden<\/h2>\s*<ul class="postenliste karte-liste">\s*<li class="posten"><span class="posten-text"><span class="posten-kopf"><span class="posten-name">Gemeinsames Konto<\/span> <span class="betrag">CHF\u00a0450.00<\/span><\/span><\/span><\/li>\s*<\/ul>\s*<a class="link-neben" href="\/toepfe\/schulden">Alle internen Schulden<span aria-hidden="true">›<\/span><\/a>\s*<\/section>\s*<a class="knopf knopf-haupt"/,
   );
   assert.doesNotMatch(body, /Dieser Topf schuldet|summenzeile/);
+  // Verlauf nach Monat (Spec 006b, Teil 5b), neueste zuerst. Ohne Ist
+  // zuerst «Kein Ist eingetragen», dann die Bewegungen mit Kreis, Wort,
+  // Betrag, Nebenzeile und «Löschen ›». Ein negativer Stand ist rötlich.
   assert.match(
     body,
-    /<span class="posten-name">Schon offen beim Start<\/span> <span class="betrag">CHF\u00a0300.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Möbel vorgestreckt<\/span><\/span>/,
+    /<h3 class="verlauf-monat">Dezember 2026 · Stand <span class="neben-teil betrag-minus">CHF -50.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-ausgleich" aria-hidden="true">↩︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Zurückgezahlt<\/span> <span class="betrag">CHF \+50.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">von Gemeinsames Konto<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/b2\/loeschen">[^]*?<\/a>\s*<\/span>\s*<\/li>\s*<\/ul>/,
   );
   assert.match(
     body,
-    /<span class="posten-name">November 2026 · Ausgeliehen<\/span> <span class="betrag">CHF\u00a0200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Waschmaschine repariert<\/span><\/span>/,
+    /<h3 class="verlauf-monat">November 2026 · Stand <span class="neben-teil betrag-minus">CHF -100.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-entnahme" aria-hidden="true">↗︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Ausgeliehen<\/span> <span class="betrag">CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Waschmaschine repariert<\/span><\/span>/,
   );
-  // Ein Ausgleich ohne Text: Nebenzeile nur mit dem Schuldner, dann der Link
-  // «Löschen ›» (Teil 4b; Schuldner seit Spec 006b, Teil 2c).
-  assert.match(
-    body,
-    /<span class="posten-name">Dezember 2026 · Zurückgezahlt<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">von Gemeinsames Konto<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/[^"]+\/loeschen">[^]*?<\/a>\s*<\/span>/,
-  );
-  assert.match(body, /<span>Zurückgezahlt von Gemeinsames Konto <span class="neben-teil">CHF 50.00<\/span>/);
-  assert.match(body, /<span>Ausgeliehen an Gemeinsames Konto <span class="neben-teil">CHF 200.00<\/span>/);
-  // Verlauf: neueste zuerst, ein negativer Stand ist rötlich.
-  const dezember = body.indexOf('<span class="posten-name">Dezember 2026</span>');
-  const november = body.indexOf('<span class="posten-name">November 2026</span>');
+  const dezember = body.indexOf('Dezember 2026 · Stand');
+  const november = body.indexOf('November 2026 · Stand');
   assert.ok(dezember > 0 && november > dezember);
-  assert.match(body, /<span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a0-100.00<\/span>/);
-  assert.match(body, /Eingezahlt –<\/span><span class="nur-vorlesen">nichts eingezahlt<\/span><\/span>&nbsp;· <span>Ausgeliehen an Gemeinsames Konto <span class="neben-teil">CHF\u00a0200.00<\/span>/);
+  // Startmonat sichtbar: zuletzt die ruhige Zeile «Schon offen beim Start»,
+  // ohne Kreis und ohne «Löschen ›».
+  assert.match(
+    body,
+    /<ul class="postenliste verlauf-liste verlauf-ende">\s*<li class="posten verlauf-start">\s*<span class="verlauf-punkt" aria-hidden="true">•<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Schon offen beim Start<\/span> <span class="betrag">CHF 300.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Möbel vorgestreckt<\/span><\/span>\s*<\/span>\s*<\/li>\s*<\/ul>/,
+  );
+  assert.ok(body.indexOf('Schon offen beim Start') > november);
+  assert.doesNotMatch(body, /verlauf-mehr/);
 });
 
-test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate', async (t) => {
+test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate, dann «Ältere Monate zeigen ›»', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
-  await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startMonat: '2025-03' }));
+  await speicher.topfSpeichern(
+    topf('t-k', 'Kaution', KAUTION.id, {
+      startMonat: '2025-03',
+      startschuld: CHF(1000),
+      startschuldner: { art: 'konto', id: null, text: '' },
+      startschuldText: 'Vorschuss',
+    }),
+  );
+  const monateIn = (body) => [...body.matchAll(/<h3 class="verlauf-monat">([^<]+ \d{4}) · Stand/g)].map((m) => m[1]);
   const { body } = await seite(baseUrl, '/toepfe/t-k');
-  const monate = [...body.matchAll(/<span class="posten-name">([^<]+ \d{4})<\/span>/g)].map((m) => m[1]);
+  const monate = monateIn(body);
   assert.equal(monate.length, 12);
   assert.equal(monate[0], 'Dezember 2026');
   assert.equal(monate.at(-1), 'Januar 2026');
+  assert.match(
+    body,
+    /<a class="link-neben verlauf-mehr" href="\/toepfe\/t-k\?verlauf=alle">Ältere Monate zeigen<span aria-hidden="true">›<\/span><\/a>/,
+  );
+  // Der Startmonat ist nicht sichtbar, also auch nicht «Schon offen beim
+  // Start» (die Karte «Interne Schulden» zeigt die Schuld trotzdem).
+  assert.doesNotMatch(body, /Schon offen beim Start/);
+
+  // ?verlauf=alle: alle Monate bis zum Start, kein Link mehr, die
+  // Startschuld als letzte Zeile.
+  const alle = (await seite(baseUrl, '/toepfe/t-k?verlauf=alle')).body;
+  const alleMonate = monateIn(alle);
+  assert.equal(alleMonate.length, 22);
+  assert.equal(alleMonate.at(-1), 'März 2025');
+  assert.doesNotMatch(alle, /verlauf-mehr/);
+  assert.match(alle, /Schon offen beim Start/);
+  // Ein anderer Wert wird ignoriert.
+  assert.equal(monateIn((await seite(baseUrl, '/toepfe/t-k?verlauf=ALLE')).body).length, 12);
+});
+
+test('Detailseite: spätere Bewegungen stehen schon im Verlauf, leere spätere Monate nicht', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startbetrag: CHF(100000) }));
+  await speicher.bewegungSpeichern(bewegung('b1', '2027-03', 'auszahlung', 25500, 'Rechnung März'));
+  const { body } = await seite(baseUrl, '/toepfe/t-k');
+  const monate = [...body.matchAll(/<h3 class="verlauf-monat">([^<]+ \d{4}) · Stand/g)].map((m) => m[1]);
+  assert.deepEqual(monate, ['März 2027', 'Dezember 2026']);
+  // Im späteren Monat kein «Kein Ist eingetragen» (das Ist kann noch kommen).
+  assert.match(
+    body,
+    /März 2027 · Stand <span class="neben-teil">CHF 745.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-auszahlung" aria-hidden="true">✓︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Rechnung bezahlt<\/span> <span class="betrag">CHF -255.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung März<\/span><\/span>/,
+  );
 });
 
 test('Detailseite: Topf startet später, ohne Stand und ohne Verlauf', async (t) => {

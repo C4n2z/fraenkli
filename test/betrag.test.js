@@ -2,7 +2,7 @@
 // Regeln zum Soll und Akzeptanzkriterien 4 und 13).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { betragLesen, betragFormatieren, betraegeGleich } = require('../src/betrag');
+const { betragLesen, betragFormatieren, betragMitVorzeichen, betraegeGleich } = require('../src/betrag');
 
 const chf = (rappen) => ({ rappen, waehrung: 'CHF' });
 
@@ -102,4 +102,21 @@ test('betraegeGleich vergleicht Rappen und Währung', () => {
   assert.equal(betraegeGleich(chf(100), chf(101)), false);
   assert.equal(betraegeGleich(chf(100), { rappen: 100, waehrung: 'EUR' }), false);
   assert.equal(betraegeGleich(null, chf(100)), false);
+});
+
+test('betragMitVorzeichen setzt + oder - nach CHF und dem geschützten Leerzeichen (Spec 006b, Verlauf)', () => {
+  assert.equal(betragMitVorzeichen(chf(20000), '+'), 'CHF +200.00');
+  assert.equal(betragMitVorzeichen(chf(25500), '-'), 'CHF -255.00');
+  assert.equal(betragMitVorzeichen(chf(5), '+'), 'CHF +0.05');
+  assert.equal(betragMitVorzeichen(chf(125050), '-'), "CHF -1'250.50");
+  // Das Minus sieht aus wie bei einem negativen Stand (Leitsatz 11).
+  assert.equal(betragMitVorzeichen(chf(5000), '-'), betragFormatieren(chf(-5000)));
+});
+
+test('betragMitVorzeichen lehnt ungültige Richtung und negative Beträge ab', () => {
+  assert.throws(() => betragMitVorzeichen(chf(100), ''), TypeError);
+  assert.throws(() => betragMitVorzeichen(chf(100), '−'), TypeError);
+  assert.throws(() => betragMitVorzeichen(chf(100)), TypeError);
+  assert.throws(() => betragMitVorzeichen(chf(-100), '+'), TypeError);
+  assert.throws(() => betragMitVorzeichen(null, '+'), TypeError);
 });

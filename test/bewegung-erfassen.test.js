@@ -174,7 +174,10 @@ test('Ausleihen speichern: Schuldner, Stand und Schuld auf Detailseite und Liste
   const detail = (await seite(baseUrl, '/toepfe/t-k')).body;
   assert.equal(standIm(detail), 'CHF\u00a0800.00');
   assert.equal(schuldIm(detail), 'CHF\u00a0200.00');
-  assert.match(detail, /<span class="posten-name">April 2027 · Ausgeliehen<\/span>/);
+  assert.match(
+    detail,
+    /<h3 class="verlauf-monat">April 2027 · Stand [^]*?<\/h3>\s*<ul class="postenliste verlauf-liste">\s*(<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*)?<li class="posten">\s*<span class="verlauf-kreis verlauf-entnahme" aria-hidden="true">↗︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Ausgeliehen<\/span>/,
+  );
   assert.match(
     detail,
     /<span class="neben-teil">an Rücklagen<\/span>&nbsp;· <span class="neben-teil">Waschmaschine repariert<\/span>/,
@@ -381,10 +384,14 @@ test('Zur\u00fcckzahlen durch einen anderen Topf: Gl\u00e4ubiger steigt, Zahler 
   assert.equal(standIm(ruecklagen), 'CHF\u00a00.00');
   // Beim Zahler: Zeile mit Ziel, \u00abL\u00f6schen \u203a\u00bb f\u00fchrt zum Gl\u00e4ubiger; keine
   // eigene Schuld-Zeile.
-  assert.match(ruecklagen, /Mai 2027 \u00b7 Zur\u00fcckgezahlt an Kaution/);
-  assert.match(ruecklagen, /Zur\u00fcckgezahlt an Kaution <span class="neben-teil">CHF\u00a0150.00/);
+  // Spec 006b, Teil 5b: im Monat Mai mit eigenem Symbol (\u21aa); \u00abL\u00f6schen \u203a\u00bb
+  // f\u00fchrt mit ?von= zur\u00fcck auf diese Seite.
+  assert.match(
+    ruecklagen,
+    /<h3 class="verlauf-monat">Mai 2027 \u00b7 Stand [^]*?<\/h3>\s*<ul class="postenliste verlauf-liste">\s*(<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*)?<li class="posten">\s*<span class="verlauf-kreis verlauf-rueckzahlung" aria-hidden="true">\u21aa\ufe0e<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Zur\u00fcckgezahlt an Kaution<\/span> <span class="betrag">CHF\u00a0-150.00<\/span>/,
+  );
   const [ausgleich] = (await speicher.bewegungenZuTopf('t-k')).filter((b) => b.art === 'ausgleich');
-  assert.match(ruecklagen, new RegExp(`href="/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen"`));
+  assert.match(ruecklagen, new RegExp(`href="/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen\\?von=t-r"`));
   assert.equal(schuldIm(ruecklagen), undefined);
   // Karte «Interne Schulden» beim Zahler (Spec 006b, Teil 5a, Kriterium 2):
   // «Dieser Topf schuldet» mit dem Rest seiner eigenen Schuld, die Zeile führt zum
@@ -402,6 +409,41 @@ test('Zur\u00fcckzahlen durch einen anderen Topf: Gl\u00e4ubiger steigt, Zahler 
   await senden(baseUrl, `/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen`, {});
   assert.equal(standIm((await seite(baseUrl, '/toepfe/t-r')).body), 'CHF\u00a0150.00');
   assert.equal(schuldIm((await seite(baseUrl, '/toepfe/t-k')).body), 'CHF\u00a0230.00');
+});
+
+test('R\u00fcckzahlung l\u00f6schen von der Seite des Zahlers (?von=): R\u00fcckweg, Text und Ziel beim Zahler (Spec 006b, Teil 5b)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-r', 'R\u00fccklagen', RUECKLAGEN.id, { startbetrag: CHF(15000) }));
+  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'Bremsen', schuldner: 'topf:t-r' });
+  await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '150', schuldner: 'topf:t-r' });
+  const [ausgleich] = (await speicher.bewegungenZuTopf('t-k')).filter((b) => b.art === 'ausgleich');
+  const adresse = `/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen`;
+
+  // Vorlesetext des Links beim Zahler: Wort mit Ziel, Monat, Betrag.
+  const ruecklagen = (await seite(baseUrl, '/toepfe/t-r')).body;
+  assert.match(
+    ruecklagen,
+    new RegExp(`href="${adresse}\\?von=t-r"><span class="nur-vorlesen">Zur\u00fcckgezahlt an Kaution, Mai 2027, CHF\u00a0-150.00 </span>L\u00f6schen`),
+  );
+
+  const mitVon = (await seite(baseUrl, `${adresse}?von=t-r`)).body;
+  assert.match(mitVon, /Zur\u00fcckgezahlt von R\u00fccklagen an Kaution, Mai 2027, \u00fcber <span class="neben-teil">CHF\u00a0150.00<\/span> wird gel\u00f6scht./);
+  assert.match(mitVon, new RegExp(`<form method="post" action="${adresse}\\?von=t-r">`));
+  assert.match(mitVon, /<a class="link-zurueck" href="\/toepfe\/t-r">Abbrechen<\/a>/);
+
+  // Ein fremder oder unbekannter Topf in ?von= wird ignoriert: alles wie
+  // ohne ?von=.
+  for (const von of ['t-k', 'unbekannt', 'https://example.org']) {
+    const ohne = (await seite(baseUrl, `${adresse}?von=${encodeURIComponent(von)}`)).body;
+    assert.match(ohne, /Zur\u00fcckgezahlt von R\u00fccklagen, Mai 2027, \u00fcber/);
+    assert.match(ohne, new RegExp(`<form method="post" action="${adresse}">`));
+    assert.match(ohne, /<a class="link-zurueck" href="\/toepfe\/t-k">Abbrechen<\/a>/);
+  }
+  // L\u00f6schen mit ?von=: zur\u00fcck zum Zahler, dessen Stand steigt wieder.
+  const { res } = await senden(baseUrl, `${adresse}?von=t-r`, {});
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/toepfe/t-r');
+  assert.equal(standIm((await seite(baseUrl, '/toepfe/t-r')).body), 'CHF\u00a0150.00');
 });
 
 test('Zur\u00fcckzahlen: Ein schuldender Topf l\u00e4sst sich nicht l\u00f6schen und bleibt w\u00e4hlbar (Spec 006b, \u00abL\u00f6schen\u00bb)', async (t) => {

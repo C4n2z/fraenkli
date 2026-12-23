@@ -100,4 +100,20 @@ function betraegeGleich(a, b) {
   return Boolean(a && b) && a.rappen === b.rappen && a.waehrung === b.waehrung;
 }
 
-module.exports = { betragLesen, betragFormatieren, betraegeGleich, MAX_RAPPEN, WAEHRUNG };
+// Betrag einer Bewegung mit Vorzeichen (Spec 006b, Verlauf): «+» wenn Geld
+// in den Topf kommt, «-» wenn es hinausgeht. Das Zeichen steht an derselben
+// Stelle wie das Minus bei betragFormatieren (Leitsatz 11):
+// { rappen: 20000 }, '+' → «CHF +200.00»; '-' → «CHF -200.00».
+// betrag:   positiver Betrag (oder 0)
+// richtung: '+' oder '-'
+function betragMitVorzeichen(betrag, richtung) {
+  if (richtung !== '+' && richtung !== '-') throw new TypeError('Ungültige Richtung');
+  if (!betrag || !Number.isSafeInteger(betrag.rappen) || betrag.rappen < 0) {
+    throw new TypeError('Ungültiger Betrag');
+  }
+  const text = betragFormatieren(betrag);
+  const trenner = text.indexOf(GESCHUETZTES_LEERZEICHEN) + 1;
+  return `${text.slice(0, trenner)}${richtung}${text.slice(trenner)}`;
+}
+
+module.exports = { betragLesen, betragFormatieren, betragMitVorzeichen, betraegeGleich, MAX_RAPPEN, WAEHRUNG };
