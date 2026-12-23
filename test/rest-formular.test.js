@@ -214,3 +214,38 @@ test('Wechsel weg vom Rest: ab Juni 2027 wieder ein fester Betrag', async (t) =>
   await senden(baseUrl, '/budgetposten/leben', restEingabe);
   assert.equal((await speicher.postenFinden('leben')).sollStaende.length, 2);
 });
+
+test('Ein Posten mit Topf kann nicht den Rest bekommen (Spec 006)', () => {
+  const { fehler } = postenEingabePruefen(restEingabe, { eigeneId: 'p-rs', topfName: 'Rechtsschutz' });
+  assert.equal(
+    fehler.zyklus,
+    'Ein Posten mit Topf kann nicht den Rest bekommen. Zu diesem Posten gehört der Topf «Rechtsschutz».',
+  );
+  // Ohne «Bekommt den Rest» stört der Topf nicht.
+  const monatlich = postenEingabePruefen(
+    { ...restEingabe, zyklus: 'monatlich', betrag: '20' },
+    { eigeneId: 'p-rs', topfName: 'Rechtsschutz' },
+  );
+  assert.deepEqual(monatlich.fehler, {});
+});
+
+test('Posten mit Topf auf «Bekommt den Rest» ändern → 400, nichts gespeichert (Spec 006)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  const rechtsschutz = { id: 'p-rs', name: 'Rechtsschutz', sollStaende: [stand('2026-12', 2000)] };
+  await speicher.postenSpeichern(rechtsschutz);
+  await speicher.topfSpeichern({
+    id: 't-rs',
+    name: 'Rechtsschutz',
+    postenId: 'p-rs',
+    startMonat: '2026-12',
+    startbetrag: { rappen: 0, waehrung: 'CHF' },
+    zielbetrag: null,
+    startschuld: { rappen: 0, waehrung: 'CHF' },
+    startschuldText: '',
+  });
+
+  const res = await senden(baseUrl, '/budgetposten/p-rs', { ...restEingabe, name: 'Rechtsschutz' });
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /Ein Posten mit Topf kann nicht den Rest bekommen\. Zu diesem Posten gehört der Topf «Rechtsschutz»\./);
+  assert.deepEqual(await speicher.postenFinden('p-rs'), rechtsschutz);
+});
