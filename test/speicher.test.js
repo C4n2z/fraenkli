@@ -11,6 +11,7 @@ const stand = (abMonat, rappen, felder = {}) => ({
   betrag: chf(rappen),
   zyklus: 'monatlich',
   faelligkeitsmonat: null,
+  ansparen: null,
   ...felder,
 });
 

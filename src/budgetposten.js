@@ -7,24 +7,38 @@
 // Aufbau eines Postens (siehe Spec 004, «Datenmodell»):
 // {
 //   id: 'zufällige ID',
-//   name: 'Miete',
+//   name: 'Rechtsschutz',
 //   sollStaende: [{
-//     abMonat: '2026-12',
-//     betrag: { rappen, waehrung },
-//     zyklus: 'monatlich' | 'jaehrlich',
-//     faelligkeitsmonat: 1–12 bei 'jaehrlich', sonst null,
+//     abMonat: '2027-01',
+//     betrag: { rappen: 24000, waehrung: 'CHF' },  // Rechnungsbetrag
+//     zyklus: 'monatlich' | 'quartal' | 'halbjahr' | 'jaehrlich',
+//     faelligkeitsmonat: 1–12, bei 'monatlich' null,
+//     ansparen: true | false, bei 'monatlich' null,
 //   }, …]
 // }
-// sollStaende ist immer nach abMonat aufsteigend sortiert. Betrag, Rhythmus
-// und Fälligkeitsmonat haben so einen gemeinsamen Verlauf: Eine Änderung
-// gilt ab einem Monat, frühere Monate bleiben, wie sie waren.
+// sollStaende ist immer nach abMonat aufsteigend sortiert. Betrag, Rhythmus,
+// Fälligkeitsmonat und Ansparen haben so einen gemeinsamen Verlauf: Eine
+// Änderung gilt ab einem Monat, frühere Monate bleiben, wie sie waren.
 
 const { randomUUID } = require('node:crypto');
 const { betragLesen, betraegeGleich } = require('./betrag');
-const { istGueltigerMonat, monatZerlegen } = require('./monat');
+const { istGueltigerMonat, monatZerlegen, monatVerschieben } = require('./monat');
 
 const NAME_MAX = 50;
-const ZYKLEN = ['monatlich', 'jaehrlich'];
+
+// Wie viele Monate ein Rhythmus umfasst. Die Reihenfolge ist auch die
+// Reihenfolge im Formular.
+const ZYKLUS_MONATE = { monatlich: 1, quartal: 3, halbjahr: 6, jaehrlich: 12 };
+const ZYKLEN = Object.keys(ZYKLUS_MONATE);
+
+// Monate eines Rhythmus. Ein unbekannter Rhythmus ist ein Programmfehler:
+// lieber laut abbrechen als falsch rechnen.
+function monateDes(zyklus) {
+  if (typeof zyklus !== 'string' || !Object.hasOwn(ZYKLUS_MONATE, zyklus)) {
+    throw new RangeError('Unbekannter Rhythmus');
+  }
+  return ZYKLUS_MONATE[zyklus];
+}
 
 // Gross-/Kleinschreibung zählt nicht beim Vergleich von Namen.
 function nameVergleichswert(name) {
@@ -33,7 +47,9 @@ function nameVergleichswert(name) {
 
 // Prüft die Eingaben aus dem Formular «neu» oder «ändern».
 //
-// eingabe: { name, betrag, zyklus, faelligkeitsmonat, abMonat } als Texte
+// eingabe: { name, betrag, zyklus, faelligkeitsmonat, ansparen, abMonat }
+//          als Texte. ansparen ist 'ja', wenn der Schalter an ist; ein
+//          Schalter, der aus ist, wird vom Browser gar nicht mitgeschickt.
 // andere: alle bestehenden Posten (für die Prüfung auf doppelte Namen)
 // eigeneId: beim Ändern die ID des Postens selbst, damit er nicht mit sich
 //           selbst als «doppelt» gilt
@@ -61,29 +77,33 @@ function postenEingabePruefen(eingabe, { andere = [], eigeneId = null } = {}) {
   }
   werte.name = name;
 
-  // Betrag (Soll)
+  // Betrag (Rechnungsbetrag, bei 'monatlich' der Monatsbetrag)
   const gelesen = betragLesen(eingabe.betrag);
   if (gelesen.fehler) fehler.betrag = gelesen.fehler;
   werte.betrag = gelesen.betrag;
 
-  // Zyklus und Fälligkeitsmonat
-  if (!ZYKLEN.includes(eingabe.zyklus)) {
+  // Rhythmus. includes mit einem Text: eine Liste (Feld doppelt geschickt)
+  // ist nie gültig.
+  if (typeof eingabe.zyklus === 'string' && ZYKLEN.includes(eingabe.zyklus)) {
+    werte.zyklus = eingabe.zyklus;
+  } else {
     fehler.zyklus = 'Bitte wählen, wie oft der Betrag anfällt.';
     werte.zyklus = null;
-  } else {
-    werte.zyklus = eingabe.zyklus;
   }
 
+  // Fälligkeitsmonat und Ansparen gelten nur bei den Rhythmen ausser
+  // 'monatlich'. Bei 'monatlich' werden mitgeschickte Werte ignoriert.
   werte.faelligkeitsmonat = null;
-  if (werte.zyklus === 'jaehrlich') {
+  werte.ansparen = null;
+  if (werte.zyklus !== null && werte.zyklus !== 'monatlich') {
     const text = typeof eingabe.faelligkeitsmonat === 'string' ? eingabe.faelligkeitsmonat : '';
     if (/^(?:[1-9]|1[0-2])$/.test(text)) {
       werte.faelligkeitsmonat = Number(text);
     } else {
       fehler.faelligkeitsmonat = 'Bitte den Monat wählen, in dem der Betrag fällig ist.';
     }
+    werte.ansparen = eingabe.ansparen === 'ja';
   }
-  // Bei 'monatlich' wird ein mitgeschickter Fälligkeitsmonat ignoriert.
 
   // Gilt ab
   if (istGueltigerMonat(eingabe.abMonat)) {
@@ -103,6 +123,7 @@ function sollStandAus(werte) {
     betrag: { ...werte.betrag },
     zyklus: werte.zyklus,
     faelligkeitsmonat: werte.faelligkeitsmonat,
+    ansparen: werte.ansparen,
   };
 }
 
@@ -115,24 +136,25 @@ function neuerPosten(werte) {
   };
 }
 
-// Haben zwei Soll-Stände dieselben Werte (Betrag, Rhythmus,
-// Fälligkeitsmonat)? abMonat zählt dabei nicht.
+// Haben zwei Soll-Stände dieselben vier Werte (Betrag, Rhythmus,
+// Fälligkeitsmonat, Ansparen)? abMonat zählt dabei nicht.
 function sollWerteGleich(a, b) {
   return (
     Boolean(a && b) &&
     betraegeGleich(a.betrag, b.betrag) &&
     a.zyklus === b.zyklus &&
-    a.faelligkeitsmonat === b.faelligkeitsmonat
+    a.faelligkeitsmonat === b.faelligkeitsmonat &&
+    a.ansparen === b.ansparen
   );
 }
 
 // Gibt einen geänderten Posten zurück. Der übergebene Posten bleibt unverändert.
 //
-// Der Name wird einfach ersetzt (ohne Verlauf). Betrag, Rhythmus und
-// Fälligkeitsmonat haben einen Verlauf: Sind alle gleich wie im Soll-Stand,
-// der im gewählten Monat ohnehin gilt, ändert sich nichts. Sonst gilt ein
-// neuer Soll-Stand ab diesem Monat. Spätere, schon geplante Soll-Stände
-// bleiben bestehen.
+// Der Name wird einfach ersetzt (ohne Verlauf). Betrag, Rhythmus,
+// Fälligkeitsmonat und Ansparen haben einen Verlauf: Sind alle vier gleich
+// wie im Soll-Stand, der im gewählten Monat ohnehin gilt, ändert sich nichts.
+// Sonst gilt ein neuer Soll-Stand ab diesem Monat. Spätere, schon geplante
+// Soll-Stände bleiben bestehen.
 function postenAendern(posten, werte) {
   const neu = sollStandAus(werte);
   const bisher = geltenderSollStand(posten, werte.abMonat);
@@ -167,21 +189,81 @@ function geltenderSollStand(posten, monat) {
   return gefunden ? kopiereSollStaende([gefunden])[0] : null;
 }
 
-// Welches Soll gilt in einem Monat? Der Betrag des geltenden Soll-Stands
-// oder null.
-function sollIn(posten, monat) {
-  const stand = geltenderSollStand(posten, monat);
-  return stand ? stand.betrag : null;
+// Monatsanteil: Rechnungsbetrag geteilt durch die Monate des Rhythmus,
+// aufgerundet auf ganze Franken. Aufrunden, damit im Space nie zu wenig
+// liegt. Das ist die einzige Stelle, an der Fränkli rundet.
+// Beispiele: CHF 240.00 jährlich → CHF 20.00, CHF 100.00 jährlich → CHF 9.00.
+// Bei 'monatlich' bleibt der Betrag genau, wie er ist (auch mit Rappen).
+function monatsanteil(betrag, zyklus) {
+  const monate = monateDes(zyklus);
+  if (monate === 1) return { ...betrag };
+  // Ganze Franken pro Monat, aufgerundet. Nur mit ganzen Zahlen gerechnet,
+  // damit keine Kommazahl-Fehler entstehen.
+  const rappenJeFranken = 100;
+  const teiler = monate * rappenJeFranken;
+  const franken = Math.floor((betrag.rappen + teiler - 1) / teiler);
+  return { rappen: franken * rappenJeFranken, waehrung: betrag.waehrung };
 }
 
-// Erscheint der Posten in diesem Monat? Monatliche Posten in jedem Monat ab
-// ihrem Start, jährliche nur im Fälligkeitsmonat. Rhythmus und
-// Fälligkeitsmonat kommen aus dem Soll-Stand, der in diesem Monat gilt.
-function erscheintIn(posten, monat) {
+// Ist der Monat ein Fälligkeitsmonat dieses Soll-Stands? Das ist er, wenn
+// seine Monatsnummer zum Fälligkeitsmonat im Abstand des Rhythmus passt.
+// Beispiel: 'quartal' mit Fälligkeitsmonat 2 → Februar, Mai, August, November.
+// Bei 'monatlich' ist jeder Monat fällig.
+function istFaelligkeitsmonat(stand, monat) {
+  const monate = monateDes(stand.zyklus);
+  if (monate === 1) return true;
+  const abstand = monatZerlegen(monat).monat - stand.faelligkeitsmonat;
+  return ((abstand % monate) + monate) % monate === 0;
+}
+
+// Das Soll eines Postens in einem Monat. Die eine Funktion dafür: die
+// Monatsansicht und später die Restposten (Spec 005) rechnen damit.
+//
+// - kein geltender Soll-Stand: null (Posten existiert noch nicht)
+// - 'monatlich': der Betrag
+// - ansparen an: der Monatsanteil, in jedem Monat
+// - ansparen aus: der volle Betrag, aber nur im Fälligkeitsmonat, sonst null
+// null heisst: Der Posten erscheint in diesem Monat nicht.
+function monatsSoll(posten, monat) {
   const stand = geltenderSollStand(posten, monat);
-  if (stand === null) return false;
-  if (stand.zyklus === 'monatlich') return true;
-  return monatZerlegen(monat).monat === stand.faelligkeitsmonat;
+  if (stand === null) return null;
+  if (stand.zyklus === 'monatlich') return stand.betrag;
+  if (stand.ansparen) return monatsanteil(stand.betrag, stand.zyklus);
+  return istFaelligkeitsmonat(stand, monat) ? stand.betrag : null;
+}
+
+// Erscheint der Posten in diesem Monat?
+function erscheintIn(posten, monat) {
+  return monatsSoll(posten, monat) !== null;
+}
+
+// Nächste Fälligkeit ab einem Monat (der Monat selbst zählt mit), als
+// 'JJJJ-MM'. Jeder Monat wird mit dem Soll-Stand geprüft, der in jenem Monat
+// gilt. Monate mit 'monatlich' oder ohne Soll-Stand zählen nicht.
+// Gibt es keine (zum Beispiel weil der Posten ab jetzt monatlich ist): null.
+function naechsteFaelligkeit(posten, monat) {
+  // Ab dem letzten Soll-Stand gilt nur noch einer. Hat er einen Rhythmus,
+  // kommt die Fälligkeit spätestens 11 Monate danach. Weiter suchen lohnt
+  // sich nicht.
+  const letzterStart = posten.sollStaende.at(-1)?.abMonat ?? monat;
+  const ab = letzterStart > monat ? letzterStart : monat;
+  let grenze;
+  try {
+    grenze = monatVerschieben(ab, 11);
+  } catch {
+    grenze = '9999-12'; // am Ende des Kalenders
+  }
+
+  let pruefen = monat;
+  while (pruefen <= grenze) {
+    const stand = geltenderSollStand(posten, pruefen);
+    if (stand && stand.zyklus !== 'monatlich' && istFaelligkeitsmonat(stand, pruefen)) {
+      return pruefen;
+    }
+    if (pruefen === '9999-12') break;
+    pruefen = monatVerschieben(pruefen, 1);
+  }
+  return null;
 }
 
 // Soll-Stände, die erst nach dem Monat gelten (für «ab April 2027: …»).
@@ -198,7 +280,10 @@ module.exports = {
   sollStandSetzen,
   sollWerteGleich,
   geltenderSollStand,
-  sollIn,
+  monatsanteil,
+  istFaelligkeitsmonat,
+  monatsSoll,
   erscheintIn,
+  naechsteFaelligkeit,
   geplanteAenderungen,
 };

@@ -205,8 +205,8 @@ test('Liste: alphabetisch, Beträge im Format CHF, geplante Änderung sichtbar (
     id: 'miete-1',
     name: 'Miete',
     sollStaende: [
-      { abMonat: '2026-12', betrag: { rappen: 150000, waehrung: 'CHF' }, zyklus: 'monatlich', faelligkeitsmonat: null },
-      { abMonat: '2027-04', betrag: { rappen: 160000, waehrung: 'CHF' }, zyklus: 'monatlich', faelligkeitsmonat: null },
+      { abMonat: '2026-12', betrag: { rappen: 150000, waehrung: 'CHF' }, zyklus: 'monatlich', faelligkeitsmonat: null, ansparen: null },
+      { abMonat: '2027-04', betrag: { rappen: 160000, waehrung: 'CHF' }, zyklus: 'monatlich', faelligkeitsmonat: null, ansparen: null },
     ],
   });
 

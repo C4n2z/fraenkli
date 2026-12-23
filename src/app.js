@@ -54,6 +54,7 @@ function postenFormular(body) {
     betrag: daten.betrag,
     zyklus: daten.zyklus,
     faelligkeitsmonat: daten.faelligkeitsmonat,
+    ansparen: daten.ansparen,
     abMonat: daten.abMonat,
   };
 }

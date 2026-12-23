@@ -14,6 +14,7 @@ const stand = (abMonat, rappen, felder = {}) => ({
   betrag: CHF(rappen),
   zyklus: 'monatlich',
   faelligkeitsmonat: null,
+  ansparen: null,
   ...felder,
 });
 
@@ -119,7 +120,7 @@ test('Kriterium 2: jährlicher Posten nur im Fälligkeitsmonat, ab 2027', async 
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(
     posten('v', 'Versicherung', {
-      sollStaende: [stand('2027-01', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 })],
+      sollStaende: [stand('2027-01', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: false })],
     }),
   );
   assert.deepEqual(namen(await seite(baseUrl, '2027-02')), []);

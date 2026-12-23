@@ -100,6 +100,8 @@ test('seite zeigt Titel als h1 und Nebeninfo im Kopfbereich, beides escaped', ()
 test('zyklusText beschreibt den Zyklus in Alltagssprache', () => {
   assert.equal(zyklusText({ zyklus: 'monatlich', faelligkeitsmonat: null }), 'Jeden Monat');
   assert.equal(zyklusText({ zyklus: 'jaehrlich', faelligkeitsmonat: 3 }), 'Einmal im Jahr, fällig im März');
+  assert.equal(zyklusText({ zyklus: 'quartal', faelligkeitsmonat: 2 }), 'Alle 3 Monate, fällig im Februar');
+  assert.equal(zyklusText({ zyklus: 'halbjahr', faelligkeitsmonat: 9 }), 'Alle 6 Monate, fällig im September');
 });
 
 test('anfangsbuchstabe nimmt das erste Zeichen gross, auch Umlaut oder Emoji', () => {
