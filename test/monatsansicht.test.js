@@ -155,3 +155,40 @@ test('Ohne Ansparen erscheint ein Rhythmus-Posten nur im Fälligkeitsmonat, mit 
   const [mai] = monatsUebersicht([ohne], new Map(), '2027-05').zeilen;
   assert.deepEqual(mai.soll, CHF(25500));
 });
+
+test('Jede Zeile kennt den geltenden Soll-Stand und die nächste Fälligkeit', () => {
+  const zeileIn = (p, monat) => monatsUebersicht([p], new Map(), monat).zeilen[0];
+  const januar = zeileIn(RECHTSSCHUTZ, '2027-01');
+  assert.deepEqual(januar.stand.betrag, CHF(24000));
+  assert.equal(januar.stand.zyklus, 'jaehrlich');
+  assert.equal(januar.stand.ansparen, true);
+  assert.equal(januar.naechsteFaelligkeit, '2027-03');
+  assert.equal(zeileIn(RECHTSSCHUTZ, '2027-03').naechsteFaelligkeit, '2027-03');
+  assert.equal(zeileIn(RECHTSSCHUTZ, '2027-04').naechsteFaelligkeit, '2028-03');
+  assert.equal(zeileIn(STROM, '2027-03').naechsteFaelligkeit, '2027-05');
+
+  const miete = zeileIn(MIETE, '2026-12');
+  assert.equal(miete.stand.zyklus, 'monatlich');
+  assert.equal(miete.naechsteFaelligkeit, null);
+});
+
+test('Nach einem Wechsel zählt der Soll-Stand des Monats (Kriterium 7)', () => {
+  const p = posten('r', 'Rechtsschutz', {
+    sollStaende: [
+      stand('2027-01', 24000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true }),
+      stand('2027-04', 2000),
+    ],
+  });
+  const [maerz] = monatsUebersicht([p], new Map(), '2027-03').zeilen;
+  assert.equal(maerz.stand.zyklus, 'jaehrlich');
+  const [april] = monatsUebersicht([p], new Map(), '2027-04').zeilen;
+  assert.equal(april.stand.zyklus, 'monatlich');
+  assert.deepEqual(april.soll, CHF(2000));
+  assert.equal(april.naechsteFaelligkeit, null);
+});
+
+test('Die Zeile gibt eine Kopie des Soll-Stands heraus', () => {
+  const [z] = monatsUebersicht([RECHTSSCHUTZ], new Map(), '2027-01').zeilen;
+  z.stand.betrag.rappen = 1;
+  assert.equal(RECHTSSCHUTZ.sollStaende[0].betrag.rappen, 24000);
+});

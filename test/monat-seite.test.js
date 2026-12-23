@@ -253,3 +253,79 @@ test('Zeilen sind antippbar: der Name führt direkt zum Feld des Postens', async
   // Nur ein Link pro Zeile.
   assert.equal(z.match(/<a /g).length, 1);
 });
+
+// Spec 004: Nebeninfo zu Rechnung und Fälligkeit
+const RECHTSSCHUTZ_JAEHRLICH = { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true };
+
+// Die Nebenzeilen einer Postenzeile, ohne HTML.
+function nebenzeilen(z) {
+  return [...z.matchAll(/<span class="posten-neben">([\s\S]*?)<\/span>\n/g)].map((t) =>
+    t[1].replace(/<span class="nur-vorlesen">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ''),
+  );
+}
+
+test('Spec 004, Kriterium 1: Nebeninfo «fällig im …» und im Fälligkeitsmonat «Rechnung diesen Monat fällig»', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(
+    posten('r', 'Rechtsschutz', { sollStaende: [stand('2027-01', 24000, RECHTSSCHUTZ_JAEHRLICH)] }),
+  );
+  const januar = zeile(await seite(baseUrl, '2027-01'), 'Rechtsschutz');
+  assert.match(januar, /von CHF 20.00/);
+  assert.deepEqual(nebenzeilen(januar), [
+    '– von CHF 20.00',
+    'CHF 240.00 jährlich · fällig im März 2027',
+  ]);
+  // Jeder Teil bleibt ganz; Screenreader hören, worum es geht.
+  assert.match(
+    januar,
+    /<span class="posten-neben"><span class="nur-vorlesen">Rechnung: <\/span><span class="neben-teil">CHF 240.00 jährlich<\/span> · <span class="neben-teil">fällig im März 2027<\/span><\/span>/,
+  );
+
+  const maerz = zeile(await seite(baseUrl, '2027-03'), 'Rechtsschutz');
+  assert.equal(nebenzeilen(maerz)[1], 'CHF 240.00 jährlich · Rechnung diesen Monat fällig');
+  const april = zeile(await seite(baseUrl, '2027-04'), 'Rechtsschutz');
+  assert.equal(nebenzeilen(april)[1], 'CHF 240.00 jährlich · fällig im März 2028');
+});
+
+test('Spec 004, Kriterium 2: ohne Ansparen nur im März, mit vollem Betrag und Nebeninfo', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(
+    posten('r', 'Rechtsschutz', {
+      sollStaende: [stand('2027-01', 24000, { ...RECHTSSCHUTZ_JAEHRLICH, ansparen: false })],
+    }),
+  );
+  assert.deepEqual(namen(await seite(baseUrl, '2027-02')), []);
+  const maerz = zeile(await seite(baseUrl, '2027-03'), 'Rechtsschutz');
+  assert.match(maerz, /von CHF 240.00/);
+  assert.equal(nebenzeilen(maerz)[1], 'CHF 240.00 jährlich · Rechnung diesen Monat fällig');
+});
+
+test('Spec 004, Kriterium 3: alle 3 Monate mit Anteil CHF 85.00', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(
+    posten('s', 'Strom', {
+      sollStaende: [stand('2027-01', 25500, { zyklus: 'quartal', faelligkeitsmonat: 2, ansparen: true })],
+    }),
+  );
+  const maerz = zeile(await seite(baseUrl, '2027-03'), 'Strom');
+  assert.match(maerz, /von CHF 85.00/);
+  assert.equal(nebenzeilen(maerz)[1], 'CHF 255.00 alle 3 Monate · fällig im Mai 2027');
+});
+
+test('Spec 004, Kriterium 5 und 7: monatliche Posten ohne Nebeninfo, auch nach einem Wechsel', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(posten('m', 'Miete'));
+  await speicher.postenSpeichern(
+    posten('r', 'Rechtsschutz', {
+      sollStaende: [stand('2027-01', 24000, RECHTSSCHUTZ_JAEHRLICH), stand('2027-04', 2000)],
+    }),
+  );
+  assert.equal(nebenzeilen(zeile(await seite(baseUrl, '2026-12'), 'Miete')).length, 1);
+
+  const maerz = zeile(await seite(baseUrl, '2027-03'), 'Rechtsschutz');
+  assert.equal(nebenzeilen(maerz)[1], 'CHF 240.00 jährlich · Rechnung diesen Monat fällig');
+  const april = zeile(await seite(baseUrl, '2027-04'), 'Rechtsschutz');
+  assert.match(april, /von CHF 20.00/);
+  assert.equal(nebenzeilen(april).length, 1);
+  assert.doesNotMatch(april, /fällig|Rechnung/);
+});

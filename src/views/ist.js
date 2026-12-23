@@ -11,7 +11,7 @@ const { escapeHtml } = require('./html');
 const { seite } = require('./layout');
 const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen } = require('../monat');
-const { betragFuerEingabe } = require('./budgetposten');
+const { betragFuerEingabe, rechnungText } = require('./budgetposten');
 const { istFeldname } = require('../ist');
 
 // id des Eingabefelds eines Postens. Auch das Ziel der Sprunglinks aus der
@@ -50,6 +50,16 @@ function feldWert(zeile, eingabe) {
   return zeile.ist ? betragFuerEingabe(zeile.ist) : '';
 }
 
+// Hilfetext unter dem Feld. Bei «monatlich ansparen» mit dem Rechnungsbetrag
+// (Spec 004): «Geplant: CHF 20.00 (Anteil von CHF 240.00 jährlich)». Beide
+// Teile bleiben ganz, damit «CHF» nie von der Zahl getrennt wird.
+function geplantText(zeile) {
+  const geplant = `Geplant: ${betragFormatieren(zeile.soll)}`;
+  if (zeile.stand.zyklus === 'monatlich' || !zeile.stand.ansparen) return escapeHtml(geplant);
+  const anteil = `(Anteil von ${rechnungText(zeile.stand)})`;
+  return `<span class="neben-teil">${escapeHtml(geplant)}</span> <span class="neben-teil">${escapeHtml(anteil)}</span>`;
+}
+
 function feldZeile(zeile, eingabe, fehler) {
   const id = zeile.posten.id;
   const feldId = escapeHtml(istFeldId(id));
@@ -69,7 +79,7 @@ function feldZeile(zeile, eingabe, fehler) {
             <input type="text" id="${feldId}" name="${escapeHtml(istFeldname(id))}" inputmode="decimal" autocomplete="off" value="${escapeHtml(feldWert(zeile, eingabe))}"${invalid} aria-describedby="${beschrieben}">
           </span>
         </div>
-        <p class="hilfe" id="${hilfeId}">Geplant: ${escapeHtml(betragFormatieren(zeile.soll))}</p>${meldungHtml}
+        <p class="hilfe" id="${hilfeId}">${geplantText(zeile)}</p>${meldungHtml}
       </div>`;
 }
 

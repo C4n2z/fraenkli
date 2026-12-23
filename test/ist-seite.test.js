@@ -295,3 +295,28 @@ test('CSS: «CHF» und Betragsfeld überlappen nicht, auch nicht mit Fokus', () 
   assert.ok(fokusIndex >= 0, 'Fokusregel am Betragsfeld fehlt');
   assert.ok(fokusIndex > fehlerIndex, 'Fokusregel muss nach der Fehlerregel stehen');
 });
+
+test('Spec 004: Hilfetext nennt bei «ansparen» den Anteil, sonst nur das Geplante', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(
+    posten('r', 'Rechtsschutz', {
+      sollStaende: [stand('2026-12', 24000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true })],
+    }),
+  );
+  await speicher.postenSpeichern(
+    posten('v', 'Versicherung', {
+      sollStaende: [stand('2026-12', 120000, { zyklus: 'jaehrlich', faelligkeitsmonat: 12, ansparen: false })],
+    }),
+  );
+  await speicher.postenSpeichern(posten('m', 'Miete'));
+  const body = await formular(baseUrl, '2026-12');
+
+  assert.match(
+    body,
+    /<p class="hilfe" id="hilfe-ist-r"><span class="neben-teil">Geplant: CHF 20.00<\/span> <span class="neben-teil">\(Anteil von CHF 240.00 jährlich\)<\/span><\/p>/,
+  );
+  assert.match(body, /<p class="hilfe" id="hilfe-ist-v">Geplant: CHF 1&#39;200.00<\/p>/);
+  assert.match(body, /<p class="hilfe" id="hilfe-ist-m">Geplant: CHF 600.00<\/p>/);
+  // Der Hilfetext bleibt am Feld.
+  assert.match(body, /id="feld-ist-r"[^>]*aria-describedby="hilfe-ist-r"/);
+});

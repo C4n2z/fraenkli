@@ -4,7 +4,7 @@
 // Wie src/budgetposten.js kennt diese Datei weder Express noch HTML noch den
 // Speicher. Sie arbeitet nur mit einfachen Objekten.
 
-const { monatsSoll } = require('./budgetposten');
+const { monatsSoll, geltenderSollStand, naechsteFaelligkeit } = require('./budgetposten');
 const { WAEHRUNG } = require('./betrag');
 
 // posten:       alle Posten, schon alphabetisch sortiert (siehe Speicher)
@@ -13,13 +13,18 @@ const { WAEHRUNG } = require('./betrag');
 //
 // Rückgabe:
 // {
-//   zeilen: [{ posten, soll, ist, uebrig, ueberschritten, anteil }],
+//   zeilen: [{ posten, stand, soll, ist, uebrig, ueberschritten, anteil,
+//              naechsteFaelligkeit }],
 //   summe:  { soll, ist, uebrig },
 // }
+// stand ist der Soll-Stand, der im Monat gilt (Rechnungsbetrag, Rhythmus,
+// Fälligkeit, Ansparen).
 // soll ist das Monats-Soll, bei «ansparen» also der Monatsanteil. Die Summen
 // rechnen mit diesen Monats-Solls.
 // ist ist null, wenn nichts eingetragen ist. Dann ist Übrig gleich dem Soll.
 // anteil ist der Anteil Ist am Soll für den Balken, von 0 bis höchstens 1.
+// naechsteFaelligkeit ist 'JJJJ-MM' ab diesem Monat (der Monat zählt mit)
+// oder null, zum Beispiel bei monatlichen Posten.
 function monatsUebersicht(posten, istJePosten, monat) {
   const zeilen = posten
     .map((p) => ({ p, soll: monatsSoll(p, monat) }))
@@ -32,11 +37,13 @@ function monatsUebersicht(posten, istJePosten, monat) {
       const uebrig = soll.rappen - istRappen;
       return {
         posten: p,
+        stand: geltenderSollStand(p, monat),
         soll,
         ist: ist ? { ...ist } : null,
         uebrig: chf(uebrig),
         ueberschritten: uebrig < 0,
         anteil: Math.min(istRappen / soll.rappen, 1),
+        naechsteFaelligkeit: naechsteFaelligkeit(p, monat),
       };
     });
 

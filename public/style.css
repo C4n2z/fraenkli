@@ -527,9 +527,10 @@ a.blaettern:hover {
   display: none;
 }
 
-/* Teile der Rhythmus-Zeile in der Postenliste («Jährlich · CHF 20.00 pro
-   Monat · fällig im März 2027») bleiben ganz, umgebrochen wird nur an den
-   Trennpunkten. */
+/* Teile der Rhythmus-Zeilen («Jährlich · CHF 20.00 pro Monat · fällig im
+   März 2027» in der Postenliste, «CHF 240.00 jährlich · fällig im März 2027»
+   in der Monatsansicht, «Geplant: CHF 20.00 (Anteil von …)» auf der
+   Ist-Seite) bleiben ganz, umgebrochen wird nur zwischen den Teilen. */
 .neben-teil {
   white-space: nowrap;
 }
