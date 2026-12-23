@@ -504,10 +504,34 @@ a.blaettern:hover {
   color: var(--fehler-text);
 }
 
-/* «Fällig im» nur zeigen, wenn «Einmal im Jahr» gewählt ist. Browser ohne
-   :has zeigen das Feld immer, mit dem Hilfetext «Nur bei …». */
-.formular:has(#zyklus-monatlich:checked) .feld-faellig {
+/* Block «Nur wenn die Rechnung nicht jeden Monat kommt» (Fällig im und
+   Monatlich ansparen): leicht abgehoben mit feinem Rahmen wie eine Karte.
+   float auf der Legende holt sie in den Rahmen, statt sie auf die Linie zu
+   setzen. */
+.feld.feld-rhythmus {
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--linie);
+  border-radius: 16px;
+}
+
+.feld-rhythmus legend {
+  float: left;
+  width: 100%;
+}
+
+/* Den Block nur zeigen, wenn nicht «Monatlich» gewählt ist. display: none
+   nimmt die Felder auch aus der Tab-Reihenfolge. Browser ohne :has zeigen
+   den Block immer; die Legende sagt, wann er gilt. */
+.formular:has(#zyklus-monatlich:checked) .feld-rhythmus {
   display: none;
+}
+
+/* Teile der Rhythmus-Zeile in der Postenliste («Jährlich · CHF 20.00 pro
+   Monat · fällig im März 2027») bleiben ganz, umgebrochen wird nur an den
+   Trennpunkten. */
+.neben-teil {
+  white-space: nowrap;
 }
 
 /* Fehlerbox: ruhig, ohne Ausrufezeichen (Leitsatz 10). */

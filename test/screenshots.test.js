@@ -73,14 +73,26 @@ test('Testdaten: geplante Änderung ab April 2027, langer Name innerhalb der Gre
   assert.ok(POSTEN.some((p) => /\S{25,}/.test(p.name)), 'ein langes Wort ohne Leerzeichen');
 });
 
-test('Ansichten: 12 eindeutige Ansichten, 4 Grössen nach Spec, 48 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 12);
+// Spec 004, Kriterium 12: pro Rhythmus ein Posten mit «ansparen», einer ohne
+// und einer mit geplantem Rhythmus-Wechsel.
+test('Testdaten: alle Rhythmen mit Ansparen, einer ohne, ein geplanter Rhythmus-Wechsel', () => {
+  const staende = POSTEN.flatMap((p) => p.sollStaende);
+  for (const zyklus of ['quartal', 'halbjahr', 'jaehrlich']) {
+    assert.ok(staende.some((s) => s.zyklus === zyklus && s.ansparen === true), zyklus);
+  }
+  assert.ok(staende.some((s) => s.zyklus !== 'monatlich' && s.ansparen === false), 'ohne Ansparen');
+  const wechsel = POSTEN.filter((p) => new Set(p.sollStaende.map((s) => s.zyklus)).size > 1);
+  assert.deepEqual(wechsel.map((p) => p.id), [ID.rechtsschutz]);
+});
+
+test('Ansichten: 14 eindeutige Ansichten, 4 Grössen nach Spec, 56 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 14);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 48);
+  assert.equal(new Set(namen).size, 56);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });

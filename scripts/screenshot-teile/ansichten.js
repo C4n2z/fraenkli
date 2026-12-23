@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und zwölf
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und vierzehn
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -47,7 +47,23 @@ const ANSICHTEN = [
     formular: { name: '', betrag: 'abc' },
     status: 400,
   },
+  {
+    // Spec 004, Kriterium 11: jährlich ohne Fälligkeitsmonat. Der Block
+    // «Nur wenn die Rechnung nicht jeden Monat kommt» ist sichtbar, mit der
+    // Meldung am Feld «Fällig im».
+    name: 'posten-neu-rhythmus-fehler',
+    pfad: '/budgetposten/neu',
+    formular: { name: 'Hausrat', zyklus: 'jaehrlich', betrag: '240', faelligkeitsmonat: '' },
+    fokus: 'fehlerfeld',
+    status: 400,
+  },
   { name: 'posten-bearbeiten', pfad: `/budgetposten/${ID.miete}/bearbeiten`, status: 200 },
+  {
+    // Jährlich mit «monatlich ansparen» und geplantem Wechsel auf monatlich.
+    name: 'posten-bearbeiten-rhythmus',
+    pfad: `/budgetposten/${ID.rechtsschutz}/bearbeiten`,
+    status: 200,
+  },
   { name: 'posten-loeschen', pfad: `/budgetposten/${ID.miete}/loeschen`, status: 200 },
   { name: 'nicht-gefunden', pfad: '/gibt-es-nicht', status: 404 },
   { name: 'tastatur-fokus', pfad: `/monat/${MONAT}`, fokus: 'postenzeile', status: 200 },
