@@ -663,6 +663,12 @@ a.blaettern:hover {
   border-radius: 50%;
 }
 
+/* Der Punkt ohne Kreis braucht mehr Grösse, damit er als Symbol erkennbar
+   bleibt. */
+.verlauf-punkt {
+  font-size: 18px;
+}
+
 /* Symbol auf Kreis: Eingezahlt und Zurückgezahlt 6.6:1 (beide Geld hinein,
    verschieden durch Symbol und Wort), Rechnung bezahlt 7.2:1, Ausgeliehen
    6.5:1, Zurückgezahlt an … 8.4:1. */
