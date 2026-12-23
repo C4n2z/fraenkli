@@ -56,10 +56,17 @@ function textWert(wert) {
 // Auswahl für «Gilt ab»: 12 Monate zurück bis 24 voraus. Ein gültiger,
 // mitgeschickter Monat ausserhalb dieses Bereichs kommt zusätzlich dazu,
 // damit die Eingabe erhalten bleibt.
-function monatsOptionen(gewaehlt, heute) {
+// abMonat: (optional) frühester wählbarer Monat, zum Beispiel der Start
+//          eines Topfs. Auch ein mitgeschickter Monat davor fällt weg.
+function monatsOptionen(gewaehlt, heute, abMonat = null) {
   const monate = [];
-  for (let i = -MONATE_ZURUECK; i <= MONATE_VORAUS; i += 1) monate.push(monatVerschieben(heute, i));
-  const gueltig = istGueltigerMonat(gewaehlt);
+  for (let i = -MONATE_ZURUECK; i <= MONATE_VORAUS; i += 1) {
+    const m = monatVerschieben(heute, i);
+    if (!abMonat || m >= abMonat) monate.push(m);
+  }
+  // Startet ein Topf später als die Liste reicht, beginnt sie beim Start.
+  if (abMonat && monate.length === 0) monate.push(abMonat);
+  const gueltig = istGueltigerMonat(gewaehlt) && (!abMonat || gewaehlt >= abMonat);
   if (gueltig && !monate.includes(gewaehlt)) {
     monate.push(gewaehlt);
     monate.sort();

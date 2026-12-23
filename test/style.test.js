@@ -52,3 +52,10 @@ test('CSS: Fokusring der Postenzeile hat Abstand zu Kreis und Betrag', () => {
   // Der alte Ring direkt an der Zeile ist weg.
   assert.doesNotMatch(css, /\.posten:has\(\.posten-link:focus-visible\)/);
 });
+
+test('CSS: weitere Aktionen der Detailseite stehen je auf einer Zeile, ohne Punkte', () => {
+  assert.match(regel('.aktionen-neben'), /list-style: none;/);
+  assert.match(regel('.aktionen-neben .link-neben'), /display: flex;/);
+  // Die Tippfläche kommt von .link-neben (44 px).
+  assert.match(regel('.link-neben'), /min-height: 44px;/);
+});

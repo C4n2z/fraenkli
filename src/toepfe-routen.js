@@ -1,12 +1,25 @@
 // Routen der Seite «Töpfe» (Spec 006), alle unter /toepfe.
 //
-// In diesem Teil: Liste, «Neuer Topf», Detailseite und «Topf bearbeiten».
-// Bewegungen folgen in einem eigenen Teil.
+// In diesem Teil: Liste, «Neuer Topf», Detailseite, «Topf bearbeiten» und
+// Bewegungen erfassen. Bewegungen löschen folgt in einem eigenen Teil.
 
 const express = require('express');
-const { seiteToepfe, seiteTopf, seiteNeuerTopf, seiteTopfBearbeiten } = require('./views/toepfe');
-const { waehlbarePosten, topfEingabePruefen, neuerTopf, topfAendern } = require('./toepfe-eingaben');
-const { topfZusammenfassung, letzterVerlauf } = require('./toepfe');
+const {
+  seiteToepfe,
+  seiteTopf,
+  seiteNeuerTopf,
+  seiteTopfBearbeiten,
+  seiteBewegungNeu,
+} = require('./views/toepfe');
+const {
+  waehlbarePosten,
+  topfEingabePruefen,
+  neuerTopf,
+  topfAendern,
+  bewegungEingabePruefen,
+  neueBewegung,
+} = require('./toepfe-eingaben');
+const { topfZusammenfassung, letzterVerlauf, interneSchuld, BEWEGUNGSARTEN } = require('./toepfe');
 const { aktuellerMonat } = require('./monat');
 
 // Nur diese Felder werden aus dem Formular übernommen.
@@ -132,6 +145,38 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     await speicher.topfSpeichern(topfAendern(topf, werte));
     res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);
   });
+
+  // Bewegung erfassen: /toepfe/:id/auszahlung/neu, …/entnahme/neu,
+  // …/ausgleich/neu. Die Art kommt nur aus dieser festen Liste; jede andere
+  // Adresse führt zur 404-Seite.
+  for (const art of BEWEGUNGSARTEN) {
+    router.get(`/:id/${art}/neu`, async (req, res, next) => {
+      const topf = await speicher.topfFinden(req.params.id);
+      if (!topf) return next();
+      const offen = interneSchuld(topf, await speicher.bewegungenZuTopf(topf.id));
+      res.type('html').send(seiteBewegungNeu({ topf, art, heute: heute(), offen }));
+    });
+
+    // Speichern und zur Detailseite. Ein Minus im Stand verhindert das
+    // Speichern nicht, die Detailseite zeigt dann den Hinweis (Spec 006).
+    router.post(`/:id/${art}`, express.urlencoded(formularGrenzen), async (req, res, next) => {
+      const topf = await speicher.topfFinden(req.params.id);
+      if (!topf) return next();
+      const bewegungen = await speicher.bewegungenZuTopf(topf.id);
+      const daten = req.body ?? {};
+      const eingabe = { monat: daten.monat, betrag: daten.betrag, text: daten.text };
+      const { werte, fehler } = bewegungEingabePruefen(art, eingabe, { topf, bewegungen });
+      if (Object.keys(fehler).length > 0) {
+        const offen = interneSchuld(topf, bewegungen);
+        return res
+          .status(400)
+          .type('html')
+          .send(seiteBewegungNeu({ topf, art, eingabe, fehler, heute: heute(), offen }));
+      }
+      await speicher.bewegungSpeichern(neueBewegung(topf.id, werte));
+      res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);
+    });
+  }
 
   return router;
 }

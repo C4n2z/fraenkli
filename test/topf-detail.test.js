@@ -76,8 +76,16 @@ test('Detailseite Rechnung: Kopf mit Art, Posten, Stand, «fehlen» und Vorschla
     body,
     /<p class="kopf-hinweis">Bis März 2027 fehlen CHF 160.00. Zum Beispiel in den nächsten 4 Monaten je CHF 40.00 mehr einzahlen.<\/p>/,
   );
-  // Hauptaktion bis 006-4, ohne «+»; «Töpfe» ist aktiv.
-  assert.match(body, /<a class="knopf knopf-haupt" href="\/toepfe\/t-r\/bearbeiten">Topf bearbeiten<\/a>/);
+  // Hauptaktion «Auszahlung erfassen» (006-4a); die übrigen Aktionen treten
+  // als Links zurück. Ohne Schuld kein «Ausgleich erfassen». «Töpfe» ist aktiv.
+  assert.match(
+    body,
+    /<a class="knopf knopf-haupt" href="\/toepfe\/t-r\/auszahlung\/neu"><span class="knopf-plus" aria-hidden="true">\+<\/span>Auszahlung erfassen<\/a>/,
+  );
+  assert.equal((body.match(/knopf-haupt/g) || []).length, 1);
+  assert.match(body, /<a class="link-neben" href="\/toepfe\/t-r\/entnahme\/neu">Entnahme erfassen<span aria-hidden="true">›<\/span><\/a>/);
+  assert.match(body, /<a class="link-neben" href="\/toepfe\/t-r\/bearbeiten">Topf bearbeiten<span aria-hidden="true">›<\/span><\/a>/);
+  assert.doesNotMatch(body, /Ausgleich erfassen/);
   assert.match(body, /<a class="nav-link" href="\/toepfe" aria-current="page">/);
   // Ohne Entnahme, Ausgleich oder Startschuld: keine Schuld, keine Bewegungen.
   assert.doesNotMatch(body, /Interne Schuld/);
@@ -118,6 +126,8 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
   // Stand Ende November CHF -100.00, Ende Dezember CHF -50.00.
   assert.match(body, /<p class="kopf-zahl">CHF -50.00<\/p>/);
   assert.match(body, /<p class="kopf-hinweis">Ende November 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/p>/);
+  // Mit offener Schuld gibt es «Ausgleich erfassen».
+  assert.match(body, /<a class="link-neben" href="\/toepfe\/t-k\/ausgleich\/neu">Ausgleich erfassen<span aria-hidden="true">›<\/span><\/a>/);
   assert.match(body, /<p class="summenzeile"><span>Interne Schuld<\/span> <span class="betrag">CHF 450.00<\/span><\/p>/);
   assert.match(
     body,

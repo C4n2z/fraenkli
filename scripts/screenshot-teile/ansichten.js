@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und neunundzwanzig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und dreiunddreissig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -110,12 +110,26 @@ const ANSICHTEN = [
   { name: 'topf-detail', pfad: `/toepfe/${ID.topfRechtsschutz}`, status: 200 },
   { name: 'topf-detail-schuld', pfad: `/toepfe/${ID.topfNotgroschen}`, status: 200 },
   { name: 'topf-detail-spaeter', pfad: `/toepfe/${ID.topfZahnarzt}`, status: 200 },
+  // Kriterium 20: Topf im Minus (Strom). Hinweis im Kopf, Stand im Verlauf
+  // rötlich.
+  { name: 'topf-detail-minus', pfad: `/toepfe/${ID.topfStrom}`, status: 200 },
   { name: 'topf-bearbeiten', pfad: `/toepfe/${ID.topfNotgroschen}/bearbeiten`, status: 200 },
   {
     // Kriterium 8: Startmonat hinter die Entnahme vom November 2026.
     name: 'topf-bearbeiten-fehler',
     pfad: `/toepfe/${ID.topfNotgroschen}/bearbeiten`,
     formular: { startMonat: '2026-12' },
+    fokus: 'fehlerfeld',
+    status: 400,
+  },
+  // Bewegung erfassen (Teil 4a): Entnahme mit Pflicht-Begründung, Ausgleich
+  // mit «Offen sind CHF 150.00.» und Entnahme mit Fehlern (Kriterium 10).
+  { name: 'bewegung-neu', pfad: `/toepfe/${ID.topfNotgroschen}/entnahme/neu`, status: 200 },
+  { name: 'bewegung-neu-ausgleich', pfad: `/toepfe/${ID.topfNotgroschen}/ausgleich/neu`, status: 200 },
+  {
+    name: 'bewegung-fehler',
+    pfad: `/toepfe/${ID.topfNotgroschen}/entnahme/neu`,
+    formular: { betrag: 'abc', text: 'ab' },
     fokus: 'fehlerfeld',
     status: 400,
   },
