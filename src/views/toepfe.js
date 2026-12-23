@@ -1,12 +1,19 @@
-// Seiten für Töpfe (Spec 006): Liste «Töpfe» und Formular «Neuer Topf».
-// Detailseite, «Topf bearbeiten» und Bewegungen folgen in eigenen Teilen.
+// Seiten für Töpfe (Spec 006): Liste «Töpfe» und die Formulare «Neuer Topf»
+// und «Topf bearbeiten». Detailseite und Bewegungen folgen in eigenen Teilen.
 //
 // Alles, was von aussen kommt (Namen, Eingaben), geht durch escapeHtml.
 
 const { escapeHtml } = require('./html');
 const { seite } = require('./layout');
 const { anfangsbuchstabe } = require('./budgetposten');
-const { fehlerbox, feldFehler, ariaAttribute, textWert, monatsOptionen } = require('./formular');
+const {
+  betragFuerEingabe,
+  fehlerbox,
+  feldFehler,
+  ariaAttribute,
+  textWert,
+  monatsOptionen,
+} = require('./formular');
 const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen } = require('../monat');
 const { interneSchuldGesamt, standSumme } = require('../toepfe');
@@ -53,10 +60,16 @@ function nebenTeile(topf, z) {
   return texte;
 }
 
+// Adresse eines Topfs, zum Beispiel /toepfe/<id>/bearbeiten.
+function topfAdresse(topf, rest = '') {
+  return `/toepfe/${encodeURIComponent(topf.id)}${rest}`;
+}
+
 // Eine Zeile der Liste. Rechts der Stand Ende des aktuellen Monats; ein
 // Stand unter CHF 0.00 ist rötlich wie «überschritten». Startet der Topf
-// erst später, steht rechts nichts.
-// Die Zeile ist noch kein Link: Die Detailseite kommt im nächsten Teil.
+// erst später, steht rechts nichts. Die ganze Zeile führt vorerst zu «Topf
+// bearbeiten» wie bei den Budgetposten (der Link sitzt auf dem Namen, siehe
+// .posten-link). Mit der Detailseite führt sie dorthin.
 function topfZeile({ topf, zusammenfassung: z }) {
   const minus = z.stand && z.stand.rappen < 0 ? ' betrag-minus' : '';
   const betrag = z.stand
@@ -68,7 +81,7 @@ function topfZeile({ topf, zusammenfassung: z }) {
   return `      <li class="posten">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(topf.name))}</span>
         <span class="posten-text">
-          <span class="posten-kopf"><span class="posten-name">${escapeHtml(topf.name)}</span>${betrag}</span>
+          <span class="posten-kopf"><a class="posten-name posten-link" href="${topfAdresse(topf, '/bearbeiten')}">${escapeHtml(topf.name)}</a>${betrag}</span>
           <span class="posten-neben">${teile(nebenTeile(topf, z))}</span>${hinweis}
         </span>
       </li>`;
@@ -141,18 +154,33 @@ function postenOptionen(waehlbar, gewaehlt) {
   );
 }
 
-function topfFormular({ eingabe, fehler, heute, waehlbar }) {
+// Feld «Posten»: beim Anlegen eine Auswahl, beim Ändern ein fester Text.
+function postenFeld({ eingabe, fehler, waehlbar, posten }) {
+  if (posten) {
+    return `      <div class="feld">
+        <p class="feld-fest">Posten: ${escapeHtml(posten.name)}</p>
+        <p class="hilfe">Der Posten lässt sich nicht ändern.</p>
+      </div>`;
+  }
+  return `      <div class="feld">
+        <label for="feld-postenId">Posten</label>
+        <select id="feld-postenId" name="postenId"${ariaAttribute('postenId', fehler)}>${postenOptionen(waehlbar, textWert(eingabe.postenId))}
+        </select>${feldFehler('postenId', fehler)}
+      </div>`;
+}
+
+// Formular für «Neuer Topf» und «Topf bearbeiten».
+// aktion:    Adresse, an die das Formular geht
+// abbrechen: Adresse für «Abbrechen»
+// posten:    beim Ändern der verknüpfte Posten (fest), sonst null
+function topfFormular({ eingabe, fehler, heute, waehlbar = [], posten = null, aktion, abbrechen }) {
   const feld = (name) => escapeHtml(textWert(eingabe[name]));
-  return `${fehlerbox(FELDER, fehler)}    <form class="formular" method="post" action="/toepfe" novalidate>
+  return `${fehlerbox(FELDER, fehler)}    <form class="formular" method="post" action="${aktion}" novalidate>
       <div class="feld">
         <label for="feld-name">Name</label>
         <input type="text" id="feld-name" name="name" maxlength="${TOPF_NAME_MAX}" autocomplete="off" value="${feld('name')}"${ariaAttribute('name', fehler)}>${feldFehler('name', fehler)}
       </div>
-      <div class="feld">
-        <label for="feld-postenId">Posten</label>
-        <select id="feld-postenId" name="postenId"${ariaAttribute('postenId', fehler)}>${postenOptionen(waehlbar, textWert(eingabe.postenId))}
-        </select>${feldFehler('postenId', fehler)}
-      </div>
+${postenFeld({ eingabe, fehler, waehlbar, posten })}
       <div class="feld">
         <label for="feld-startMonat">Startmonat</label>
         <select id="feld-startMonat" name="startMonat"${ariaAttribute('startMonat', fehler)}>${monatsOptionen(textWert(eingabe.startMonat), heute)}
@@ -161,7 +189,7 @@ function topfFormular({ eingabe, fehler, heute, waehlbar }) {
       <div class="feld">
         <label for="feld-startbetrag">Startbetrag in CHF</label>
         <input type="text" id="feld-startbetrag" name="startbetrag" inputmode="decimal" autocomplete="off" value="${feld('startbetrag')}"${ariaAttribute('startbetrag', fehler, 'hilfe-startbetrag')}>
-        <p class="hilfe" id="hilfe-startbetrag">Startbetrag: was heute schon im Space liegt.</p>${feldFehler('startbetrag', fehler)}
+        <p class="hilfe" id="hilfe-startbetrag">Was heute schon im Space liegt.</p>${feldFehler('startbetrag', fehler)}
       </div>
       <div class="feld">
         <label for="feld-zielbetrag">Zielbetrag in CHF (optional)</label>
@@ -182,7 +210,7 @@ function topfFormular({ eingabe, fehler, heute, waehlbar }) {
         </div>
       </fieldset>
       <button class="knopf knopf-haupt" type="submit">Speichern</button>
-      <a class="link-zurueck" href="/toepfe">Abbrechen</a>
+      <a class="link-zurueck" href="${abbrechen}">Abbrechen</a>
     </form>`;
 }
 
@@ -204,6 +232,8 @@ function seiteNeuerTopf({ waehlbar, eingabe, fehler = {}, heute }) {
       fehler,
       heute,
       waehlbar,
+      aktion: '/toepfe',
+      abbrechen: '/toepfe',
     });
   }
   // Ohne freien Posten gibt es kein Formular und damit keine Meldungen.
@@ -212,4 +242,35 @@ function seiteNeuerTopf({ waehlbar, eingabe, fehler = {}, heute }) {
   return seite({ titel: 'Neuer Topf', aktiv: 'toepfe', fehler: hatFehler, inhalt });
 }
 
-module.exports = { seiteToepfe, seiteNeuerTopf, ARTEN };
+// Gespeicherte Werte eines Topfs als Texte für das Formular.
+function topfAlsEingabe(topf) {
+  return {
+    name: topf.name,
+    startMonat: topf.startMonat,
+    startbetrag: betragFuerEingabe(topf.startbetrag),
+    zielbetrag: topf.zielbetrag ? betragFuerEingabe(topf.zielbetrag) : '',
+    startschuld: betragFuerEingabe(topf.startschuld),
+    startschuldText: topf.startschuldText,
+  };
+}
+
+// Formular «Topf bearbeiten». Der Posten steht als Text da.
+// eingabe: beim ersten Aufruf leer, dann gelten die gespeicherten Werte
+function seiteTopfBearbeiten({ topf, posten, eingabe, fehler = {}, heute }) {
+  return seite({
+    titel: 'Topf bearbeiten',
+    nebeninfo: topf.name,
+    aktiv: 'toepfe',
+    fehler: Object.keys(fehler).length > 0,
+    inhalt: topfFormular({
+      eingabe: eingabe ?? topfAlsEingabe(topf),
+      fehler,
+      heute,
+      posten,
+      aktion: topfAdresse(topf),
+      abbrechen: '/toepfe',
+    }),
+  });
+}
+
+module.exports = { seiteToepfe, seiteNeuerTopf, seiteTopfBearbeiten, ARTEN };

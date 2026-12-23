@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und vierundzwanzig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und sechsundzwanzig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -102,6 +102,16 @@ const ANSICHTEN = [
     name: 'topf-neu-fehler',
     pfad: '/toepfe/neu',
     formular: { name: '', startschuld: '300', startschuldText: '' },
+    fokus: 'fehlerfeld',
+    status: 400,
+  },
+  // «Topf bearbeiten»: Notgroschen mit Entnahme im November 2026.
+  { name: 'topf-bearbeiten', pfad: `/toepfe/${ID.topfNotgroschen}/bearbeiten`, status: 200 },
+  {
+    // Kriterium 8: Startmonat hinter die Entnahme vom November 2026.
+    name: 'topf-bearbeiten-fehler',
+    pfad: `/toepfe/${ID.topfNotgroschen}/bearbeiten`,
+    formular: { startMonat: '2026-12' },
     fokus: 'fehlerfeld',
     status: 400,
   },

@@ -168,14 +168,14 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
   assert.equal(z['Neues Velo'].prozent, 27);
 });
 
-test('Ansichten: 24 eindeutige Ansichten, 4 Grössen nach Spec, 96 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 24);
+test('Ansichten: 26 eindeutige Ansichten, 4 Grössen nach Spec, 104 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 26);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 96);
+  assert.equal(new Set(namen).size, 104);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });
