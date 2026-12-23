@@ -396,6 +396,7 @@ a.blaettern:hover {
 .link-neben {
   display: inline-flex;
   align-items: center;
+  gap: 0.25em;
   min-height: 44px;
   font-weight: 600;
   text-decoration: none;

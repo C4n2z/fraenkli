@@ -136,7 +136,7 @@ test('Seite «Budgetposten» hat den zurückhaltenden Link «Beiträge» nach de
   const { body } = await seite(baseUrl, '/budgetposten');
   assert.match(
     body,
-    /<p class="nebentext nebentext-link">Wer wie viel einzahlt: <a class="link-neben" href="\/beitraege">Beiträge<span aria-hidden="true"> ›<\/span><\/a><\/p>/,
+    /<p class="nebentext nebentext-link">Wer wie viel einzahlt: <a class="link-neben" href="\/beitraege">Beiträge<span aria-hidden="true">›<\/span><\/a><\/p>/,
   );
   assert.ok(body.indexOf('Neuer Budgetposten</a>') < body.indexOf('Wer wie viel einzahlt'));
 });
