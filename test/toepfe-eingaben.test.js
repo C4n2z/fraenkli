@@ -11,6 +11,7 @@ const {
   neueBewegung,
   bewegungLoeschbar,
   schuldnerLesen,
+  sperrePruefen,
 } = require('../src/toepfe-eingaben');
 const { topfArt } = require('../src/toepfe');
 
@@ -242,6 +243,27 @@ test('schuldnerLesen: Topf, Person, Konto, Sonstiges; eigener Topf und Unbekannt
   assert.equal(lesen('sonstiges', 'ab').fehler.schuldnerText, 'Bitte mindestens 3 Zeichen eingeben.');
   assert.equal(lesen('sonstiges', 'x'.repeat(51)).fehler.schuldnerText, 'Bitte höchstens 50 Zeichen eingeben.');
   assert.deepEqual(lesen('sonstiges', 'x'.repeat(50)).fehler, {});
+});
+
+test('sperrePruefen: Meldung mit Monat, wenn es nicht reicht (Kriterium 7)', () => {
+  const daten = { topf: topf(), ist: new Map(), bewegungen: [] };
+  const werte = (art, rappen, monat = '2027-04') => ({ art, monat, betrag: CHF(rappen) });
+  assert.equal(sperrePruefen(werte('auszahlung', 100000), daten, '2027-04'), null);
+  assert.deepEqual(sperrePruefen(werte('entnahme', 100001), daten, '2027-04'), {
+    monat: '2027-04',
+    meldung: "Im Topf Kaution liegen Ende April 2027 nur CHF\u00a01'000.00. Fehlt ein Ist?",
+  });
+  // Ein Ausgleich legt Geld hinein: nie gesperrt.
+  assert.equal(sperrePruefen(werte('ausgleich', 999999), daten, '2027-04'), null);
+});
+
+test('sperrePruefen: Topf schon im Minus → Meldung nennt CHF 0.00 wie die Hilfe', () => {
+  // Eine Rechnung über CHF 1'200.00 ist schon erfasst, der Stand Ende April
+  // 2027 wäre CHF -200.00 (zum Beispiel nach einem gelöschten Ist).
+  const alt = { id: 'b-alt', topfId: 't-ka', monat: '2027-04', art: 'auszahlung', betrag: CHF(120000), text: '', schuldner: null };
+  const daten = { topf: topf(), ist: new Map(), bewegungen: [alt] };
+  const sperre = sperrePruefen({ art: 'auszahlung', monat: '2027-04', betrag: CHF(1000) }, daten, '2027-04');
+  assert.equal(sperre.meldung, 'Im Topf Kaution liegen Ende April 2027 nur CHF 0.00. Fehlt ein Ist?');
 });
 
 test('Bewegung: Entnahme ohne Begründung oder mit 2 Zeichen → Meldung am Feld (Kriterium 10)', () => {

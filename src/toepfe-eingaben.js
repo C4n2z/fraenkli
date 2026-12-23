@@ -12,7 +12,7 @@ const { randomUUID } = require('node:crypto');
 const { betragLesen, betragFormatieren, WAEHRUNG } = require('./betrag');
 const { istGueltigerMonat, monatAnzeigen } = require('./monat');
 const { nameVergleichswert, hatRestStaende } = require('./budgetposten');
-const { BEWEGUNGSARTEN, interneSchuld } = require('./toepfe');
+const { BEWEGUNGSARTEN, interneSchuld, zuWenigImTopf } = require('./toepfe');
 
 const TOPF_NAME_MAX = 30;
 const TEXT_MIN = 3;
@@ -157,6 +157,8 @@ function topfFelder(werte, postenId) {
 // topf:       der Topf
 // bewegungen: die schon erfassten Bewegungen des Topfs
 // toepfe, personen: alle Töpfe und Personen, für «Wer schuldet es zurück?»
+//
+// Ob genug im Topf liegt, prüft sperrePruefen (braucht Ist und Monat).
 function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = [], personen = [] }) {
   if (!BEWEGUNGSARTEN.includes(art)) throw new RangeError('Unbekannte Art der Bewegung');
   const fehler = {};
@@ -242,6 +244,32 @@ function schuldnerLesen(auswahl, text, { topf, toepfe = [], personen = [] }) {
   return nichtGewaehlt;
 }
 
+// Sperre gegen Minus beim Erfassen von Hand (Spec 006b, Kriterium 7):
+// Nimmt die Bewegung Geld aus dem Topf und fiele er dadurch ab ihrem Monat
+// an einem Monatsende unter CHF 0.00, wird nichts gespeichert.
+//
+// werte: geprüfte Werte aus bewegungEingabePruefen (Monat und Betrag ohne
+//        Fehler)
+// daten: { topf, ist, bewegungen } mit allen Bewegungen, die den Stand des
+//        Topfs betreffen (bewegungenFuerTopf)
+// heute: aktueller Monat
+//
+// Rückgabe: null, wenn es reicht. Sonst { meldung, monat }: die Meldung am
+// Feld Betrag und der Monat für den Link «Ist eintragen ›».
+function sperrePruefen(werte, daten, heute) {
+  const neue = { topfId: daten.topf.id, monat: werte.monat, art: werte.art, betrag: werte.betrag };
+  const zuWenig = zuWenigImTopf(daten, neue, heute);
+  if (!zuWenig) return null;
+  const wo = `Im Topf ${daten.topf.name} liegen Ende ${monatAnzeigen(zuWenig.monat)}`;
+  // Ist der Topf schon im Minus (zum Beispiel nach einem gelöschten Ist),
+  // nennt die Meldung CHF 0.00, gleich wie die Hilfe am Betrag.
+  const verfuegbar = { ...zuWenig.verfuegbar, rappen: Math.max(0, zuWenig.verfuegbar.rappen) };
+  return {
+    monat: zuWenig.monat,
+    meldung: `${wo} nur ${betragFormatieren(verfuegbar)}. Fehlt ein Ist?`,
+  };
+}
+
 // Legt eine neue Bewegung aus geprüften Werten an. Einen Schuldner hat nur
 // eine Entnahme (Spec 006b); sonst ist er null.
 function neueBewegung(topfId, werte) {
@@ -298,6 +326,7 @@ module.exports = {
   SCHULDNER_TEXT_MIN,
   SCHULDNER_TEXT_MAX,
   schuldnerLesen,
+  sperrePruefen,
   neueBewegung,
   bewegungLoeschbar,
 };

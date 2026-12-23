@@ -18,10 +18,18 @@ const {
   neuerTopf,
   topfAendern,
   bewegungEingabePruefen,
+  sperrePruefen,
   neueBewegung,
   bewegungLoeschbar,
 } = require('./toepfe-eingaben');
-const { topfZusammenfassung, letzterVerlauf, interneSchuld, BEWEGUNGSARTEN } = require('./toepfe');
+const {
+  topfZusammenfassung,
+  letzterVerlauf,
+  interneSchuld,
+  bewegungenFuerTopf,
+  verfuegbarAb,
+  BEWEGUNGSARTEN,
+} = require('./toepfe');
 const { aktuellerMonat, istGueltigerMonat } = require('./monat');
 
 // Nur diese Felder werden aus dem Formular übernommen.
@@ -159,15 +167,35 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);
   });
 
-  // Alles, was das Formular einer Bewegung braucht: die eigenen Bewegungen
-  // des Topfs (offene Schuld) und die Töpfe und Personen für «Wer schuldet
-  // es zurück?».
+  // Alles, was das Formular einer Bewegung braucht: die Töpfe und Personen
+  // für «Wer schuldet es zurück?», und für Sperre und Hilfe am Betrag der
+  // Topf mit Ist und allen Bewegungen, die seinen Stand betreffen.
   async function bewegungKontext(topf) {
     return {
       toepfe: await speicher.toepfeAlle(),
       personen: await speicher.personenAlle(),
       eigene: await speicher.bewegungenZuTopf(topf.id),
+      stand: {
+        topf,
+        ist: await speicher.istVerlauf(topf.postenId),
+        bewegungen: bewegungenFuerTopf(topf.id, await speicher.bewegungenAlle()),
+      },
     };
+  }
+
+  // Hilfe «Ab Dezember 2026 verfügbar: …» für Arten, die Geld herausnehmen.
+  // monat: der gewählte oder vorgewählte Monat
+  function verfuegbarFuer(art, kontext, monat) {
+    if (art === 'ausgleich') return null;
+    return { monat, betrag: verfuegbarAb(kontext.stand, monat, heute()) };
+  }
+
+  // Der Monat, der im Formular vorgewählt ist: der mitgeschickte, wenn er
+  // gültig ist und ab dem Start liegt, sonst heute oder der Startmonat.
+  function formularMonat(wert, topf) {
+    const gueltig = vorgabeMonat(wert, topf);
+    if (gueltig) return gueltig;
+    return heute() < topf.startMonat ? topf.startMonat : heute();
   }
 
   // Bewegung erfassen: /toepfe/:id/auszahlung/neu, …/entnahme/neu,
@@ -186,15 +214,15 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
           heute: heute(),
           offen: interneSchuld(topf, kontext.eigene),
           vorgabe,
+          verfuegbar: verfuegbarFuer(art, kontext, formularMonat(req.query.monat, topf)),
           toepfe: kontext.toepfe,
           personen: kontext.personen,
         }),
       );
     });
 
-    // Speichern und zur Detailseite. Ein Minus im Stand verhindert das
-    // Speichern nicht, die Detailseite zeigt dann den Hinweis (Spec 006; die
-    // Sperre aus Spec 006b folgt im nächsten Teil).
+    // Speichern und zur Detailseite. Nimmt die Bewegung mehr heraus, als im
+    // Topf liegt, wird nichts gespeichert (Sperre gegen Minus, Spec 006b).
     router.post(`/:id/${art}`, express.urlencoded(formularGrenzen), async (req, res, next) => {
       const topf = await speicher.topfFinden(req.params.id);
       if (!topf) return next();
@@ -213,6 +241,11 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
         toepfe: kontext.toepfe,
         personen: kontext.personen,
       });
+      let sperre = null;
+      if (!fehler.monat && !fehler.betrag) {
+        sperre = sperrePruefen(werte, kontext.stand, heute());
+        if (sperre) fehler.betrag = sperre.meldung;
+      }
       if (Object.keys(fehler).length > 0) {
         return res
           .status(400)
@@ -225,6 +258,8 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
               fehler,
               heute: heute(),
               offen: interneSchuld(topf, kontext.eigene),
+              verfuegbar: verfuegbarFuer(art, kontext, formularMonat(eingabe.monat, topf)),
+              sperre: sperre ? sperre.monat : null,
               toepfe: kontext.toepfe,
               personen: kontext.personen,
             }),

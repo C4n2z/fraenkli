@@ -436,9 +436,20 @@ function schuldnerFelder(topf, namen, werte, fehler) {
       </div>`;
 }
 
-// Hilfe am Betrag: beim Zurückzahlen die offene Schuld, sonst keine.
-function betragHilfeText(art, offen) {
-  return art === 'ausgleich' ? `Offen sind ${betragFormatieren(offen)}.` : '';
+// Hilfe am Betrag: beim Zurückzahlen die offene Schuld, sonst was ab dem
+// gewählten Monat verfügbar ist (gleiche Rechnung wie die Sperre). Unter
+// CHF 0.00 zeigt sie CHF 0.00.
+function betragHilfeText(art, offen, verfuegbar) {
+  if (art === 'ausgleich') return `Offen sind ${betragFormatieren(offen)}.`;
+  if (!verfuegbar) return '';
+  const betrag = { ...verfuegbar.betrag, rappen: Math.max(0, verfuegbar.betrag.rappen) };
+  return `Ab ${monatAnzeigen(verfuegbar.monat)} verfügbar: ${betragFormatieren(betrag)}.`;
+}
+
+// Ausweg bei der Sperre gegen Minus: Link zur Ist-Seite des Monats, in dem
+// es nicht reicht (Kriterium 15).
+function istEintragenLink(monat) {
+  return `\n        <a class="link-neben" href="/monat/${encodeURIComponent(monat)}/ist">Ist eintragen<span class="nur-vorlesen"> für ${monatAnzeigen(monat)}</span><span aria-hidden="true">›</span></a>`;
 }
 
 // Formular «Rechnung bezahlt erfassen», «Ausleihen» oder «Zurückzahlen».
@@ -450,6 +461,9 @@ function betragHilfeText(art, offen) {
 // offen:      beim Zurückzahlen die offene interne Schuld. Ist keine offen,
 //             steht statt des Formulars ein Hinweis.
 // vorgabe:    vorgewählter Monat (schon geprüft) oder null
+// verfuegbar: { monat, betrag } für die Hilfe am Betrag, sonst null
+// sperre:     Monat für «Ist eintragen ›», wenn die Sperre gegen Minus
+//             gegriffen hat, sonst null
 // toepfe, personen: für die Auswahl «Wer schuldet es zurück?»
 function seiteBewegungNeu({
   topf,
@@ -459,6 +473,8 @@ function seiteBewegungNeu({
   heute,
   offen = null,
   vorgabe = null,
+  verfuegbar = null,
+  sperre = null,
   toepfe = [],
   personen = [],
 }) {
@@ -474,8 +490,9 @@ function seiteBewegungNeu({
   }
   const werte = eingabe ?? { monat: vorgabe ?? (heute < topf.startMonat ? topf.startMonat : heute) };
   const feld = (name) => escapeHtml(textWert(werte[name]));
-  const hilfe = betragHilfeText(art, offen);
+  const hilfe = betragHilfeText(art, offen, verfuegbar);
   const betragHilfe = hilfe ? `\n        <p class="hilfe" id="hilfe-betrag">${escapeHtml(hilfe)}</p>` : '';
+  const ausweg = sperre ? istEintragenLink(sperre) : '';
   const textHilfe = text.textHilfe ? `\n        <p class="hilfe" id="hilfe-text">${text.textHilfe}</p>` : '';
   const schuldner = art === 'entnahme' ? schuldnerFelder(topf, { toepfe, personen }, werte, fehler) : '';
   const inhalt = `${fehlerbox(bewegungFelder(art), fehler)}    <p class="nebentext">${text.erklaerung}</p>
@@ -487,7 +504,7 @@ function seiteBewegungNeu({
       </div>
       <div class="feld">
         <label for="feld-betrag">Betrag in CHF</label>
-        <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${feld('betrag')}"${ariaAttribute('betrag', fehler, betragHilfe ? 'hilfe-betrag' : null)}>${betragHilfe}${feldFehler('betrag', fehler)}
+        <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${feld('betrag')}"${ariaAttribute('betrag', fehler, betragHilfe ? 'hilfe-betrag' : null)}>${betragHilfe}${feldFehler('betrag', fehler)}${ausweg}
       </div>${schuldner}
       <div class="feld">
         <label for="feld-text">${text.textLabel}</label>
