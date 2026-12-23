@@ -41,7 +41,8 @@ const bewegung = (id, topfId, monat, art, rappen, text = '') => ({
 });
 
 // Topf «Kaution» mit Entnahme CHF 200.00 (April) und Ausgleich CHF 50.00
-// (Mai): Stand Ende Mai CHF 850.00, Schuld CHF 150.00.
+// (Mai): Stand Ende Mai CHF 860.00 (mit Ist CHF 10.00 im April), Schuld
+// CHF 150.00.
 async function starteApp(t) {
   const speicher = erstelleSpeicher();
   for (const p of [KAUTION, MIETE]) await speicher.postenSpeichern(p);
