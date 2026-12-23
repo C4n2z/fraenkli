@@ -56,6 +56,9 @@ Du hast zwei Aufträge:
    zuerst in `public/style.css` und `src/views/` nachsehen. Ist es dort
    eindeutig, danach werten (🔴 oder 🟢) und die Stelle im Code nennen. Nur
    wenn es auch dort unklar bleibt: 🟡 mit Hinweis «nicht sicher prüfbar».
+8. Fehlende Trennstriche bei langen Wörtern sind auf den Bildern kein Fund:
+   Der Screenshot-Browser hat kein Trennwörterbuch, auf echten Geräten wird
+   getrennt (`hyphens: auto`).
 
 ## Bericht
 ### 🔴 Muss-Verstösse
