@@ -22,7 +22,7 @@
 // Höchstens ein Posten darf überhaupt Soll-Stände mit rest: true haben
 // (siehe andererRestposten).
 // sollStaende ist immer nach abMonat aufsteigend sortiert. Betrag, Rhythmus,
-// Fälligkeitsmonat und Ansparen haben so einen gemeinsamen Verlauf: Eine
+// Fälligkeitsmonat, Ansparen und Rest haben so einen gemeinsamen Verlauf: Eine
 // Änderung gilt ab einem Monat, frühere Monate bleiben, wie sie waren.
 
 const { randomUUID } = require('node:crypto');
@@ -179,8 +179,8 @@ function sollWerteGleich(a, b) {
 // Gibt einen geänderten Posten zurück. Der übergebene Posten bleibt unverändert.
 //
 // Der Name wird einfach ersetzt (ohne Verlauf). Betrag, Rhythmus,
-// Fälligkeitsmonat und Ansparen haben einen Verlauf: Sind alle vier gleich
-// wie im Soll-Stand, der im gewählten Monat ohnehin gilt, ändert sich nichts.
+// Fälligkeitsmonat, Ansparen und Rest haben einen Verlauf: Sind alle Werte
+// gleich wie im Soll-Stand, der im gewählten Monat ohnehin gilt, ändert sich nichts.
 // Sonst gilt ein neuer Soll-Stand ab diesem Monat. Spätere, schon geplante
 // Soll-Stände bleiben bestehen.
 function postenAendern(posten, werte) {
