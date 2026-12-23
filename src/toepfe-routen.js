@@ -22,7 +22,6 @@ const {
   sperrePruefen,
   neueBewegung,
   bewegungLoeschbar,
-  zahlbareSchulden,
 } = require('./toepfe-eingaben');
 const {
   topfZusammenfassung,
@@ -30,6 +29,7 @@ const {
   bewegungenFuerTopf,
   verfuegbarAb,
   schuldenNachSchuldner,
+  offeneSchulden,
   BEWEGUNGSARTEN,
 } = require('./toepfe');
 const { aktuellerMonat, istGueltigerMonat } = require('./monat');
@@ -256,7 +256,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
           topf,
           art,
           heute: heute(),
-          offene: zahlbareSchulden(topf, kontext.eigene, kontext),
+          offene: offeneSchulden(topf, kontext.eigene),
           vorgabe,
           verfuegbar: verfuegbarFuer(art, kontext, formularMonat(req.query.monat, topf)),
           toepfe: kontext.toepfe,
@@ -303,7 +303,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
               eingabe,
               fehler,
               heute: heute(),
-              offene: zahlbareSchulden(topf, kontext.eigene, kontext),
+              offene: offeneSchulden(topf, kontext.eigene),
               verfuegbar: verfuegbarFuer(art, kontext, formularMonat(eingabe.monat, topf)),
               sperre: sperre ? sperre.monat : null,
               toepfe: kontext.toepfe,

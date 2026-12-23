@@ -19,7 +19,7 @@ const { nichtGefunden, fehlerBehandeln } = require('./fehlerbehandlung');
 const { beitraegeRouten } = require('./beitraege-routen');
 const { toepfeRouten } = require('./toepfe-routen');
 const { gemeinsamerBeitrag } = require('./beitraege');
-const { ausgleicheIn, topfZusammenfassung, bewegungenFuerTopf } = require('./toepfe');
+const { ausgleicheIn, topfZusammenfassung, bewegungenFuerTopf, inOffenerSchuld } = require('./toepfe');
 
 // Sicherheits-Header für jede Antwort.
 // - Content-Security-Policy: Der Browser lädt nur Dateien von Fränkli selbst,
@@ -224,19 +224,41 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     res.redirect(303, '/budgetposten');
   });
 
+  // Posten, Topf und ob die Löschsperre gilt: Der Topf hat noch offene
+  // Schulden oder schuldet einem anderen Topf (Spec 006b, «Löschen»).
+  // null, wenn es den Posten nicht gibt.
+  async function postenZumLoeschen(id) {
+    const posten = await speicher.postenFinden(id);
+    if (!posten) return null;
+    const topf = await speicher.topfZuPosten(posten.id);
+    let gesperrt = false;
+    if (topf) {
+      const eintraege = [];
+      for (const t of await speicher.toepfeAlle()) {
+        eintraege.push({ topf: t, bewegungen: await speicher.bewegungenZuTopf(t.id) });
+      }
+      gesperrt = inOffenerSchuld({ art: 'topf', id: topf.id }, eintraege);
+    }
+    return { posten, topf, gesperrt };
+  }
+
   // Bestätigungsseite. Ein GET löscht nie etwas.
   app.get('/budgetposten/:id/loeschen', async (req, res, next) => {
-    const posten = await speicher.postenFinden(req.params.id);
-    if (!posten) return next();
-    const topf = await speicher.topfZuPosten(posten.id);
-    res.type('html').send(seitePostenLoeschen({ posten, topf }));
+    const daten = await postenZumLoeschen(req.params.id);
+    if (!daten) return next();
+    res.type('html').send(seitePostenLoeschen(daten));
   });
 
   // Löschen ausführen: Posten, alle seine Ist-Einträge und ein allfälliger
-  // Topf mit seinen Bewegungen (Spec 006).
+  // Topf mit seinen Bewegungen (Spec 006). Gilt die Löschsperre, wird
+  // nichts gelöscht: 409 mit derselben Seite.
   app.post('/budgetposten/:id/loeschen', async (req, res, next) => {
-    const geloescht = await speicher.postenLoeschen(req.params.id);
-    if (!geloescht) return next();
+    const daten = await postenZumLoeschen(req.params.id);
+    if (!daten) return next();
+    if (daten.gesperrt) {
+      return res.status(409).type('html').send(seitePostenLoeschen(daten));
+    }
+    await speicher.postenLoeschen(daten.posten.id);
     res.redirect(303, '/budgetposten');
   });
 

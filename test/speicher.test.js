@@ -438,3 +438,48 @@ test('Posten löschen löscht auch seinen Topf und alle Bewegungen (Kriterium 17
   assert.equal((await speicher.topfFinden('t2')).name, 'Auto');
   assert.deepEqual((await speicher.bewegungenAlle()).map((b) => b.id), ['b2']);
 });
+
+// Löschsperren (Spec 006b, «Löschen», Kriterium 11).
+const AN_P2_TOPF = { art: 'topf', id: 't2', text: '' };
+
+test('Posten löschen: nichts gelöscht, solange sein Topf Gläubiger oder Schuldner ist', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.postenSpeichern(posten('p2', 'Auto'));
+  await speicher.topfSpeichern(topf('t1', 'p1'));
+  await speicher.topfSpeichern(topf('t2', 'p2', { name: 'Auto' }));
+  // Auto (t2) schuldet Kaution (t1) CHF 200.00.
+  await speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', 'entnahme', 20000, AN_P2_TOPF));
+
+  await assert.rejects(speicher.postenLoeschen('p1'), RangeError);
+  await assert.rejects(speicher.postenLoeschen('p2'), RangeError);
+  assert.equal((await speicher.postenFinden('p1')).name, 'Kaution');
+  assert.equal((await speicher.topfFinden('t2')).name, 'Auto');
+  assert.deepEqual((await speicher.bewegungenAlle()).map((b) => b.id), ['b1']);
+
+  // Ganz zurückgezahlt: beide lassen sich löschen.
+  await speicher.bewegungSpeichern(bewegung('b2', 't1', '2027-02', 'ausgleich', 20000, AN_P2_TOPF));
+  assert.equal(await speicher.postenLoeschen('p2'), true);
+  assert.equal(await speicher.postenLoeschen('p1'), true);
+});
+
+test('Person löschen: unbekannt false, mit offener Schuld abgelehnt, sonst gelöscht', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.personSpeichern(person('alex', 'Alex'));
+  await speicher.personSpeichern(person('sam', 'Sam'));
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.topfSpeichern(
+    topf('t1', 'p1', {
+      startschuld: chf(10000),
+      startschuldText: 'Brille',
+      startschuldner: { art: 'person', id: 'alex', text: '' },
+    }),
+  );
+
+  assert.equal(await speicher.personLoeschen('gibt-es-nicht'), false);
+  await assert.rejects(speicher.personLoeschen('alex'), RangeError);
+  assert.equal((await speicher.personFinden('alex')).name, 'Alex');
+  assert.equal(await speicher.personLoeschen('sam'), true);
+  assert.equal(await speicher.personFinden('sam'), null);
+  assert.deepEqual((await speicher.personenAlle()).map((p) => p.id), ['alex']);
+});

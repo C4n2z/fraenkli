@@ -386,19 +386,16 @@ test('Zur\u00fcckzahlen durch einen anderen Topf: Gl\u00e4ubiger steigt, Zahler 
   assert.equal(schuldIm((await seite(baseUrl, '/toepfe/t-k')).body), 'CHF\u00a0230.00');
 });
 
-test('Zur\u00fcckzahlen: Ein gel\u00f6schter Topf als Schuldner ist nicht w\u00e4hlbar (bis zur L\u00f6schsperre in Teil 3)', async (t) => {
+test('Zur\u00fcckzahlen: Ein schuldender Topf l\u00e4sst sich nicht l\u00f6schen und bleibt w\u00e4hlbar (Spec 006b, \u00abL\u00f6schen\u00bb)', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
   await speicher.topfSpeichern(topf('t-r', 'R\u00fccklagen', RUECKLAGEN.id));
   await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'Bremsen', schuldner: 'topf:t-r' });
-  await speicher.postenLoeschen(RUECKLAGEN.id);
-  // Keine andere offene Schuld: der Hinweis statt des Formulars.
+  // Bis Teil 3 liess sich der Posten samt Topf l\u00f6schen; jetzt nicht mehr.
+  await assert.rejects(speicher.postenLoeschen(RUECKLAGEN.id), RangeError);
+  assert.equal((await speicher.topfFinden('t-r')).name, 'R\u00fccklagen');
   const formular = (await seite(baseUrl, '/toepfe/t-k/ausgleich/neu')).body;
-  assert.match(formular, /Bei diesem Topf ist keine interne Schuld offen./);
+  assert.match(formular, /<option value="topf:t-r"/);
   assert.doesNotMatch(formular, /Unbekannt/);
-  const { res, body } = await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '10', schuldner: 'topf:t-r' });
-  assert.equal(res.status, 400);
-  assert.doesNotMatch(body, /<form/);
-  assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 1);
 });
 
 test('Zur\u00fcckzahlen: Zahlender Topf hat zu wenig \u2192 nichts gespeichert, Meldung mit Ausweg (Kriterien 4, 15)', async (t) => {
