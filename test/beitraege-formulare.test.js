@@ -255,3 +255,11 @@ test('Formular mit zu vielen Feldern liefert 413 (neu und bearbeiten)', async (t
   }
   assert.deepEqual(await speicher.personenAlle(), [ALEX]);
 });
+
+test('beitraegeRouten ohne formularGrenzen bricht beim Start ab', () => {
+  const { beitraegeRouten } = require('../src/beitraege-routen');
+  assert.throws(
+    () => beitraegeRouten({ speicher: erstelleSpeicher(), jetzt: () => HEUTE }),
+    /braucht formularGrenzen/,
+  );
+});
