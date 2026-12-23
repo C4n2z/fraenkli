@@ -12,7 +12,8 @@
 //   dazu Rechtsschutz mit geplantem Wechsel auf monatlich ab April 2027
 // - langer Name mit einem langen Wort ohne Leerzeichen (Haftpflicht…)
 // - Spec 005: Alex und Sam zahlen aufs gemeinsame Konto ein, Sam mit
-//   geplanter Änderung ab April 2027
+//   geplanter Änderung ab April 2027; Lebensmittel bekommt ab Februar 2027
+//   den Rest (geplanter Wechsel in der Postenliste)
 // Die Summe «Übrig» im Dezember 2026 bleibt trotzdem positiv, damit die
 // Monatsansicht den normalen Kopf zeigt.
 //
@@ -54,6 +55,11 @@ function stand(rappen, felder = {}) {
   };
 }
 
+// Ein Soll-Stand «Bekommt den Rest» (Spec 005): ohne Betrag.
+function restStand(abMonat) {
+  return { abMonat, betrag: null, zyklus: 'monatlich', faelligkeitsmonat: null, ansparen: null, rest: true };
+}
+
 // Jährlich ohne Ansparen: erscheint nur im Fälligkeitsmonat.
 const jaehrlich = (faelligkeitsmonat) => ({ zyklus: 'jaehrlich', faelligkeitsmonat, ansparen: false });
 
@@ -67,7 +73,7 @@ function posten(id, name, sollStaende) {
 const POSTEN = [
   posten(ID.ferien, 'Ferien', [stand(1250000, jaehrlich(12))]),
   posten(ID.haftpflicht, 'Haftpflichtversicherungsprämie Familie und Hausrat', [stand(41230)]),
-  posten(ID.lebensmittel, 'Lebensmittel', [stand(80000)]),
+  posten(ID.lebensmittel, 'Lebensmittel', [stand(80000), restStand('2027-02')]),
   posten(ID.miete, 'Miete', [stand(185000), stand(192000, { abMonat: '2027-04' })]),
   posten(ID.mobilitaet, 'Mobilität', [stand(15000)]),
   posten(ID.rechtsschutz, 'Rechtsschutz', [

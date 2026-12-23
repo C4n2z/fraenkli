@@ -96,6 +96,16 @@ test('Testdaten: Alex und Sam zahlen ein, Sam mit geplanter Änderung', () => {
   assert.ok(sam.beitragsStaende.some((s) => s.abMonat > MONAT));
 });
 
+// Spec 005, Teil 2: genau ein Posten mit «Bekommt den Rest», erst nach dem
+// Bild-Monat (geplanter Wechsel in der Postenliste, Dezember wie bisher).
+test('Testdaten: Lebensmittel bekommt erst ab Februar 2027 den Rest', () => {
+  const mitRest = POSTEN.filter((p) => p.sollStaende.some((s) => s.rest === true));
+  assert.deepEqual(mitRest.map((p) => p.id), [ID.lebensmittel]);
+  const ersterRest = mitRest[0].sollStaende.find((s) => s.rest === true);
+  assert.equal(ersterRest.abMonat, '2027-02');
+  assert.equal(ersterRest.betrag, null);
+});
+
 test('Ansichten: 17 eindeutige Ansichten, 4 Grössen nach Spec, 68 Dateinamen', () => {
   assert.equal(ANSICHTEN.length, 17);
   assert.deepEqual(

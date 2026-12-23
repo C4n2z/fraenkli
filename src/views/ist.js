@@ -53,7 +53,14 @@ function feldWert(zeile, eingabe) {
 // Hilfetext unter dem Feld. Bei «monatlich ansparen» mit dem Rechnungsbetrag
 // (Spec 004): «Geplant: CHF 20.00 (Anteil von CHF 240.00 jährlich)». Beide
 // Teile bleiben ganz, damit «CHF» nie von der Zahl getrennt wird.
+// Restposten (Spec 005): «Geplant: CHF 2'895.00 (Rest)», ohne Beiträge
+// «Geplant: noch kein Rest berechnet».
 function geplantText(zeile) {
+  if (zeile.rest) {
+    return escapeHtml(
+      zeile.soll ? `Geplant: ${betragFormatieren(zeile.soll)} (Rest)` : 'Geplant: noch kein Rest berechnet',
+    );
+  }
   const geplant = `Geplant: ${betragFormatieren(zeile.soll)}`;
   if (zeile.stand.zyklus === 'monatlich' || !zeile.stand.ansparen) return escapeHtml(geplant);
   const anteil = `(Anteil von ${rechnungText(zeile.stand)})`;

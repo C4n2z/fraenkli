@@ -20,8 +20,14 @@ const {
   geplanteAenderungen,
   monatsanteil,
   naechsteFaelligkeit,
+  istRestStand,
   NAME_MAX,
 } = require('../budgetposten');
+
+// Text für einen Soll-Stand, der den Rest bekommt (Spec 005). Klein im Satz
+// («Ab Februar 2027: bekommt den Rest»), gross am Zeilenanfang.
+const REST_TEXT = 'bekommt den Rest';
+const REST_KNOPF = 'Bekommt den Rest';
 
 // Adresse eines Postens. Die ID wird für die Adresse kodiert und danach
 // escaped, weil die Adresse in einem HTML-Attribut steht.
@@ -56,7 +62,9 @@ function rechnungText(stand) {
 //   «CHF 20.00 monatlich»
 //   «CHF 240.00 jährlich, fällig im März, monatlich ansparen»
 //   «CHF 1'200.00 jährlich, fällig im März, ohne Ansparen»
+//   «bekommt den Rest»
 function sollStandText(stand) {
+  if (istRestStand(stand)) return REST_TEXT;
   const teile = [rechnungText(stand)];
   if (stand.zyklus !== 'monatlich') {
     teile.push(`fällig im ${MONATSNAMEN[stand.faelligkeitsmonat - 1]}`);
@@ -69,7 +77,9 @@ function sollStandText(stand) {
 // oder «ohne Ansparen», nächste Fälligkeit ab dem Monat. Bei monatlich nur
 // der Rhythmus.
 // Beispiel: ['Jährlich', 'CHF 20.00 pro Monat', 'fällig im März 2027']
+// Beim Restposten nur ['Bekommt den Rest'].
 function rhythmusTeile(posten, stand, monat) {
+  if (istRestStand(stand)) return [REST_KNOPF];
   const teile = [rhythmus(stand.zyklus).knopf];
   if (stand.zyklus === 'monatlich') return teile;
   teile.push(
@@ -91,6 +101,7 @@ function anfangsbuchstabe(name) {
 // Eine Zeile der Postenliste.
 // monat: aktueller Monat ('JJJJ-MM'). Gilt der Posten noch nicht, zeigen wir
 // sein erstes Soll und «Startet im …».
+// Ein Restposten hat keinen festen Betrag: rechts steht dann nichts.
 function postenZeile(posten, monat) {
   let stand = geltenderSollStand(posten, monat);
   let geplant = geplanteAenderungen(posten, monat);
@@ -103,7 +114,9 @@ function postenZeile(posten, monat) {
     start = `Startet im ${monatAnzeigen(stand.abMonat)}`;
     geplant = geplant.slice(1);
   }
-  const { betrag } = stand;
+  const betragHtml = stand.betrag
+    ? ` <span class="betrag">${escapeHtml(betragFormatieren(stand.betrag))}</span>`
+    : '';
   // Erste Nebenzeile: jeder Teil bleibt ganz (CSS: kein Umbruch darin),
   // umgebrochen wird nur an den Trennpunkten.
   const teile = rhythmusTeile(posten, stand, ab)
@@ -123,7 +136,7 @@ function postenZeile(posten, monat) {
   return `      <li class="posten">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(posten.name))}</span>
         <span class="posten-text">
-          <span class="posten-kopf"><a class="posten-name posten-link" href="${postenAdresse(posten, '/bearbeiten')}">${escapeHtml(posten.name)}</a> <span class="betrag">${escapeHtml(betragFormatieren(betrag))}</span></span>${neben}
+          <span class="posten-kopf"><a class="posten-name posten-link" href="${postenAdresse(posten, '/bearbeiten')}">${escapeHtml(posten.name)}</a>${betragHtml}</span>${neben}
         </span>
       </li>`;
 }
@@ -261,10 +274,12 @@ function bearbeitenEingabe(posten, heute) {
   const abMonat = bearbeitenAbMonat(posten, heute);
   // Ab dem Vorgabe-Monat gilt immer ein Soll-Stand (siehe bearbeitenAbMonat).
   const stand = geltenderSollStand(posten, abMonat);
+  // Ein Restposten hat keinen Betrag. Die Wahl «Bekommt den Rest» kommt mit
+  // Spec 005, Teil 3 ins Formular; bis dahin ist «Monatlich» gewählt.
   return {
     name: posten.name,
-    betrag: betragFuerEingabe(stand.betrag),
-    zyklus: stand.zyklus,
+    betrag: stand.betrag ? betragFuerEingabe(stand.betrag) : '',
+    zyklus: istRestStand(stand) ? 'rest' : stand.zyklus,
     faelligkeitsmonat: stand.faelligkeitsmonat ? String(stand.faelligkeitsmonat) : '',
     // Bei monatlich (ansparen ist null) an, damit das Umstellen auf einen
     // anderen Rhythmus «ansparen» vorschlägt.
