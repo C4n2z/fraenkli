@@ -243,20 +243,28 @@ function geltenderSollStand(posten, monat) {
   return gefunden ? kopiereSollStaende([gefunden])[0] : null;
 }
 
+// Teilt einen Betrag auf mehrere Monate auf, aufgerundet auf ganze Rappen.
+// Aufrunden, damit im Space nie zu wenig liegt. Das ist die einzige Stelle,
+// an der Fränkli rundet: der Monatsanteil unten und der Vorschlag «je … mehr
+// einzahlen» der Töpfe (Spec 006, src/toepfe.js) rechnen damit.
+// Nur mit ganzen Zahlen gerechnet, damit keine Kommazahl-Fehler entstehen:
+// (a + b - 1) / b, abgerundet, ist a / b aufgerundet.
+function aufMonateVerteilen(betrag, monate) {
+  if (!Number.isSafeInteger(monate) || monate < 1) throw new RangeError('Ungültige Anzahl Monate');
+  if (!Number.isSafeInteger(betrag.rappen) || betrag.rappen < 0) throw new RangeError('Ungültiger Betrag');
+  const rappen = Math.floor((betrag.rappen + monate - 1) / monate);
+  return { rappen, waehrung: betrag.waehrung };
+}
+
 // Monatsanteil: Rechnungsbetrag geteilt durch die Monate des Rhythmus,
-// aufgerundet auf ganze Rappen. Aufrunden, damit im Space nie zu wenig
-// liegt. Das ist die einzige Stelle, an der Fränkli rundet.
+// aufgerundet auf ganze Rappen (siehe aufMonateVerteilen).
 // Beispiele: CHF 240.00 jährlich → CHF 20.00, CHF 380.00 jährlich → CHF 31.67,
 // CHF 100.00 jährlich → CHF 8.34.
 // Bei 'monatlich' bleibt der Betrag genau, wie er ist.
 function monatsanteil(betrag, zyklus) {
   const monate = monateDes(zyklus);
   if (monate === 1) return { ...betrag };
-  // Ganze Rappen pro Monat, aufgerundet. Nur mit ganzen Zahlen gerechnet,
-  // damit keine Kommazahl-Fehler entstehen: (a + b - 1) / b, abgerundet,
-  // ist a / b aufgerundet.
-  const rappen = Math.floor((betrag.rappen + monate - 1) / monate);
-  return { rappen, waehrung: betrag.waehrung };
+  return aufMonateVerteilen(betrag, monate);
 }
 
 // Ist der Monat ein Fälligkeitsmonat dieses Soll-Stands? Das ist er, wenn
@@ -349,6 +357,7 @@ module.exports = {
   andererRestposten,
   bekommtRestIn,
   geltenderSollStand,
+  aufMonateVerteilen,
   monatsanteil,
   istFaelligkeitsmonat,
   monatsSoll,

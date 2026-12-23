@@ -1,0 +1,218 @@
+// Tests für die Regeln der Töpfe (Spec 006, Teil 1a): src/toepfe.js. Die
+// Nummern beziehen sich auf die Akzeptanzkriterien der Spec. Alle Daten sind
+// erfunden.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  standVerlauf,
+  standEnde,
+  ersterMinusMonat,
+  interneSchuld,
+  interneSchuldGesamt,
+  topfArt,
+  reichtEs,
+  sparzielProzent,
+  ausgleicheIn,
+} = require('../src/toepfe');
+const { aufMonateVerteilen, monatsanteil } = require('../src/budgetposten');
+
+const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+const stand = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: CHF(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ansparen: null,
+  rest: false,
+  ...felder,
+});
+const jaehrlichImMaerz = (abMonat, rappen) =>
+  stand(abMonat, rappen, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true });
+const topf = (felder = {}) => ({
+  id: 't',
+  name: 'Topf',
+  postenId: 'p',
+  startMonat: '2026-12',
+  startbetrag: CHF(0),
+  zielbetrag: null,
+  startschuld: CHF(0),
+  startschuldText: '',
+  ...felder,
+});
+let naechsteId = 0;
+const bewegung = (monat, art, rappen, text = '') => ({
+  id: `b${(naechsteId += 1)}`,
+  topfId: 't',
+  monat,
+  art,
+  betrag: CHF(rappen),
+  text,
+});
+const istMap = (eintraege) => new Map(eintraege.map(([monat, rappen]) => [monat, CHF(rappen)]));
+
+// Kriterium 1: Rechtsschutz CHF 240.00 jährlich, fällig im März, ansparen an.
+const RECHTSSCHUTZ = { id: 'p', name: 'Rechtsschutz', sollStaende: [jaehrlichImMaerz('2026-12', 24000)] };
+const OHNE_IST = new Map();
+
+test('Kriterium 1: Stand Ende Februar ist Startbetrag plus Ist', () => {
+  const ist = istMap([['2026-12', 2000], ['2027-01', 2000], ['2027-02', 2000]]);
+  assert.deepEqual(standEnde(topf(), ist, [], '2027-02'), CHF(6000));
+});
+
+test('Stand: vor dem Startmonat keiner, Ist vor dem Start zählt nicht', () => {
+  const ist = istMap([['2026-11', 5000], ['2026-12', 2000]]);
+  assert.equal(standEnde(topf(), ist, [], '2026-11'), null);
+  assert.deepEqual(standEnde(topf(), ist, [], '2026-12'), CHF(2000));
+});
+
+test('Verlauf nennt Einzahlung, Bewegungen und Stand je Monat', () => {
+  const ist = istMap([['2026-12', 2000]]);
+  const b = bewegung('2027-01', 'auszahlung', 500);
+  const verlauf = standVerlauf(topf({ startbetrag: CHF(1000) }), ist, [b], '2027-01');
+  assert.deepEqual(verlauf, [
+    { monat: '2026-12', einzahlung: CHF(2000), bewegungen: [], stand: CHF(3000) },
+    { monat: '2027-01', einzahlung: null, bewegungen: [b], stand: CHF(2500) },
+  ]);
+  assert.deepEqual(standVerlauf(topf(), ist, [], '2026-11'), []);
+});
+
+test('Art: Rechnung, Sparziel, Reserve; Zielbetrag entfernen macht Reserve (Kriterium 8)', () => {
+  const kaution = { id: 'k', name: 'Kaution', sollStaende: [stand('2026-12', 1000)] };
+  assert.equal(topfArt(topf(), RECHTSSCHUTZ, '2026-12'), 'rechnung');
+  assert.equal(topfArt(topf({ zielbetrag: CHF(300000) }), kaution, '2026-12'), 'sparziel');
+  assert.equal(topfArt(topf({ zielbetrag: null }), kaution, '2026-12'), 'reserve');
+  // Wird der Posten ab April monatlich, ist der Topf dann keine Rechnung mehr.
+  const wechsel = { ...RECHTSSCHUTZ, sollStaende: [jaehrlichImMaerz('2026-12', 24000), stand('2027-04', 2000)] };
+  assert.equal(topfArt(topf(), wechsel, '2027-03'), 'rechnung');
+  assert.equal(topfArt(topf(), wechsel, '2027-04'), 'reserve');
+});
+
+test('Kriterium 2: Anlauf-Lücke im Dezember ohne Ist, mit Vorschlag', () => {
+  assert.deepEqual(reichtEs(topf(), RECHTSSCHUTZ, OHNE_IST, [], '2026-12'), {
+    faellig: '2027-03',
+    rechnung: CHF(24000),
+    erwartet: CHF(8000),
+    reicht: false,
+    fehlt: CHF(16000),
+    monate: 4,
+    mehrJeMonat: CHF(4000),
+  });
+});
+
+test('Kriterium 3: mit Startbetrag CHF 200.00 reicht es bis März 2027', () => {
+  const ergebnis = reichtEs(topf({ startbetrag: CHF(20000) }), RECHTSSCHUTZ, OHNE_IST, [], '2026-12');
+  assert.equal(ergebnis.reicht, true);
+  assert.equal(ergebnis.faellig, '2027-03');
+  assert.equal(ergebnis.fehlt, null);
+  assert.equal(ergebnis.mehrJeMonat, null);
+});
+
+test('Kriterium 4: nach der Auszahlung im März reicht es im April bis März 2028', () => {
+  const t = topf({ startbetrag: CHF(20000) });
+  const ist = istMap([['2026-12', 2000], ['2027-01', 2000], ['2027-02', 2000], ['2027-03', 2000]]);
+  const bewegungen = [bewegung('2027-03', 'auszahlung', 24000)];
+  assert.deepEqual(standEnde(t, ist, bewegungen, '2027-03'), CHF(4000));
+  const april = reichtEs(t, RECHTSSCHUTZ, ist, bewegungen, '2027-04');
+  assert.equal(april.faellig, '2028-03');
+  assert.deepEqual(april.erwartet, CHF(28000));
+  assert.equal(april.reicht, true);
+});
+
+test('Reicht es: eingetragenes Ist zählt statt des Solls, ab Vormonat mit Stand', () => {
+  // Januar: Stand Ende Dezember 20 (Ist), dann Januar Ist 50, Feb/März Soll 20.
+  const ist = istMap([['2026-12', 2000], ['2027-01', 5000]]);
+  const januar = reichtEs(topf(), RECHTSSCHUTZ, ist, [], '2027-01');
+  assert.deepEqual(januar.erwartet, CHF(2000 + 5000 + 2000 + 2000));
+  assert.equal(januar.monate, 3);
+  // Fehlt 130.00 auf 3 Monate: 43.333… aufgerundet auf 43.34.
+  assert.deepEqual(januar.mehrJeMonat, CHF(4334));
+});
+
+test('Reicht es: entfällt ohne Fälligkeit, vor dem Start und bei Reserve', () => {
+  const monatlich = { id: 'p', name: 'Strom', sollStaende: [stand('2026-12', 2000)] };
+  assert.equal(reichtEs(topf(), monatlich, OHNE_IST, [], '2026-12'), null);
+  assert.equal(reichtEs(topf({ startMonat: '2027-01' }), RECHTSSCHUTZ, OHNE_IST, [], '2026-12'), null);
+});
+
+test('Reicht es: Rechnungsbetrag ist der Soll-Stand, der in der Fälligkeit gilt', () => {
+  const teurer = {
+    ...RECHTSSCHUTZ,
+    sollStaende: [jaehrlichImMaerz('2026-12', 24000), jaehrlichImMaerz('2027-03', 36000)],
+  };
+  const ergebnis = reichtEs(topf({ startbetrag: CHF(30000) }), teurer, OHNE_IST, [], '2026-12');
+  assert.deepEqual(ergebnis.rechnung, CHF(36000));
+});
+
+test('Kriterium 5 und 6: frühester Minus-Monat, verschwindet mit nachgetragenem Ist', () => {
+  const t = topf({ startbetrag: CHF(20000) });
+  const auszahlung = [bewegung('2027-03', 'auszahlung', 24000)];
+  // Nur Dezember-Ist: 200 + 20 − 240 = −20 Ende März.
+  const wenig = istMap([['2026-12', 2000]]);
+  assert.equal(ersterMinusMonat(t, wenig, auszahlung, '2026-12'), '2027-03');
+  // Ein nachgetragenes Ist bringt den Stand wieder über 0.
+  const genug = istMap([['2026-12', 2000], ['2027-01', 2000]]);
+  assert.equal(ersterMinusMonat(t, genug, auszahlung, '2026-12'), null);
+  // Kriterium 6: Ist im Januar wieder löschen → Minus erscheint wieder.
+  genug.delete('2027-01');
+  assert.equal(ersterMinusMonat(t, genug, auszahlung, '2026-12'), '2027-03');
+});
+
+test('Minus-Monat: der früheste zählt, auch nach heute', () => {
+  const t = topf({ startbetrag: CHF(1000) });
+  const bewegungen = [bewegung('2027-01', 'entnahme', 2000), bewegung('2027-05', 'entnahme', 500)];
+  assert.equal(ersterMinusMonat(t, OHNE_IST, bewegungen, '2026-12'), '2027-01');
+  assert.equal(ersterMinusMonat(topf(), OHNE_IST, [], '2026-12'), null);
+});
+
+test('Kriterium 9 und 11: Entnahme und Ausgleich bei der Kaution', () => {
+  const t = topf({ startbetrag: CHF(100000) });
+  const entnahme = bewegung('2027-04', 'entnahme', 20000, 'Waschmaschine repariert');
+  assert.deepEqual(standEnde(t, OHNE_IST, [entnahme], '2027-04'), CHF(80000));
+  assert.deepEqual(interneSchuld(t, [entnahme]), CHF(20000));
+
+  const ausgleich = bewegung('2027-05', 'ausgleich', 5000);
+  assert.deepEqual(interneSchuld(t, [entnahme, ausgleich]), CHF(15000));
+  assert.deepEqual(standEnde(t, OHNE_IST, [entnahme, ausgleich], '2027-05'), CHF(85000));
+  // Der Ausgleich zählt nur im Mai zu «verplant», der April bleibt.
+  assert.deepEqual(ausgleicheIn([entnahme, ausgleich], '2027-05'), CHF(5000));
+  assert.deepEqual(ausgleicheIn([entnahme, ausgleich], '2027-04'), CHF(0));
+});
+
+test('Kriterium 13: schon offene Schuld verändert den Stand nicht', () => {
+  const t = topf({ startbetrag: CHF(50000), startschuld: CHF(30000), startschuldText: 'Möbel vorgestreckt' });
+  assert.deepEqual(standEnde(t, OHNE_IST, [], '2026-12'), CHF(50000));
+  assert.deepEqual(interneSchuld(t, []), CHF(30000));
+  const ausgleich = bewegung('2026-12', 'ausgleich', 10000);
+  assert.deepEqual(interneSchuld(t, [ausgleich]), CHF(20000));
+  assert.deepEqual(standEnde(t, OHNE_IST, [ausgleich], '2026-12'), CHF(60000));
+});
+
+test('Gesamte interne Schuld ist die Summe aller Töpfe', () => {
+  const kaution = { topf: topf(), bewegungen: [bewegung('2027-04', 'entnahme', 20000, 'Reparatur')] };
+  const ruecklagen = { topf: topf({ startschuld: CHF(15000) }), bewegungen: [] };
+  assert.deepEqual(interneSchuldGesamt([kaution, ruecklagen]), CHF(35000));
+  assert.deepEqual(interneSchuldGesamt([]), CHF(0));
+});
+
+test('Kriterium 14: Sparziel in ganzen Prozent, abgerundet', () => {
+  const t = topf({ startbetrag: CHF(80000), zielbetrag: CHF(300000) });
+  const ist = istMap([['2026-12', 20000]]);
+  const stand1 = standEnde(t, ist, [], '2026-12');
+  assert.deepEqual(stand1, CHF(100000));
+  assert.equal(sparzielProzent(stand1, t.zielbetrag), 33);
+  assert.equal(sparzielProzent(CHF(-500), t.zielbetrag), 0);
+  assert.equal(sparzielProzent(CHF(330000), t.zielbetrag), 110);
+});
+
+test('Aufrundung auf Rappen an einer Stelle: Monatsanteil und Vorschlag', () => {
+  assert.deepEqual(aufMonateVerteilen(CHF(16000), 4), CHF(4000));
+  assert.deepEqual(aufMonateVerteilen(CHF(10000), 12), CHF(834));
+  assert.deepEqual(monatsanteil(CHF(10000), 'jaehrlich'), CHF(834));
+  assert.throws(() => aufMonateVerteilen(CHF(100), 0), RangeError);
+});
+
+test('Nur CHF: eine andere Währung bricht laut ab', () => {
+  const euro = { ...bewegung('2026-12', 'entnahme', 100, 'Test'), betrag: { rappen: 100, waehrung: 'EUR' } };
+  assert.throws(() => interneSchuld(topf(), [euro]), RangeError);
+  assert.throws(() => standEnde(topf(), OHNE_IST, [euro], '2026-12'), RangeError);
+});
