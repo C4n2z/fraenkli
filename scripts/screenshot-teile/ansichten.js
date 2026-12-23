@@ -98,8 +98,9 @@ const ANSICHTEN = [
   { name: 'toepfe', pfad: '/toepfe', status: 200 },
   { name: 'topf-neu', pfad: '/toepfe/neu', status: 200 },
   {
-    // Kriterium 13: Schuld ohne «Wofür?», dazu Name und Posten leer. Die
-    // Fehlerbox zeigt mehrere Einträge, die Meldung steht im Schuld-Block.
+    // Kriterium 13: Schuld ohne «Wofür?» und ohne Schuldner (Spec 006b),
+    // dazu Name und Posten leer. Die Fehlerbox zeigt mehrere Einträge, die
+    // Meldungen stehen im Schuld-Block.
     name: 'topf-neu-fehler',
     pfad: '/toepfe/neu',
     formular: { name: '', startschuld: '300', startschuldText: '' },
