@@ -257,6 +257,15 @@ test('sperrePruefen: Meldung mit Monat, wenn es nicht reicht (Kriterium 7)', () 
   assert.equal(sperrePruefen(werte('ausgleich', 999999), daten, '2027-04'), null);
 });
 
+test('sperrePruefen: Topf schon im Minus → Meldung nennt CHF 0.00 wie die Hilfe', () => {
+  // Eine Rechnung über CHF 1'200.00 ist schon erfasst, der Stand Ende April
+  // 2027 wäre CHF -200.00 (zum Beispiel nach einem gelöschten Ist).
+  const alt = { id: 'b-alt', topfId: 't-ka', monat: '2027-04', art: 'auszahlung', betrag: CHF(120000), text: '', schuldner: null };
+  const daten = { topf: topf(), ist: new Map(), bewegungen: [alt] };
+  const sperre = sperrePruefen({ art: 'auszahlung', monat: '2027-04', betrag: CHF(1000) }, daten, '2027-04');
+  assert.equal(sperre.meldung, 'Im Topf Kaution liegen Ende April 2027 nur CHF 0.00. Fehlt ein Ist?');
+});
+
 test('Bewegung: Entnahme ohne Begründung oder mit 2 Zeichen → Meldung am Feld (Kriterium 10)', () => {
   const pruefen = (text) =>
     bewegungEingabePruefen('entnahme', { monat: '2027-04', betrag: '200', text }, { topf: topf() }).fehler.text;

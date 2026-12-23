@@ -261,9 +261,12 @@ function sperrePruefen(werte, daten, heute) {
   const zuWenig = zuWenigImTopf(daten, neue, heute);
   if (!zuWenig) return null;
   const wo = `Im Topf ${daten.topf.name} liegen Ende ${monatAnzeigen(zuWenig.monat)}`;
+  // Ist der Topf schon im Minus (zum Beispiel nach einem gelöschten Ist),
+  // nennt die Meldung CHF 0.00, gleich wie die Hilfe am Betrag.
+  const verfuegbar = { ...zuWenig.verfuegbar, rappen: Math.max(0, zuWenig.verfuegbar.rappen) };
   return {
     monat: zuWenig.monat,
-    meldung: `${wo} nur ${betragFormatieren(zuWenig.verfuegbar)}. Fehlt ein Ist?`,
+    meldung: `${wo} nur ${betragFormatieren(verfuegbar)}. Fehlt ein Ist?`,
   };
 }
 
