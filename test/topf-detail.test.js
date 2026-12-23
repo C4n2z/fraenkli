@@ -1,7 +1,8 @@
-// Tests für die Detailseite eines Topfs und «Topf bearbeiten» (Spec 006,
-// Teil 3). Jeder Test startet die App mit einem frischen, leeren Speicher
-// und dem festen Datum 10. Dezember 2026. Die Nummern beziehen sich auf die
-// Akzeptanzkriterien der Spec. Alle Daten sind erfunden.
+// Tests für die Detailseite eines Topfs (Spec 006, Teil 3b). «Topf
+// bearbeiten» steht in topf-bearbeiten.test.js. Jeder Test startet die App
+// mit einem frischen, leeren Speicher und dem festen Datum 10. Dezember
+// 2026. Die Nummern beziehen sich auf die Akzeptanzkriterien der Spec. Alle
+// Daten sind erfunden.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { erstelleApp } = require('../src/app');
