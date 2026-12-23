@@ -118,7 +118,7 @@ test('Fälligkeitsmonat: Block «Diesen Monat fällig» mit Link zum Formular', 
   assert.match(maerz, /<h2 class="zwischentitel">Diesen Monat fällig<\/h2>/);
   assert.ok(
     maerz.includes(
-      '<li><a class="link-neben" href="/toepfe/t-rs/auszahlung/neu?monat=2027-03">Rechtsschutz: Rechnung bezahlt erfassen<span aria-hidden="true">&nbsp;›</span></a></li>',
+      '<li><a class="link-neben" href="/toepfe/t-rs/auszahlung/neu?monat=2027-03"><span>Rechtsschutz: Rechnung bezahlt erfassen<span aria-hidden="true">&nbsp;›</span></span></a></li>',
     ),
     maerz,
   );
