@@ -1,0 +1,263 @@
+// Tests für src/toepfe-eingaben.js (Spec 006, Teil 1b): Eingaben für Töpfe
+// und Bewegungen prüfen. Alle Daten sind erfunden.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  waehlbarePosten,
+  topfEingabePruefen,
+  neuerTopf,
+  topfAendern,
+  bewegungEingabePruefen,
+  neueBewegung,
+  bewegungLoeschbar,
+} = require('../src/toepfe-eingaben');
+const { topfArt } = require('../src/toepfe');
+
+const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+const stand = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: CHF(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ansparen: null,
+  rest: false,
+  ...felder,
+});
+
+const rechtsschutz = {
+  id: 'p-rs',
+  name: 'Rechtsschutz',
+  sollStaende: [stand('2026-12', 24000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true })],
+};
+const kaution = { id: 'p-ka', name: 'Kaution', sollStaende: [stand('2026-12', 1000)] };
+const lebensmittel = {
+  id: 'p-le',
+  name: 'Lebensmittel',
+  sollStaende: [stand('2026-12', null, { betrag: null, rest: true })],
+};
+
+function topf(felder = {}) {
+  return {
+    id: 't-ka',
+    name: 'Kaution',
+    postenId: 'p-ka',
+    startMonat: '2026-12',
+    startbetrag: CHF(100000),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    ...felder,
+  };
+}
+
+function bewegung(id, monat, art, rappen, text = '') {
+  return { id, topfId: 't-ka', monat, art, betrag: CHF(rappen), text };
+}
+
+const TOPF_EINGABE = {
+  name: 'Kaution',
+  postenId: 'p-ka',
+  startMonat: '2026-12',
+  startbetrag: "1'000.00",
+  zielbetrag: '',
+  startschuld: '',
+  startschuldText: '',
+};
+
+test('waehlbarePosten: nur Posten ohne Topf und ohne Restposten (Kriterium 15)', () => {
+  const alle = [kaution, lebensmittel, rechtsschutz];
+  assert.deepEqual(waehlbarePosten(alle, []).map((p) => p.id), ['p-ka', 'p-rs']);
+  assert.deepEqual(waehlbarePosten(alle, [topf()]).map((p) => p.id), ['p-rs']);
+});
+
+test('Neuer Topf mit gültigen Eingaben: Werte und angelegter Topf', () => {
+  const { werte, fehler } = topfEingabePruefen(TOPF_EINGABE, { waehlbar: [kaution] });
+  assert.deepEqual(fehler, {});
+  const neu = neuerTopf(werte);
+  assert.equal(typeof neu.id, 'string');
+  assert.deepEqual({ ...neu, id: 't-ka' }, topf());
+});
+
+test('Startbetrag CHF 0.00 ist erlaubt, leer nicht', () => {
+  const null0 = topfEingabePruefen({ ...TOPF_EINGABE, startbetrag: '0' }, { waehlbar: [kaution] });
+  assert.deepEqual(null0.fehler, {});
+  assert.deepEqual(null0.werte.startbetrag, CHF(0));
+
+  const leer = topfEingabePruefen({ ...TOPF_EINGABE, startbetrag: ' ' }, { waehlbar: [kaution] });
+  assert.equal(leer.fehler.startbetrag, 'Bitte einen Betrag eingeben.');
+});
+
+test('Name: Pflicht, höchstens 30 Zeichen, nicht doppelt (ohne Gross-/Kleinschreibung)', () => {
+  const pruefen = (name, optionen = {}) =>
+    topfEingabePruefen({ ...TOPF_EINGABE, name }, { waehlbar: [kaution], ...optionen }).fehler.name;
+  assert.equal(pruefen('  '), 'Bitte einen Namen eingeben.');
+  assert.equal(pruefen('x'.repeat(31)), 'Bitte höchstens 30 Zeichen eingeben.');
+  assert.equal(pruefen('x'.repeat(30)), undefined);
+  assert.equal(
+    pruefen('KAUTION', { andere: [topf()] }),
+    'Bitte einen anderen Namen wählen: «Kaution» gibt es schon.',
+  );
+  // Beim Ändern zählt der Topf selbst nicht als doppelt.
+  assert.equal(pruefen('KAUTION', { andere: [topf()], topf: topf() }), undefined);
+});
+
+test('Posten: nur aus der Auswahl; Restposten und Posten mit Topf werden abgelehnt', () => {
+  const meldung = 'Bitte einen Budgetposten wählen.';
+  const mit = (postenId) =>
+    topfEingabePruefen({ ...TOPF_EINGABE, postenId }, { waehlbar: waehlbarePosten([kaution, lebensmittel], [topf()]) })
+      .fehler.postenId;
+  assert.equal(mit('p-le'), meldung, 'Restposten');
+  assert.equal(mit('p-ka'), meldung, 'hat schon einen Topf');
+  assert.equal(mit(undefined), meldung);
+  assert.equal(mit(['p-ka', 'p-ka']), meldung, 'Feld doppelt geschickt');
+});
+
+test('Topf bearbeiten: Posten lässt sich nicht ändern (Kriterium 8)', () => {
+  const { werte, fehler } = topfEingabePruefen(
+    { ...TOPF_EINGABE, postenId: 'p-rs', name: 'Kaution neu' },
+    { andere: [topf()], topf: topf() },
+  );
+  assert.deepEqual(fehler, {});
+  const geaendert = topfAendern(topf(), werte);
+  assert.equal(geaendert.id, 't-ka');
+  assert.equal(geaendert.postenId, 'p-ka');
+  assert.equal(geaendert.name, 'Kaution neu');
+});
+
+test('Topf bearbeiten: Startmonat hinter eine Bewegung → Meldung (Kriterium 8)', () => {
+  const bewegungen = [bewegung('b1', '2027-01', 'auszahlung', 5000)];
+  const pruefen = (startMonat) =>
+    topfEingabePruefen({ ...TOPF_EINGABE, startMonat }, { andere: [topf()], topf: topf(), bewegungen })
+      .fehler.startMonat;
+  assert.equal(pruefen('2027-02'), 'Es gibt schon eine Bewegung im Januar 2027.');
+  assert.equal(pruefen('2027-01'), undefined, 'gleicher Monat ist erlaubt');
+  assert.equal(pruefen('2027-13'), 'Bitte einen gültigen Monat wählen.');
+});
+
+test('Zielbetrag: leer heisst kein Sparziel; entfernen macht den Topf zur Reserve (Kriterium 8)', () => {
+  const sparziel = topf({ zielbetrag: CHF(300000) });
+  assert.equal(topfArt(sparziel, kaution, '2026-12'), 'sparziel');
+
+  const { werte, fehler } = topfEingabePruefen(TOPF_EINGABE, { andere: [sparziel], topf: sparziel });
+  assert.deepEqual(fehler, {});
+  assert.equal(werte.zielbetrag, null);
+  assert.equal(topfArt(topfAendern(sparziel, werte), kaution, '2026-12'), 'reserve');
+
+  const mitZiel = topfEingabePruefen({ ...TOPF_EINGABE, zielbetrag: "3'000" }, { waehlbar: [kaution] });
+  assert.deepEqual(mitZiel.werte.zielbetrag, CHF(300000));
+
+  // Ein Ziel von 0 ist kein Sparziel (sonst würde der Fortschritt durch 0 teilen).
+  const null0 = topfEingabePruefen({ ...TOPF_EINGABE, zielbetrag: '0' }, { waehlbar: [kaution] });
+  assert.equal(null0.fehler.zielbetrag, 'Bitte einen Betrag grösser als 0 eingeben.');
+});
+
+test('Schon offene Schuld: Vorgabe CHF 0.00, mit Betrag ist die Begründung Pflicht (Kriterium 13)', () => {
+  const ohne = topfEingabePruefen(TOPF_EINGABE, { waehlbar: [kaution] });
+  assert.deepEqual(ohne.werte.startschuld, CHF(0));
+  assert.equal(ohne.werte.startschuldText, '');
+
+  const pruefen = (startschuldText) =>
+    topfEingabePruefen({ ...TOPF_EINGABE, startschuld: '300', startschuldText }, { waehlbar: [kaution] });
+  assert.equal(pruefen('').fehler.startschuldText, 'Bitte eintragen, wofür das Geld genommen wurde.');
+  assert.equal(pruefen('ab').fehler.startschuldText, 'Bitte mindestens 3 Zeichen eingeben.');
+  assert.equal(pruefen('x'.repeat(201)).fehler.startschuldText, 'Bitte höchstens 200 Zeichen eingeben.');
+
+  const gut = pruefen('  Möbel vorgestreckt ');
+  assert.deepEqual(gut.fehler, {});
+  assert.deepEqual(gut.werte.startschuld, CHF(30000));
+  assert.equal(gut.werte.startschuldText, 'Möbel vorgestreckt');
+
+  // Ohne Schuld wird ein mitgeschickter Text nicht gespeichert.
+  const nurText = topfEingabePruefen({ ...TOPF_EINGABE, startschuldText: 'egal' }, { waehlbar: [kaution] });
+  assert.deepEqual(nurText.fehler, {});
+  assert.equal(nurText.werte.startschuldText, '');
+
+  assert.equal(
+    topfEingabePruefen({ ...TOPF_EINGABE, startschuld: '-5' }, { waehlbar: [kaution] }).fehler.startschuld,
+    'Bitte einen Betrag ohne Minuszeichen eingeben.',
+  );
+});
+
+test('Topf bearbeiten: Die Schuld darf nicht negativ werden', () => {
+  const mitSchuld = topf({ startschuld: CHF(30000), startschuldText: 'Möbel vorgestreckt' });
+  const bewegungen = [
+    bewegung('b1', '2027-04', 'entnahme', 5000, 'Velo'),
+    bewegung('b2', '2027-05', 'ausgleich', 15000),
+  ];
+  const pruefen = (startschuld) =>
+    topfEingabePruefen(
+      { ...TOPF_EINGABE, startschuld, startschuldText: 'Möbel vorgestreckt' },
+      { andere: [mitSchuld], topf: mitSchuld, bewegungen },
+    ).fehler.startschuld;
+  // Ausgleich 150 − Entnahme 50: Von der Startschuld sind 100 zurückgezahlt.
+  assert.equal(pruefen('99.99'), 'So wäre die Schuld negativ: Es sind schon CHF 100.00 zurückgezahlt.');
+  assert.equal(pruefen('100'), undefined);
+});
+
+test('Bewegung: gültige Entnahme wird angelegt (Kriterium 9)', () => {
+  const { werte, fehler } = bewegungEingabePruefen(
+    'entnahme',
+    { monat: '2027-04', betrag: '200', text: ' Waschmaschine repariert ' },
+    { topf: topf() },
+  );
+  assert.deepEqual(fehler, {});
+  const neu = neueBewegung('t-ka', werte);
+  assert.equal(typeof neu.id, 'string');
+  assert.deepEqual({ ...neu, id: 'b1' }, bewegung('b1', '2027-04', 'entnahme', 20000, 'Waschmaschine repariert'));
+});
+
+test('Bewegung: Entnahme ohne Begründung oder mit 2 Zeichen → Meldung am Feld (Kriterium 10)', () => {
+  const pruefen = (text) =>
+    bewegungEingabePruefen('entnahme', { monat: '2027-04', betrag: '200', text }, { topf: topf() }).fehler.text;
+  assert.equal(pruefen(''), 'Bitte eintragen, wofür du das Geld gebraucht hast.');
+  assert.equal(pruefen(undefined), 'Bitte eintragen, wofür du das Geld gebraucht hast.');
+  assert.equal(pruefen('ab'), 'Bitte mindestens 3 Zeichen eingeben.');
+  assert.equal(pruefen('x'.repeat(201)), 'Bitte höchstens 200 Zeichen eingeben.');
+  assert.equal(pruefen('abc'), undefined);
+});
+
+test('Bewegung: Notiz bei Auszahlung und Ausgleich ist freiwillig, höchstens 200 Zeichen', () => {
+  const pruefen = (text) =>
+    bewegungEingabePruefen('auszahlung', { monat: '2027-03', betrag: '240', text }, { topf: topf() }).fehler.text;
+  assert.equal(pruefen(''), undefined);
+  assert.equal(pruefen('ab'), undefined);
+  assert.equal(pruefen('x'.repeat(201)), 'Bitte höchstens 200 Zeichen eingeben.');
+});
+
+test('Bewegung: Betrag grösser als 0, höchstens CHF 1\'000\'000.00; Monat ab Start', () => {
+  const pruefen = (eingabe) =>
+    bewegungEingabePruefen('auszahlung', { monat: '2027-03', betrag: '240', ...eingabe }, { topf: topf() }).fehler;
+  assert.equal(pruefen({ betrag: '0' }).betrag, 'Bitte einen Betrag grösser als 0 eingeben.');
+  assert.equal(pruefen({ betrag: '1000000.01' }).betrag, "Bitte höchstens CHF 1'000'000.00 eingeben.");
+  assert.equal(pruefen({ monat: '2026-11' }).monat, 'Bitte einen Monat ab Dezember 2026 wählen.');
+  assert.equal(pruefen({ monat: 'heute' }).monat, 'Bitte einen gültigen Monat wählen.');
+  assert.deepEqual(pruefen({ monat: '2026-12' }), {});
+});
+
+test('Bewegung: Ausgleich höchstens so gross wie die offene Schuld (Kriterium 12)', () => {
+  const bewegungen = [
+    bewegung('b1', '2027-04', 'entnahme', 20000, 'Waschmaschine repariert'),
+    bewegung('b2', '2027-05', 'ausgleich', 5000),
+  ];
+  const pruefen = (betrag) =>
+    bewegungEingabePruefen('ausgleich', { monat: '2027-06', betrag }, { topf: topf(), bewegungen }).fehler.betrag;
+  assert.equal(pruefen('200'), 'Offen sind nur CHF 150.00.');
+  assert.equal(pruefen('150'), undefined);
+});
+
+test('Bewegung: unbekannte Art ist ein Programmfehler', () => {
+  assert.throws(() => bewegungEingabePruefen('einzahlung', {}, { topf: topf() }), RangeError);
+});
+
+test('bewegungLoeschbar: Entnahme mit schon erfasstem Ausgleich nicht (Kriterium 7)', () => {
+  const bewegungen = [
+    bewegung('b1', '2027-04', 'entnahme', 20000, 'Waschmaschine repariert'),
+    bewegung('b2', '2027-05', 'ausgleich', 5000),
+    bewegung('b3', '2027-06', 'auszahlung', 1000),
+  ];
+  assert.equal(bewegungLoeschbar(topf(), bewegungen, 'b1'), false);
+  assert.equal(bewegungLoeschbar(topf(), bewegungen, 'b2'), true);
+  assert.equal(bewegungLoeschbar(topf(), bewegungen, 'b3'), true);
+  // Deckt die Startschuld den Ausgleich, geht es.
+  assert.equal(bewegungLoeschbar(topf({ startschuld: CHF(5000) }), bewegungen, 'b1'), true);
+});
