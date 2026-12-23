@@ -56,6 +56,6 @@ test('betragFuerEingabe: kein Leerzeichen, auch kein geschütztes, vor der Zahl'
   // Das Feld muss sich so wieder einlesen lassen, wie es angezeigt wird.
   for (const rappen of [0, 5, 150000, -4500]) {
     const wert = betragFuerEingabe({ rappen, waehrung: 'CHF' });
-    assert.equal(/[\s ]/.test(wert), false, wert);
+    assert.equal(/[\s\u00a0]/.test(wert), false, wert);
   }
 });

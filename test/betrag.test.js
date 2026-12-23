@@ -84,7 +84,7 @@ test('betragFormatieren lehnt ungültige Beträge ab', () => {
 
 test('Lesen und Formatieren passen zusammen', () => {
   for (const eingabe of ["1'250.50", '0.05', "1'000'000.00", '600.00']) {
-    assert.equal(betragFormatieren(betragLesen(eingabe).betrag), `CHF ${eingabe}`);
+    assert.equal(betragFormatieren(betragLesen(eingabe).betrag), `CHF\u00a0${eingabe}`);
   }
 });
 
@@ -94,7 +94,7 @@ test('betragFormatieren: zwischen CHF und Zahl steht ein geschütztes Leerzeiche
   assert.equal(text.charCodeAt(3), 0xa0);
   assert.equal(text.includes(' '), false);
   // Auch die Meldung zum Höchstbetrag bricht nicht nach «CHF» um.
-  assert.equal(betragLesen('1000000.01').fehler.includes('CHF '), true);
+  assert.equal(betragLesen('1000000.01').fehler.includes('CHF\u00a0'), true);
 });
 
 test('betraegeGleich vergleicht Rappen und Währung', () => {
