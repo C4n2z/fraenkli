@@ -202,7 +202,8 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   app.get('/budgetposten/:id/loeschen', async (req, res, next) => {
     const posten = await speicher.postenFinden(req.params.id);
     if (!posten) return next();
-    res.type('html').send(seitePostenLoeschen({ posten }));
+    const topf = await speicher.topfZuPosten(posten.id);
+    res.type('html').send(seitePostenLoeschen({ posten, topf }));
   });
 
   // Löschen ausführen: Posten, alle seine Ist-Einträge und ein allfälliger

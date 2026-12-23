@@ -1,6 +1,6 @@
-// Seiten für Töpfe (Spec 006): Liste «Töpfe», Detailseite und die Formulare
-// «Neuer Topf», «Topf bearbeiten» und «Bewegung erfassen». Bewegungen löschen
-// folgt in einem eigenen Teil.
+// Seiten für Töpfe (Spec 006): Liste «Töpfe», Detailseite, die Formulare
+// «Neuer Topf», «Topf bearbeiten» und «Bewegung erfassen» sowie die
+// Bestätigung «Bewegung löschen?».
 //
 // Alles, was von aussen kommt (Namen, Eingaben), geht durch escapeHtml.
 
@@ -169,14 +169,32 @@ function kopfTopf(topf, posten, z, monat) {
 }
 
 // Eine Zeile im Blatt der Detailseite: links ein Text, rechts ein Betrag,
-// darunter optional Nebentext (fertiges HTML). Keine Zeile ist ein Link.
-function zeile(links, betragHtml, nebenHtml = '') {
+// darunter optional Nebentext und ein eigener Link (fertiges HTML). Die
+// Zeile selbst ist kein Link.
+function zeile(links, betragHtml, nebenHtml = '', linkHtml = '') {
   const neben = nebenHtml ? `\n          <span class="posten-neben">${nebenHtml}</span>` : '';
+  const link = linkHtml ? `\n          ${linkHtml}` : '';
   return `      <li class="posten">
         <span class="posten-text">
-          <span class="posten-kopf"><span class="posten-name">${escapeHtml(links)}</span> ${betragHtml}</span>${neben}
+          <span class="posten-kopf"><span class="posten-name">${escapeHtml(links)}</span> ${betragHtml}</span>${neben}${link}
         </span>
       </li>`;
+}
+
+// «Entnahme November 2026», für den Link «Löschen» und die Bestätigung.
+function bewegungTitel(b) {
+  return `${BEWEGUNGSWOERTER[b.art]} ${monatAnzeigen(b.monat)}`;
+}
+
+// Adresse der Bestätigung «Bewegung löschen?».
+function bewegungLoeschenAdresse(topf, b) {
+  return topfAdresse(topf, `/bewegungen/${encodeURIComponent(b.id)}/loeschen`);
+}
+
+// Link «Löschen ›» unter einer Bewegung. Vorgelesen wird zum Beispiel
+// «Entnahme November 2026 löschen».
+function loeschenLink(topf, b) {
+  return `<a class="link-neben link-bewegung" href="${bewegungLoeschenAdresse(topf, b)}"><span class="nur-vorlesen">${bewegungTitel(b)} </span>Löschen<span aria-hidden="true">›</span></a>`;
 }
 
 function betragSpan(betrag, vorlesen = '') {
@@ -204,7 +222,12 @@ function bewegungenHtml(topf, bewegungen) {
   }
   for (const b of bewegungen) {
     zeilen.push(
-      zeile(`${monatAnzeigen(b.monat)} · ${BEWEGUNGSWOERTER[b.art]}`, betragSpan(b.betrag), escapeHtml(b.text)),
+      zeile(
+        `${monatAnzeigen(b.monat)} · ${BEWEGUNGSWOERTER[b.art]}`,
+        betragSpan(b.betrag),
+        escapeHtml(b.text),
+        loeschenLink(topf, b),
+      ),
     );
   }
   if (zeilen.length === 0) return '';
@@ -289,7 +312,7 @@ const BEWEGUNG_FORMULAR = {
     titel: 'Entnahme erfassen',
     erklaerung: 'Geld aus dem Topf für etwas anderes. Es entsteht eine interne Schuld.',
     textLabel: 'Wofür?',
-    textHilfe: 'Wofür hast du das Geld gebraucht? Das hilft euch später beim Zurückzahlen.',
+    textHilfe: 'Wofür habt ihr das Geld gebraucht? Das hilft euch später beim Zurückzahlen.',
   },
   ausgleich: {
     titel: 'Ausgleich erfassen',
@@ -359,6 +382,24 @@ function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null
     fehler: Object.keys(fehler).length > 0,
     inhalt,
   });
+}
+
+// Bestätigung «Bewegung löschen?». Gelöscht wird nur mit POST.
+// loeschbar: false, wenn die interne Schuld danach negativ wäre. Dann gibt
+//            es keinen Löschknopf, nur einen ruhigen Satz und den Weg
+//            zurück zum Topf.
+function seiteBewegungLoeschen({ topf, bewegung, loeschbar }) {
+  const was = `${bewegungTitel(bewegung)} über ${betragFormatieren(bewegung.betrag)}`;
+  const inhalt = loeschbar
+    ? `    <p>${escapeHtml(was)} wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.</p>
+    <form method="post" action="${bewegungLoeschenAdresse(topf, bewegung)}">
+      <button class="knopf knopf-loeschen" type="submit">Ja, Bewegung löschen</button>
+    </form>
+    <a class="link-zurueck" href="${topfAdresse(topf)}">Abbrechen</a>`
+    : `    <p class="nebentext">${escapeHtml(was)}.</p>
+    <p>Zuerst den Ausgleich löschen, sonst wäre die Schuld negativ.</p>
+    <a class="knopf knopf-haupt" href="${topfAdresse(topf)}">Zurück zum Topf</a>`;
+  return seite({ titel: 'Bewegung löschen?', nebeninfo: topf.name, aktiv: 'toepfe', inhalt });
 }
 
 // Reihenfolge der Felder für die Fehlerbox.
@@ -507,4 +548,12 @@ function seiteTopfBearbeiten({ topf, posten, eingabe, fehler = {}, heute }) {
   });
 }
 
-module.exports = { seiteToepfe, seiteTopf, seiteNeuerTopf, seiteTopfBearbeiten, seiteBewegungNeu, ARTEN };
+module.exports = {
+  seiteToepfe,
+  seiteTopf,
+  seiteNeuerTopf,
+  seiteTopfBearbeiten,
+  seiteBewegungNeu,
+  seiteBewegungLoeschen,
+  ARTEN,
+};

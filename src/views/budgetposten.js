@@ -341,8 +341,13 @@ function seitePostenBearbeiten({ posten, eingabe, fehler = {}, heute }) {
 
 // Bestätigung vor dem Löschen. Gelöscht wird nur mit POST; ein Link allein
 // löscht nie etwas.
-function seitePostenLoeschen({ posten }) {
-  const inhalt = `    <p>«${escapeHtml(posten.name)}» wird gelöscht, zusammen mit allen eingetragenen Ausgaben. Das lässt sich nicht rückgängig machen.</p>
+// topf: der Topf des Postens oder null. Er wird mitgelöscht (Spec 006),
+//       darum nennt ihn die Seite in einem eigenen Absatz.
+function seitePostenLoeschen({ posten, topf = null }) {
+  const topfSatz = topf
+    ? `\n    <p>Auch der Topf «${escapeHtml(topf.name)}» und alle seine Bewegungen werden gelöscht.</p>`
+    : '';
+  const inhalt = `    <p>«${escapeHtml(posten.name)}» wird gelöscht, zusammen mit allen eingetragenen Ausgaben. Das lässt sich nicht rückgängig machen.</p>${topfSatz}
     <form method="post" action="${postenAdresse(posten, '/loeschen')}">
       <button class="knopf knopf-loeschen" type="submit">Ja, Posten löschen</button>
     </form>
