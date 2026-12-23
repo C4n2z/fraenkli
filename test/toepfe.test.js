@@ -305,3 +305,32 @@ test('letzterVerlauf: beginnt im Startmonat, leer vor dem Start', () => {
   assert.deepEqual(kurz.map((z) => z.monat), ['2026-12', '2026-11']);
   assert.deepEqual(letzterVerlauf(topf({ startMonat: '2027-01' }), OHNE_IST, [], '2026-12'), []);
 });
+
+// Spec 006, Teil 5a: fällig und bezahlt (Ergänzung von Can, 23.12.2026).
+test('topfZusammenfassung: fällig im März, nach der Auszahlung bezahlt', () => {
+  const daten = (bewegungen) => ({ topf: topf(), posten: RECHTSSCHUTZ, ist: OHNE_IST, bewegungen });
+  const vorher = topfZusammenfassung(daten([]), '2027-03');
+  assert.equal(vorher.faelligJetzt, true);
+  assert.equal(vorher.bezahlt, false);
+
+  const auszahlung = bewegung('2027-03', 'auszahlung', 24000);
+  const nachher = topfZusammenfassung(daten([auszahlung]), '2027-03');
+  assert.equal(nachher.faelligJetzt, true);
+  assert.equal(nachher.bezahlt, true);
+
+  // Eine Auszahlung in einem anderen Monat zählt nicht; vor März ist nichts fällig.
+  assert.equal(topfZusammenfassung(daten([bewegung('2027-02', 'auszahlung', 100)]), '2027-03').bezahlt, false);
+  const februar = topfZusammenfassung(daten([]), '2027-02');
+  assert.equal(februar.faelligJetzt, false);
+  assert.equal(februar.bezahlt, false);
+});
+
+test('topfZusammenfassung: Reserve ist nie fällig', () => {
+  const kaution = { id: 'p', name: 'Kaution', sollStaende: [stand('2026-12', 1000)] };
+  const z = topfZusammenfassung(
+    { topf: topf(), posten: kaution, ist: OHNE_IST, bewegungen: [bewegung('2026-12', 'auszahlung', 100)] },
+    '2026-12',
+  );
+  assert.equal(z.faelligJetzt, false);
+  assert.equal(z.bezahlt, false);
+});

@@ -185,7 +185,7 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [] }) {
   const text = textLesen(eingabe.text);
   const meldung = textPruefen(text, {
     pflicht: art === 'entnahme',
-    leerMeldung: 'Bitte eintragen, wofür du das Geld gebraucht hast.',
+    leerMeldung: 'Bitte eintragen, wofür ihr das Geld gebraucht habt.',
   });
   if (meldung) fehler.text = meldung;
   werte.text = text;

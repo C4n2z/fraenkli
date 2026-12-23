@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und sechsunddreissig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und achtunddreissig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -21,6 +21,7 @@ const {
   MONAT_REST,
   MONAT_REST_OHNE_BEITRAEGE,
   MONAT_FEHLBETRAG,
+  MONAT_TOPF_FAELLIG,
   ID,
 } = require('./testdaten');
 const { istFeldname } = require('../../src/ist');
@@ -147,6 +148,15 @@ const ANSICHTEN = [
     status: 200,
   },
   { name: 'posten-loeschen-topf', pfad: `/budgetposten/${ID.rechtsschutz}/loeschen`, status: 200 },
+  // Monatsansicht (Teil 5a): Rechtsschutz im März 2027 fällig, Block «Diesen
+  // Monat fällig» mit Link; das Formular mit vorgewähltem Monat. Strom zeigt
+  // in «monat-rest» (Februar 2027) «Rechnung Februar 2027 bezahlt».
+  { name: 'monat-toepfe-faellig', pfad: `/monat/${MONAT_TOPF_FAELLIG}`, status: 200 },
+  {
+    name: 'auszahlung-neu-monat',
+    pfad: `/toepfe/${ID.topfRechtsschutz}/auszahlung/neu?monat=${MONAT_TOPF_FAELLIG}`,
+    status: 200,
+  },
   { name: 'nicht-gefunden', pfad: '/gibt-es-nicht', status: 404 },
   { name: 'tastatur-fokus', pfad: `/monat/${MONAT}`, fokus: 'postenzeile', status: 200 },
 ];

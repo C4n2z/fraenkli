@@ -15,6 +15,7 @@ const { anfangsbuchstabe, rechnungText } = require('./budgetposten');
 const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen, monatVerschieben } = require('../monat');
 const { istAdresse } = require('./ist');
+const { minusHinweis, reichtText, bezahltText, topfAdresse } = require('./toepfe');
 
 // Nachbarmonat oder null, wenn es keinen mehr gibt (nach 9999-12 oder vor
 // 1000-01). So stürzt die Seite am Rand nicht ab.
@@ -136,12 +137,54 @@ function rechnungZeile(zeile, monat) {
   if (zeile.rest) return `\n          <span class="posten-neben">${teile(['Bekommt den Rest'])}</span>`;
   if (zeile.stand.zyklus === 'monatlich') return '';
   const texte = [rechnungText(zeile.stand)];
+  // Schon bezahlt (Topf mit Auszahlung, Spec 006): «fällig» entfällt, die
+  // Topf-Zeile darunter sagt «Rechnung … bezahlt».
+  const bezahlt = Boolean(zeile.topf?.zusammenfassung.bezahlt);
   if (zeile.naechsteFaelligkeit === monat) {
-    texte.push('Rechnung diesen Monat fällig');
+    if (!bezahlt) texte.push('Rechnung diesen Monat fällig');
   } else if (zeile.naechsteFaelligkeit) {
     texte.push(`fällig im ${monatAnzeigen(zeile.naechsteFaelligkeit)}`);
   }
   return `\n          <span class="posten-neben"><span class="nur-vorlesen">Rechnung: </span>${teile(texte)}</span>`;
+}
+
+// Topf-Nebenzeilen (Spec 006), nur bei Posten mit laufendem Topf:
+//   «Im Topf: CHF 60.00 · Bis März 2027 fehlen CHF 160.00»
+//   «Im Topf: CHF 40.00 · Rechnung März 2027 bezahlt»
+// «Reicht bis …» steht hier nicht (Spec: nur der Hinweis, wenn es nicht
+// reicht). Ein allfälliger Minus-Hinweis folgt als eigene Nebenzeile.
+// Ruhig wie die anderen Nebenzeilen, ohne Farbe und Symbol.
+function topfZeilen(zeile) {
+  if (!zeile.topf) return '';
+  const z = zeile.topf.zusammenfassung;
+  const texte = [`Im Topf: ${betragFormatieren(z.stand)}`];
+  if (z.bezahlt) texte.push(bezahltText(z.reicht));
+  else if (z.reicht && !z.reicht.reicht) texte.push(reichtText(z.reicht));
+  const minus = z.minusMonat
+    ? `\n          <span class="posten-neben">${escapeHtml(minusHinweis(z.minusMonat))}</span>`
+    : '';
+  return `\n          <span class="posten-neben">${teile(texte)}</span>${minus}`;
+}
+
+// Block «Diesen Monat fällig» unter der Liste: je Rechnungs-Topf, der in
+// diesem Monat fällig und noch nicht bezahlt ist, ein zurückhaltender Link
+// zum Formular «Auszahlung erfassen» mit vorgewähltem Monat. Die Postenzeile
+// selbst bleibt ein einziger Link. Ohne solche Töpfe: kein Block.
+// Das geschützte Leerzeichen hält «›» beim Text.
+function faelligBlock(zeilen, monat) {
+  const faellig = zeilen.filter(
+    (z) => z.topf && z.topf.zusammenfassung.faelligJetzt && !z.topf.zusammenfassung.bezahlt,
+  );
+  if (faellig.length === 0) return '';
+  const links = faellig.map(({ topf: { topf } }) => {
+    const ziel = escapeHtml(topfAdresse(topf, `/auszahlung/neu?monat=${monat}`));
+    return `      <li><a class="link-neben" href="${ziel}">${escapeHtml(topf.name)}: Auszahlung erfassen<span aria-hidden="true">&nbsp;›</span></a></li>`;
+  });
+  return `
+    <h2 class="zwischentitel">Diesen Monat fällig</h2>
+    <ul class="aktionen-neben">
+${links.join('\n')}
+    </ul>`;
 }
 
 // Eine Zeile pro Posten. Die ganze Zeile ist antippbar und führt direkt zum
@@ -159,7 +202,7 @@ function postenZeile(zeile, monat) {
         <span class="posten-text">
           <span class="posten-kopf"><a class="posten-name posten-link" href="${ziel}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, ${zielText}</span></a> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${betragOderStrich(zeile.uebrig, 'kein Rest berechnet')}</span></span>
           ${balken(zeile.anteil)}
-          <span class="posten-neben">${nebenzeile(zeile)}</span>${rechnungZeile(zeile, monat)}
+          <span class="posten-neben">${nebenzeile(zeile)}</span>${rechnungZeile(zeile, monat)}${topfZeilen(zeile)}
         </span>
       </li>`;
 }
@@ -176,7 +219,7 @@ function seiteMonat({ monat, uebersicht }) {
     ? `    <div class="spaltenkopf" aria-hidden="true"><span>Posten</span><span>Übrig</span></div>
     <ul class="postenliste postenliste-monat">
 ${uebersicht.zeilen.map((z) => postenZeile(z, monat)).join('\n')}
-    </ul>`
+    </ul>${faelligBlock(uebersicht.zeilen, monat)}`
     : `    <p class="nebentext">In diesem Monat gibt es keine Budgetposten.</p>`;
 
   return seite({

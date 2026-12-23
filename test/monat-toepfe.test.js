@@ -1,0 +1,185 @@
+// Tests für Töpfe in der Monatsansicht (Spec 006, Teil 5a).
+// Jeder Test startet die App mit einem frischen Speicher und dem festen
+// Datum 10. Dezember 2026. Die Nummern beziehen sich auf die
+// Akzeptanzkriterien der Spec. Alle Daten sind erfunden.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { erstelleApp } = require('../src/app');
+const { erstelleSpeicher } = require('../src/repository/speicher');
+
+const HEUTE = new Date('2026-12-10T12:00:00Z');
+const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+const soll = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: CHF(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ansparen: null,
+  ...felder,
+});
+
+// Kriterium 1: CHF 240.00 jährlich, fällig im März, ansparen (CHF 20.00).
+const RECHTSSCHUTZ = {
+  id: 'p-rs',
+  name: 'Rechtsschutz',
+  sollStaende: [soll('2026-12', 24000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true })],
+};
+const KAUTION = { id: 'p-k', name: 'Kaution', sollStaende: [soll('2026-12', 1000)] };
+
+const topf = (id, name, postenId, felder = {}) => ({
+  id,
+  name,
+  postenId,
+  startMonat: '2026-12',
+  startbetrag: CHF(0),
+  zielbetrag: null,
+  startschuld: CHF(0),
+  startschuldText: '',
+  ...felder,
+});
+const bewegung = (id, topfId, monat, art, rappen, text = '') => ({
+  id,
+  topfId,
+  monat,
+  art,
+  betrag: CHF(rappen),
+  text,
+});
+
+async function starteApp(t, { rsName = 'Rechtsschutz' } = {}) {
+  const speicher = erstelleSpeicher();
+  for (const p of [KAUTION, RECHTSSCHUTZ]) await speicher.postenSpeichern(p);
+  await speicher.topfSpeichern(topf('t-rs', rsName, RECHTSSCHUTZ.id));
+  await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startMonat: '2027-04', startbetrag: CHF(100000) }));
+  const app = erstelleApp({ speicher, jetzt: () => HEUTE });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return { speicher, baseUrl: `http://localhost:${server.address().port}` };
+}
+
+async function seite(baseUrl, pfad) {
+  const res = await fetch(`${baseUrl}${pfad}`);
+  assert.equal(res.status, 200, pfad);
+  return res.text();
+}
+
+// Die Zeile (li) eines Postens in der Monatsansicht.
+function zeile(body, name) {
+  const treffer = [...body.matchAll(/<li class="posten[^"]*">[\s\S]*?<\/li>/g)].find((t) =>
+    t[0].includes(`">${name}<span class="nur-vorlesen">, Ausgaben eintragen</span></a>`),
+  );
+  assert.ok(treffer, `Zeile für ${name}`);
+  return treffer[0];
+}
+
+const TEIL = (text) => `<span class="neben-teil">${text}</span>`;
+const IM_TOPF_FEHLT_DEZEMBER = `${TEIL('Im Topf: CHF 0.00')}&nbsp;· ${TEIL('Bis März 2027 fehlen CHF 160.00')}`;
+
+test('Kriterium 2: «Im Topf» und «Bis März 2027 fehlen» in der Postenzeile', async (t) => {
+  const { baseUrl } = await starteApp(t);
+  const rs = zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz');
+  assert.ok(rs.includes(`<span class="posten-neben">${IM_TOPF_FEHLT_DEZEMBER}</span>`), rs);
+  // Die Zeile bleibt ein einziger Link.
+  assert.equal((rs.match(/<a /g) ?? []).length, 1);
+});
+
+test('Reicht es: «Reicht bis …» steht nicht in der Monatsansicht, nur der Stand', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-rs', 'Rechtsschutz', RECHTSSCHUTZ.id, { startbetrag: CHF(20000) }));
+  const rs = zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz');
+  assert.ok(rs.includes(`<span class="posten-neben">${TEIL('Im Topf: CHF 200.00')}</span>`), rs);
+  assert.doesNotMatch(rs, /Reicht bis/);
+});
+
+test('Vor dem Startmonat keine Topf-Infos, danach nur der Stand (Reserve)', async (t) => {
+  const { baseUrl } = await starteApp(t);
+  assert.doesNotMatch(zeile(await seite(baseUrl, '/monat/2027-03'), 'Kaution'), /Im Topf/);
+  const april = zeile(await seite(baseUrl, '/monat/2027-04'), 'Kaution');
+  assert.ok(april.includes(`<span class="posten-neben">${TEIL('Im Topf: CHF 1&#39;000.00')}</span>`), april);
+});
+
+test('Kriterium 5: Minus-Hinweis als eigene Nebenzeile; ein Ist lässt ihn verschwinden', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.bewegungSpeichern(bewegung('b1', 't-rs', '2026-12', 'auszahlung', 1000));
+  const hinweis =
+    '<span class="posten-neben">Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung?</span>';
+  assert.ok(zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz').includes(hinweis));
+  await speicher.istSetzen(RECHTSSCHUTZ.id, '2026-12', CHF(2000));
+  assert.ok(!zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz').includes(hinweis));
+});
+
+test('Fälligkeitsmonat: Block «Diesen Monat fällig» mit Link zum Formular', async (t) => {
+  const { baseUrl } = await starteApp(t);
+  const maerz = await seite(baseUrl, '/monat/2027-03');
+  assert.match(maerz, /<h2 class="zwischentitel">Diesen Monat fällig<\/h2>/);
+  assert.ok(
+    maerz.includes(
+      '<li><a class="link-neben" href="/toepfe/t-rs/auszahlung/neu?monat=2027-03">Rechtsschutz: Auszahlung erfassen<span aria-hidden="true">&nbsp;›</span></a></li>',
+    ),
+    maerz,
+  );
+  assert.match(zeile(maerz, 'Rechtsschutz'), /Rechnung diesen Monat fällig/);
+  // Ausserhalb des Fälligkeitsmonats kein Block.
+  assert.doesNotMatch(await seite(baseUrl, '/monat/2027-02'), /Diesen Monat fällig/);
+});
+
+test('Nach der Auszahlung: «Rechnung März 2027 bezahlt» überall, kein Block, kein «fällig»', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.bewegungSpeichern(bewegung('b1', 't-rs', '2027-03', 'auszahlung', 24000));
+  const maerz = await seite(baseUrl, '/monat/2027-03');
+  const rs = zeile(maerz, 'Rechtsschutz');
+  assert.ok(rs.includes(TEIL('Rechnung März 2027 bezahlt')), rs);
+  assert.doesNotMatch(rs, /Rechnung diesen Monat fällig|fehlen/);
+  assert.doesNotMatch(maerz, /Diesen Monat fällig/);
+});
+
+test('Liste und Detailseite zeigen «bezahlt» statt «Reicht es?» im Fälligkeitsmonat', async (t) => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(RECHTSSCHUTZ);
+  await speicher.topfSpeichern(topf('t-rs', 'Rechtsschutz', RECHTSSCHUTZ.id));
+  await speicher.bewegungSpeichern(bewegung('b1', 't-rs', '2027-03', 'auszahlung', 24000));
+  const app = erstelleApp({ speicher, jetzt: () => new Date('2027-03-10T12:00:00Z') });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const baseUrl = `http://localhost:${server.address().port}`;
+
+  const liste = await seite(baseUrl, '/toepfe');
+  assert.ok(liste.includes(`${TEIL('Rechnung')}&nbsp;· ${TEIL('Rechnung März 2027 bezahlt')}`), liste);
+  const detail = await seite(baseUrl, '/toepfe/t-rs');
+  assert.match(detail, /<p class="kopf-hinweis">Rechnung März 2027 bezahlt<\/p>/);
+  assert.doesNotMatch(detail, /Reicht bis|fehlen/);
+});
+
+test('Kriterium 11: Ausgleich im Mai zählt dort zu «verplant», April bleibt', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.personSpeichern({ id: 'alex', name: 'Alex', beitragsStaende: [{ abMonat: '2026-12', betrag: CHF(500000) }] });
+  await speicher.bewegungSpeichern(bewegung('e1', 't-k', '2027-04', 'entnahme', 20000, 'Waschmaschine repariert'));
+  await speicher.bewegungSpeichern(bewegung('a1', 't-k', '2027-05', 'ausgleich', 5000));
+  // Verplant ohne Ausgleich: Kaution CHF 10.00 + Rechtsschutz CHF 20.00.
+  assert.match(await seite(baseUrl, '/monat/2027-04'), /verplant CHF 30\.00/);
+  const mai = await seite(baseUrl, '/monat/2027-05');
+  assert.match(mai, /verplant CHF 80\.00/);
+  assert.match(mai, /Rest CHF 4&#39;920\.00/);
+});
+
+test('Formular «Auszahlung erfassen»: ?monat= wählt den Monat vor, Ungültiges wird ignoriert', async (t) => {
+  const { baseUrl } = await starteApp(t);
+  const gewaehlt = (body) => body.match(/<option value="([^"]*)" selected>/)[1];
+  assert.equal(gewaehlt(await seite(baseUrl, '/toepfe/t-rs/auszahlung/neu?monat=2027-03')), '2027-03');
+  assert.equal(gewaehlt(await seite(baseUrl, '/toepfe/t-rs/auszahlung/neu')), '2026-12');
+  for (const falsch of ['2027-13', 'abc', '2026-11', '2027-03&monat=2027-04']) {
+    const pfad = `/toepfe/t-rs/auszahlung/neu?monat=${falsch}`;
+    assert.equal(gewaehlt(await seite(baseUrl, pfad)), '2026-12', falsch);
+  }
+});
+
+test('Kriterium 18: Topfname mit Script wird im Block «Diesen Monat fällig» als Text gezeigt', async (t) => {
+  const { baseUrl } = await starteApp(t, { rsName: '<script>x</script>' });
+  const maerz = await seite(baseUrl, '/monat/2027-03');
+  assert.ok(maerz.includes('&lt;script&gt;x&lt;/script&gt;: Auszahlung erfassen'));
+  assert.doesNotMatch(maerz, /<script>x/);
+});
