@@ -268,7 +268,43 @@ test('bewegungSpeichern: Topf muss es geben, Monat ab Start, Betrag > 0', async 
   await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2026-11')), RangeError);
   await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', 'entnahme', 0)), TypeError);
   await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', 'entnahme', 1.5)), TypeError);
+  await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', 'Auszahlung')), /Ungültige Art/);
+  await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', null)), /Ungültige Art/);
   assert.deepEqual(await speicher.bewegungenAlle(), []);
+});
+
+// Ein Posten, der ab Dezember 2026 den Rest bekommt (Spec 005).
+const restStand = () => stand('2026-12', 0, { betrag: null, rest: true });
+
+test('topfSpeichern: kein Topf beim Restposten, Posten bleibt gleich, Start nicht nach erster Bewegung', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern({ ...posten('p-rest', 'Sparen'), sollStaende: [restStand()] });
+  await assert.rejects(speicher.topfSpeichern(topf('t0', 'p-rest')), /den Rest bekommt/);
+
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.postenSpeichern(posten('p2', 'Auto'));
+  await speicher.topfSpeichern(topf('t1', 'p1'));
+  await assert.rejects(speicher.topfSpeichern(topf('t1', 'p2')), /nicht ändern/);
+
+  await speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-03'));
+  await assert.rejects(
+    speicher.topfSpeichern(topf('t1', 'p1', { startMonat: '2027-04' })),
+    /nach der ersten Bewegung/,
+  );
+  await speicher.topfSpeichern(topf('t1', 'p1', { startMonat: '2027-03' }));
+  assert.equal((await speicher.topfFinden('t1')).startMonat, '2027-03');
+  assert.equal(await speicher.topfFinden('t0'), null);
+});
+
+test('postenSpeichern: ein Posten mit Topf kann nicht den Rest bekommen (Kriterium 15)', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.topfSpeichern(topf('t1', 'p1'));
+  await assert.rejects(
+    speicher.postenSpeichern({ ...posten('p1', 'Kaution'), sollStaende: [restStand()] }),
+    /mit Topf/,
+  );
+  assert.equal((await speicher.postenFinden('p1')).sollStaende[0].rest, undefined);
 });
 
 test('Töpfe und Bewegungen: hinein und heraus gehen Kopien', async () => {

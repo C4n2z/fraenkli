@@ -12,7 +12,8 @@
 //   genauso.
 // - Nach einem Neustart ist alles leer. Das ist in dieser Version gewollt.
 
-const { nameVergleichswert } = require('../budgetposten');
+const { nameVergleichswert, hatRestStaende } = require('../budgetposten');
+const { BEWEGUNGSARTEN } = require('../toepfe');
 const { istGueltigerMonat } = require('../monat');
 
 function erstelleSpeicher() {
@@ -43,6 +44,11 @@ function erstelleSpeicher() {
     async postenSpeichern(neu) {
       if (!neu || typeof neu.id !== 'string' || neu.id === '') {
         throw new TypeError('Posten braucht eine ID');
+      }
+      // Ein Posten mit Topf kann nicht den Rest bekommen (Spec 006, Kriterium 15).
+      const hatTopf = [...toepfe.values()].some((t) => t.postenId === neu.id);
+      if (hatTopf && Array.isArray(neu.sollStaende) && hatRestStaende(neu)) {
+        throw new RangeError('Ein Posten mit Topf kann nicht den Rest bekommen');
       }
       posten.set(neu.id, kopie(neu));
     },
@@ -143,13 +149,29 @@ function erstelleSpeicher() {
     },
 
     // Legt einen Topf an oder ersetzt ihn (gleiche ID). Den Posten muss es
-    // geben, und er darf keinen anderen Topf haben.
+    // geben, er bekommt nicht den Rest und hat keinen anderen Topf. Beim
+    // Ersetzen bleibt der Posten gleich, und der Start liegt nicht nach der
+    // ersten Bewegung (Spec 006, Datenmodell).
     async topfSpeichern(neu) {
       if (!neu || typeof neu.id !== 'string' || neu.id === '') {
         throw new TypeError('Topf braucht eine ID');
       }
-      if (!posten.has(neu.postenId)) throw new RangeError('Unbekannter Posten');
+      const zuPosten = posten.get(neu.postenId);
+      if (!zuPosten) throw new RangeError('Unbekannter Posten');
+      if (hatRestStaende(zuPosten)) {
+        throw new RangeError('Ein Posten, der den Rest bekommt, kann keinen Topf haben');
+      }
       if (!istGueltigerMonat(neu.startMonat)) throw new RangeError('Ungültiger Monat');
+      const bisher = toepfe.get(neu.id);
+      if (bisher && bisher.postenId !== neu.postenId) {
+        throw new RangeError('Der Posten eines Topfs lässt sich nicht ändern');
+      }
+      const ersterMonat = [...bewegungen.values()]
+        .filter((b) => b.topfId === neu.id)
+        .reduce((frueh, b) => (frueh === null || b.monat < frueh ? b.monat : frueh), null);
+      if (ersterMonat !== null && neu.startMonat > ersterMonat) {
+        throw new RangeError('Der Start liegt nach der ersten Bewegung');
+      }
       const anderer = [...toepfe.values()].find(
         (t) => t.postenId === neu.postenId && t.id !== neu.id,
       );
@@ -190,6 +212,7 @@ function erstelleSpeicher() {
       if (!istGueltigesIst(neu.betrag) || neu.betrag.rappen === 0) {
         throw new TypeError('Ungültiger Betrag');
       }
+      if (!BEWEGUNGSARTEN.includes(neu.art)) throw new TypeError('Ungültige Art');
       bewegungen.set(neu.id, kopie(neu));
     },
 
