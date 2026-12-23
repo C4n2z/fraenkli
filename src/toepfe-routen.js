@@ -11,6 +11,7 @@ const {
   seiteTopfBearbeiten,
   seiteBewegungNeu,
   seiteBewegungLoeschen,
+  seiteInterneSchulden,
 } = require('./views/toepfe');
 const {
   waehlbarePosten,
@@ -28,6 +29,7 @@ const {
   letzterVerlauf,
   bewegungenFuerTopf,
   verfuegbarAb,
+  schuldenNachSchuldner,
   BEWEGUNGSARTEN,
 } = require('./toepfe');
 const { aktuellerMonat, istGueltigerMonat } = require('./monat');
@@ -130,6 +132,18 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     }
     await speicher.topfSpeichern(neuerTopf(werte));
     res.redirect(303, '/toepfe');
+  });
+
+  // Seite «Interne Schulden» (Spec 006b): wer welchem Topf wie viel
+  // schuldet. Steht vor /:id, sonst wäre «schulden» eine unbekannte ID.
+  router.get('/schulden', async (req, res) => {
+    const eintraege = [];
+    for (const topf of await speicher.toepfeAlle()) {
+      eintraege.push({ topf, bewegungen: await speicher.bewegungenZuTopf(topf.id) });
+    }
+    res.type('html').send(
+      seiteInterneSchulden({ gruppen: schuldenNachSchuldner(eintraege), ...(await schuldnerNamen()) }),
+    );
   });
 
   // Die folgenden Routen brauchen einen bestehenden Topf. Gibt es die ID

@@ -118,7 +118,7 @@ test('Liste: Art, Nebeninfo nach Art, Schuld, Minus-Hinweis, Summe und interne S
   // Kopf: Summe 0 − 200 + 1'000 = 800, interne Schulden 1'200
   assert.match(
     body,
-    /<h1>Töpfe<\/h1>\s*<div class="kopf-stand">\s*<p class="kopf-zahl-titel">Stand Ende Dezember 2026<\/p>\s*<p class="kopf-zahl">CHF\u00a0800.00<\/p>\s*<p class="kopf-hinweis">Interne Schulden CHF\u00a01&#39;200.00<\/p>/,
+    /<h1>Töpfe<\/h1>\s*<div class="kopf-stand">\s*<p class="kopf-zahl-titel">Stand Ende Dezember 2026<\/p>\s*<p class="kopf-zahl">CHF\u00a0800.00<\/p>\s*<p class="kopf-hinweis"><a class="kopf-link" href="\/toepfe\/schulden">Interne Schulden CHF\u00a01&#39;200.00<span aria-hidden="true">\u203a<\/span><\/a><\/p>/,
   );
   // Alphabetisch: Kaution, Rechtsschutz, Urlaub
   assert.ok(body.indexOf('>Kaution<') < body.indexOf('>Rechtsschutz<'));

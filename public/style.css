@@ -179,6 +179,53 @@ a.blaettern:hover {
   text-align: left;
 }
 
+/* Link im Kopf, zum Beispiel «Interne Schulden CHF … ›» auf «Töpfe»
+   (Spec 006b): weiss und unterstrichen, Tippfläche 44 px. Der Fokusring
+   ist weiss (.kopfzeile :focus-visible). */
+.kopf-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  color: var(--weiss);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Seite «Interne Schulden»: je Schuldner ein eigener Bereich mit Abstand
+   und Trennlinie (Leitsatz 13). Der Kopf nennt Schuldner und Summe, ein
+   langer Name bricht um, der Betrag bleibt ganz. */
+.schuldner-bereich {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--linie);
+}
+
+.schuldner-kopf {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* Zwei Klassen, damit die Regel vor .postenliste (weiter unten) gewinnt. */
+.postenliste.schuldner-liste {
+  margin-top: 0.25rem;
+  padding-left: 1rem;
+}
+
+.schuldner-liste .posten {
+  min-height: 44px;
+  align-items: center;
+  padding: 0.5rem 0;
+}
+
+.schuldner-liste .posten:last-child {
+  border-bottom: none;
+}
+
 .kacheln {
   display: grid;
   grid-template-columns: 1fr 1fr;

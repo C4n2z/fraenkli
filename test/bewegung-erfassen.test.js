@@ -170,7 +170,7 @@ test('Ausleihen speichern: Schuldner, Stand und Schuld auf Detailseite und Liste
   );
   // Der Schuldner-Topf bleibt bei CHF 0.00 (Kriterium 1).
   assert.equal(standIm((await seite(baseUrl, '/toepfe/t-r')).body), 'CHF\u00a00.00');
-  assert.match((await seite(baseUrl, '/toepfe')).body, /<p class="kopf-hinweis">Interne Schulden CHF\u00a0200.00<\/p>/);
+  assert.match((await seite(baseUrl, '/toepfe')).body, /<p class="kopf-hinweis"><a class="kopf-link" href="\/toepfe\/schulden">Interne Schulden CHF\u00a0200.00<span aria-hidden="true">\u203a<\/span><\/a><\/p>/);
 });
 
 test('Ausleihen an Person, Konto und Sonstiges: Namen in der Liste «Bewegungen»', async (t) => {
