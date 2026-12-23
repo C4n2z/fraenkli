@@ -177,7 +177,17 @@ const TOEPFE = [
   }),
   topf(ID.topfZahnarzt, 'Zahnarzt', ID.zahnarzt, { startMonat: '2027-02', startbetrag: CHF(5000) }),
 ];
-const bewegung = (id, topfId, monat, art, rappen, text) => ({ id, topfId, monat, art, betrag: CHF(rappen), text });
+// Entnahme und Ausgleich von Notgroschen: Schuldner ist das gemeinsame Konto (Spec 006b).
+const KONTO = { art: 'konto', id: null, text: '' };
+const bewegung = (id, topfId, monat, art, rappen, text) => ({
+  id,
+  topfId,
+  monat,
+  art,
+  betrag: CHF(rappen),
+  text,
+  schuldner: art === 'auszahlung' ? null : { ...KONTO },
+});
 const BEWEGUNGEN = [
   bewegung(ID.auszahlung, ID.topfStrom, '2026-11', 'auszahlung', 25500, 'Rechnung November'),
   bewegung(ID.entnahme, ID.topfNotgroschen, '2026-11', 'entnahme', 20000, 'Waschmaschine repariert'),

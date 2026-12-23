@@ -1,4 +1,5 @@
-// Tests für «Auszahlung/Entnahme/Ausgleich erfassen» (Spec 006, Teil 4a).
+// Tests für «Rechnung bezahlt erfassen», «Ausleihen» und «Zurückzahlen» (Spec 006,
+// Teil 4a; Wörter und Schuldner aus Spec 006b, Teil 2a).
 // Jeder Test startet die App mit einem frischen Speicher und dem festen
 // Datum 10. Mai 2027, damit die Monate der Akzeptanzkriterien (April und
 // Mai 2027) im Kopf der Detailseite stehen. Die Nummern beziehen sich auf
@@ -37,6 +38,10 @@ async function starteApp(t) {
   const speicher = erstelleSpeicher();
   for (const p of [KAUTION, RUECKLAGEN]) await speicher.postenSpeichern(p);
   await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id));
+  // Personen für «Privat …» in der Auswahl «Wer schuldet es zurück?».
+  for (const [id, name] of [['p-sam', 'Sam'], ['p-alex', 'Alex']]) {
+    await speicher.personSpeichern({ id, name, beitragsStaende: [{ abMonat: '2027-01', betrag: CHF(100000) }] });
+  }
   const app = erstelleApp({ speicher, jetzt: () => HEUTE });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
@@ -62,14 +67,16 @@ async function senden(baseUrl, pfad, felder) {
 
 const standIm = (body) => body.match(/<p class="kopf-zahl">([^<]*)<\/p>/)[1];
 const schuldIm = (body) => body.match(/<span>Interne Schuld<\/span> <span class="betrag">([^<]*)<\/span>/)?.[1];
+// Schuldner «Gemeinsames Konto» für Entnahmen, die das nicht selbst prüfen.
+const KONTO = { schuldner: 'konto' };
 
-test('Entnahme erfassen: Formular mit Erklärung, Monat ab Start und Pflicht-Begründung', async (t) => {
+test('Ausleihen: Formular mit Erklärung, Monat ab Start und Pflicht-Begründung', async (t) => {
   const { baseUrl } = await starteApp(t);
   const { res, body } = await seite(baseUrl, '/toepfe/t-k/entnahme/neu');
   assert.equal(res.status, 200);
-  assert.match(body, /<title>Entnahme erfassen – Fränkli<\/title>/);
-  assert.match(body, /<h1>Entnahme erfassen<\/h1>\s*<p class="kopf-nebeninfo">Kaution<\/p>/);
-  assert.match(body, /<p class="nebentext">Geld aus dem Topf für etwas anderes. Es entsteht eine interne Schuld.<\/p>/);
+  assert.match(body, /<title>Ausleihen – Fränkli<\/title>/);
+  assert.match(body, /<h1>Ausleihen<\/h1>\s*<p class="kopf-nebeninfo">Kaution<\/p>/);
+  assert.match(body, /<p class="nebentext">Geld aus dem Topf für etwas anderes. Es muss später zurück in den Topf.<\/p>/);
   assert.match(body, /<form class="formular" method="post" action="\/toepfe\/t-k\/entnahme" novalidate>/);
   // Monat: erst ab dem Startmonat April 2027, Vorgabe Mai 2027.
   assert.match(body, /<select id="feld-monat" name="monat">\s*<option value="2027-04">April 2027<\/option>/);
@@ -87,54 +94,160 @@ test('Entnahme erfassen: Formular mit Erklärung, Monat ab Start und Pflicht-Beg
   assert.match(body, /<a class="nav-link" href="\/toepfe" aria-current="page">/);
 });
 
-test('Entnahme speichern: Stand und Schuld auf Detailseite und Liste (Kriterium 9)', async (t) => {
+test('Ausleihen: Auswahl «Wer schuldet es zurück?» gruppiert, ohne den Topf selbst (Kriterium 9)', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-r', 'Rücklagen', RUECKLAGEN.id));
+  const { body } = await seite(baseUrl, '/toepfe/t-k/entnahme/neu');
+  assert.match(body, /<label for="feld-schuldner">Wer schuldet es zurück\?<\/label>/);
+  const auswahl = body.match(/<select id="feld-schuldner" name="schuldner">([\s\S]*?)<\/select>/)[1];
+  const optionen = [...auswahl.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map(([, w, x]) => `${w}=${x}`);
+  assert.deepEqual(optionen, [
+    '=Bitte wählen',
+    'topf:t-r=Rücklagen',
+    'person:p-alex=Privat Alex',
+    'person:p-sam=Privat Sam',
+    'konto=Gemeinsames Konto',
+    'sonstiges=Sonstiges',
+  ]);
+  assert.match(auswahl, /<option value="" selected>Bitte wählen<\/option>/);
+  assert.deepEqual([...auswahl.matchAll(/<optgroup label="([^"]*)">/g)].map((m) => m[1]), ['Töpfe', 'Personen', 'Weitere']);
+  assert.match(body, /<label for="feld-schuldnerText">Bei «Sonstiges»: wer\?<\/label>/);
+  assert.match(body, /name="schuldnerText" maxlength="50"/);
+  assert.match(body, /<p class="hilfe" id="hilfe-schuldnerText">Nur nötig bei «Sonstiges», zum Beispiel Velo-Reparatur.<\/p>/);
+});
+
+test('Ausleihen: leere Gruppen entfallen', async (t) => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(KAUTION);
+  await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id));
+  const app = erstelleApp({ speicher, jetzt: () => HEUTE });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const { body } = await seite(`http://localhost:${server.address().port}`, '/toepfe/t-k/entnahme/neu');
+  const auswahl = body.match(/<select id="feld-schuldner" name="schuldner">([\s\S]*?)<\/select>/)[1];
+  assert.deepEqual([...auswahl.matchAll(/<optgroup label="([^"]*)">/g)].map((m) => m[1]), ['Weitere']);
+});
+
+test('Ausleihen speichern: Schuldner, Stand und Schuld auf Detailseite und Liste (Kriterien 1, 9)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-r', 'Rücklagen', RUECKLAGEN.id, { startbetrag: CHF(0) }));
   const { res } = await senden(baseUrl, '/toepfe/t-k/entnahme', {
     monat: '2027-04',
     betrag: '200',
+    schuldner: 'topf:t-r',
+    // Ein Text bei anderer Auswahl als «Sonstiges» wird nicht gespeichert.
+    schuldnerText: 'Velo',
     text: 'Waschmaschine repariert',
   });
   assert.equal(res.status, 303);
   assert.equal(res.headers.get('location'), '/toepfe/t-k');
   const [b] = await speicher.bewegungenZuTopf('t-k');
   assert.deepEqual(
-    { monat: b.monat, art: b.art, betrag: b.betrag, text: b.text },
-    { monat: '2027-04', art: 'entnahme', betrag: CHF(20000), text: 'Waschmaschine repariert' },
+    { monat: b.monat, art: b.art, betrag: b.betrag, text: b.text, schuldner: b.schuldner },
+    {
+      monat: '2027-04',
+      art: 'entnahme',
+      betrag: CHF(20000),
+      text: 'Waschmaschine repariert',
+      schuldner: { art: 'topf', id: 't-r', text: '' },
+    },
   );
   const detail = (await seite(baseUrl, '/toepfe/t-k')).body;
   assert.equal(standIm(detail), 'CHF\u00a0800.00');
   assert.equal(schuldIm(detail), 'CHF\u00a0200.00');
-  assert.match(detail, /Waschmaschine repariert/);
+  assert.match(detail, /<span class="posten-name">April 2027 · Ausgeliehen<\/span>/);
+  assert.match(
+    detail,
+    /<span class="neben-teil">an Rücklagen<\/span>&nbsp;· <span class="neben-teil">Waschmaschine repariert<\/span>/,
+  );
+  // Der Schuldner-Topf bleibt bei CHF 0.00 (Kriterium 1).
+  assert.equal(standIm((await seite(baseUrl, '/toepfe/t-r')).body), 'CHF\u00a00.00');
   assert.match((await seite(baseUrl, '/toepfe')).body, /<p class="kopf-hinweis">Interne Schulden CHF\u00a0200.00<\/p>/);
 });
 
-test('Entnahme ohne Begründung oder mit 2 Zeichen: Meldung am Feld, nichts gespeichert (Kriterium 10)', async (t) => {
+test('Ausleihen an Person, Konto und Sonstiges: Namen in der Liste «Bewegungen»', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
-  const leer = await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: '' });
+  const ausleihen = (felder) =>
+    senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-05', betrag: '10', text: 'Einkauf', ...felder });
+  assert.equal((await ausleihen({ schuldner: 'person:p-alex' })).res.status, 303);
+  assert.equal((await ausleihen({ schuldner: 'konto' })).res.status, 303);
+  assert.equal((await ausleihen({ schuldner: 'sonstiges', schuldnerText: ' Velo-Reparatur ' })).res.status, 303);
+  assert.deepEqual(
+    (await speicher.bewegungenZuTopf('t-k')).map((b) => b.schuldner),
+    [
+      { art: 'person', id: 'p-alex', text: '' },
+      { art: 'konto', id: null, text: '' },
+      { art: 'sonstiges', id: null, text: 'Velo-Reparatur' },
+    ],
+  );
+  const detail = (await seite(baseUrl, '/toepfe/t-k')).body;
+  assert.match(detail, /<span class="neben-teil">an Privat Alex<\/span>/);
+  assert.match(detail, /<span class="neben-teil">an Gemeinsames Konto<\/span>/);
+  assert.match(detail, /<span class="neben-teil">an Velo-Reparatur \(Sonstiges\)<\/span>/);
+});
+
+test('Ausleihen ohne Schuldner, mit eigenem Topf oder «Sonstiges» ohne Text: Meldung am Feld (Kriterium 9)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  const ausleihen = (felder) =>
+    senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-05', betrag: '10', text: 'Einkauf', ...felder });
+
+  const ohne = await ausleihen({});
+  assert.equal(ohne.res.status, 400);
+  assert.match(ohne.body, /<a href="#feld-schuldner">Wer schuldet es zurück: Bitte wählen, wer es zurückschuldet.<\/a>/);
+  assert.match(ohne.body, /<p class="feld-fehler" id="fehler-schuldner">Bitte wählen, wer es zurückschuldet.<\/p>/);
+  assert.match(ohne.body, /<select id="feld-schuldner" name="schuldner" aria-invalid="true" aria-describedby="fehler-schuldner">/);
+
+  // Der Topf selbst und unbekannte IDs gelten als nicht gewählt.
+  for (const schuldner of ['topf:t-k', 'topf:gibt-es-nicht', 'person:gibt-es-nicht', 'nachbar']) {
+    const { res, body } = await ausleihen({ schuldner });
+    assert.equal(res.status, 400, schuldner);
+    assert.match(body, /id="fehler-schuldner">Bitte wählen, wer es zurückschuldet./);
+  }
+
+  const sonstiges = await ausleihen({ schuldner: 'sonstiges', schuldnerText: '  ' });
+  assert.equal(sonstiges.res.status, 400);
+  assert.match(
+    sonstiges.body,
+    /<a href="#feld-schuldnerText">Bei «Sonstiges»: wer: Bitte eintragen, wer es zurückschuldet.<\/a>/,
+  );
+  // Die Auswahl bleibt erhalten.
+  assert.match(sonstiges.body, /<option value="sonstiges" selected>Sonstiges<\/option>/);
+  const kurz = await ausleihen({ schuldner: 'sonstiges', schuldnerText: 'ab' });
+  assert.match(kurz.body, /id="fehler-schuldnerText">Bitte mindestens 3 Zeichen eingeben./);
+  const lang = await ausleihen({ schuldner: 'sonstiges', schuldnerText: 'x'.repeat(51) });
+  assert.match(lang.body, /id="fehler-schuldnerText">Bitte höchstens 50 Zeichen eingeben./);
+  assert.deepEqual(await speicher.bewegungenZuTopf('t-k'), []);
+});
+
+test('Ausleihen ohne Begründung oder mit 2 Zeichen: Meldung am Feld, nichts gespeichert (Kriterium 10)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  const leer = await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: '', ...KONTO });
   assert.equal(leer.res.status, 400);
-  assert.match(leer.body, /<title>Fehler: Entnahme erfassen – Fränkli<\/title>/);
+  assert.match(leer.body, /<title>Fehler: Ausleihen – Fränkli<\/title>/);
   assert.match(leer.body, /<a href="#feld-text">Wofür: Bitte eintragen, wofür ihr das Geld gebraucht habt.<\/a>/);
   assert.match(leer.body, /aria-invalid="true" aria-describedby="fehler-text hilfe-text"/);
   // Eingaben bleiben erhalten.
   assert.match(leer.body, /<option value="2027-04" selected>/);
   assert.match(leer.body, /id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="200"/);
-  const kurz = await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'ab' });
+  const kurz = await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'ab', ...KONTO });
   assert.equal(kurz.res.status, 400);
   assert.match(kurz.body, /<p class="feld-fehler" id="fehler-text">Bitte mindestens 3 Zeichen eingeben.<\/p>/);
   assert.deepEqual(await speicher.bewegungenZuTopf('t-k'), []);
 });
 
-test('Ausgleich: Hilfe «Offen sind …», Stand und Schuld danach; zu viel → Meldung (Kriterien 11, 12)', async (t) => {
+test('Zurückzahlen: Hilfe «Offen sind …», Stand und Schuld danach; zu viel → Meldung (Kriterien 11, 12)', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
-  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'Waschmaschine repariert' });
+  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'Waschmaschine repariert', ...KONTO });
   await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '50', text: '' });
   let detail = (await seite(baseUrl, '/toepfe/t-k')).body;
   assert.equal(standIm(detail), 'CHF\u00a0850.00');
   assert.equal(schuldIm(detail), 'CHF\u00a0150.00');
 
   const formular = (await seite(baseUrl, '/toepfe/t-k/ausgleich/neu')).body;
-  assert.match(formular, /<h1>Ausgleich erfassen<\/h1>/);
-  assert.match(formular, /Ein Ausgleich legt Geld zurück in den Topf und verkleinert die interne Schuld./);
+  assert.match(formular, /<h1>Zurückzahlen<\/h1>/);
+  assert.match(formular, /<p class="nebentext">Geld kommt zurück in den Topf. Die Schuld wird kleiner.<\/p>/);
   assert.match(formular, /aria-describedby="hilfe-betrag"/);
   assert.match(formular, /<p class="hilfe" id="hilfe-betrag">Offen sind CHF\u00a0150.00.<\/p>/);
   assert.match(formular, /<label for="feld-text">Notiz \(optional\)<\/label>/);
@@ -176,12 +289,14 @@ test('Ausgleich ohne offene Schuld: Hinweis statt Formular, POST abgelehnt', asy
   assert.deepEqual(await speicher.bewegungenZuTopf('t-k'), []);
 });
 
-test('Auszahlung höher als der Stand: gespeichert, danach Minus-Hinweis (Kriterium 5)', async (t) => {
+test('Rechnung bezahlt höher als der Stand: gespeichert, danach Minus-Hinweis (Kriterium 5)', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
   const formular = (await seite(baseUrl, '/toepfe/t-k/auszahlung/neu')).body;
-  assert.match(formular, /<h1>Auszahlung erfassen<\/h1>/);
-  assert.match(formular, /Geld aus dem Topf für seinen Zweck, zum Beispiel die Jahresrechnung./);
+  assert.match(formular, /<title>Rechnung bezahlt erfassen – Fränkli<\/title>/);
+  assert.match(formular, /<h1>Rechnung bezahlt erfassen<\/h1>/);
+  assert.match(formular, /<p class="nebentext">Geld aus dem Topf für seine Rechnung.<\/p>/);
   assert.match(formular, /<label for="feld-text">Notiz \(optional\)<\/label>/);
+  assert.doesNotMatch(formular, /feld-schuldner/);
   const { res } = await senden(baseUrl, '/toepfe/t-k/auszahlung', { monat: '2027-04', betrag: '1200', text: '' });
   assert.equal(res.status, 303);
   assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 1);
@@ -226,8 +341,30 @@ test('Begründung mit Script wird als Text angezeigt (Kriterium 18)', async (t) 
   assert.doesNotMatch(fehler.body, /<script>alert/);
   assert.match(fehler.body, /value="&lt;script&gt;alert\(1\)&lt;\/script&gt;"/);
   // … und auf der Detailseite nach dem Speichern.
-  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-05', betrag: '5', text: boese });
+  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-05', betrag: '5', text: boese, ...KONTO });
   const detail = (await seite(baseUrl, '/toepfe/t-k')).body;
   assert.doesNotMatch(detail, /<script>alert/);
   assert.match(detail, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+});
+
+test('Schuldner-Namen mit Script werden als Text angezeigt (Spec 006b, Kriterium 16)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.personSpeichern({ id: 'p-x', name: '<script>p()</script>', beitragsStaende: [{ abMonat: '2027-01', betrag: CHF(1) }] });
+  await speicher.topfSpeichern(topf('t-r', '<img src=x onerror=t()>', RUECKLAGEN.id));
+  const formular = (await seite(baseUrl, '/toepfe/t-k/entnahme/neu')).body;
+  assert.doesNotMatch(formular, /<script>p|<img src=x/);
+  assert.match(formular, /<option value="person:p-x">Privat &lt;script&gt;p\(\)&lt;\/script&gt;<\/option>/);
+  assert.match(formular, /<option value="topf:t-r">&lt;img src=x onerror=t\(\)&gt;<\/option>/);
+  const ausleihen = (felder) =>
+    senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-05', betrag: '1', text: 'Einkauf', ...felder });
+  // Nach einem Fehler bleibt der Text erhalten, escaped.
+  const fehler = await ausleihen({ schuldner: 'sonstiges', schuldnerText: '<b' });
+  assert.match(fehler.body, /name="schuldnerText" maxlength="50" autocomplete="off" value="&lt;b"/);
+  for (const schuldner of ['person:p-x', 'topf:t-r']) assert.equal((await ausleihen({ schuldner })).res.status, 303);
+  assert.equal((await ausleihen({ schuldner: 'sonstiges', schuldnerText: '<i>x</i>' })).res.status, 303);
+  const detail = (await seite(baseUrl, '/toepfe/t-k')).body;
+  assert.doesNotMatch(detail, /<script>p|<img src=x|<i>x/);
+  assert.match(detail, /an Privat &lt;script&gt;p\(\)&lt;\/script&gt;/);
+  assert.match(detail, /an &lt;img src=x onerror=t\(\)&gt;/);
+  assert.match(detail, /an &lt;i&gt;x&lt;\/i&gt; \(Sonstiges\)/);
 });

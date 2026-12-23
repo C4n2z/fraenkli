@@ -45,6 +45,8 @@ const bewegung = (id, monat, art, rappen, text = '') => ({
   art,
   betrag: CHF(rappen),
   text,
+  // Eine Entnahme braucht einen Schuldner (Spec 006b), hier das gemeinsame Konto.
+  schuldner: art === 'entnahme' ? { art: 'konto', id: null, text: '' } : null,
 });
 
 async function starteApp(t) {
@@ -80,19 +82,19 @@ test('Detailseite Rechnung: Kopf mit Art, Posten, Stand, «fehlen» und Vorschla
   // als Links zurück. Ohne Schuld kein «Ausgleich erfassen». «Töpfe» ist aktiv.
   assert.match(
     body,
-    /<a class="knopf knopf-haupt" href="\/toepfe\/t-r\/auszahlung\/neu"><span class="knopf-plus" aria-hidden="true">\+<\/span>Auszahlung erfassen<\/a>/,
+    /<a class="knopf knopf-haupt" href="\/toepfe\/t-r\/auszahlung\/neu"><span class="knopf-plus" aria-hidden="true">\+<\/span>Rechnung bezahlt erfassen<\/a>/,
   );
   assert.equal((body.match(/knopf-haupt/g) || []).length, 1);
-  assert.match(body, /<a class="link-neben" href="\/toepfe\/t-r\/entnahme\/neu">Entnahme erfassen<span aria-hidden="true">›<\/span><\/a>/);
+  assert.match(body, /<a class="link-neben" href="\/toepfe\/t-r\/entnahme\/neu">Ausleihen<span aria-hidden="true">›<\/span><\/a>/);
   assert.match(body, /<a class="link-neben" href="\/toepfe\/t-r\/bearbeiten">Topf bearbeiten<span aria-hidden="true">›<\/span><\/a>/);
-  assert.doesNotMatch(body, /Ausgleich erfassen/);
+  assert.doesNotMatch(body, /Zurückzahlen/);
   assert.match(body, /<a class="nav-link" href="\/toepfe" aria-current="page">/);
   // Ohne Entnahme, Ausgleich oder Startschuld: keine Schuld, keine Bewegungen.
   assert.doesNotMatch(body, /Interne Schuld/);
   assert.doesNotMatch(body, /<h2 class="zwischentitel">Bewegungen<\/h2>/);
   assert.match(
     body,
-    /<span class="posten-name">Dezember 2026<\/span> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a00.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil"><span aria-hidden="true">Einzahlung –<\/span><span class="nur-vorlesen">keine Einzahlung eingetragen<\/span><\/span><\/span>/,
+    /<span class="posten-name">Dezember 2026<\/span> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a00.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil"><span aria-hidden="true">Eingezahlt –<\/span><span class="nur-vorlesen">nichts eingezahlt<\/span><\/span><\/span>/,
   );
 });
 
@@ -107,7 +109,7 @@ test('Detailseite: «Reicht bis» (Kriterium 3) und Sparziel-Fortschritt (Kriter
   const { body } = await seite(baseUrl, '/toepfe/t-u');
   assert.match(body, /<span class="neben-teil">Sparziel<\/span>/);
   assert.match(body, /<p class="kopf-hinweis">CHF\u00a01&#39;000.00 von CHF\u00a03&#39;000.00 \(33 %\)<\/p>/);
-  assert.match(body, /<span class="neben-teil">Einzahlung CHF\u00a0200.00<\/span>/);
+  assert.match(body, /<span class="neben-teil">Eingezahlt CHF\u00a0200.00<\/span>/);
 });
 
 test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kriterien 5, 13)', async (t) => {
@@ -127,7 +129,7 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
   assert.match(body, /<p class="kopf-zahl">CHF\u00a0-50.00<\/p>/);
   assert.match(body, /<p class="kopf-hinweis">Ende November 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/p>/);
   // Mit offener Schuld gibt es «Ausgleich erfassen».
-  assert.match(body, /<a class="link-neben" href="\/toepfe\/t-k\/ausgleich\/neu">Ausgleich erfassen<span aria-hidden="true">›<\/span><\/a>/);
+  assert.match(body, /<a class="link-neben" href="\/toepfe\/t-k\/ausgleich\/neu">Zurückzahlen<span aria-hidden="true">›<\/span><\/a>/);
   assert.match(body, /<p class="summenzeile"><span>Interne Schuld<\/span> <span class="betrag">CHF\u00a0450.00<\/span><\/p>/);
   assert.match(
     body,
@@ -135,21 +137,21 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
   );
   assert.match(
     body,
-    /<span class="posten-name">November 2026 · Entnahme<\/span> <span class="betrag">CHF\u00a0200.00<\/span><\/span>\s*<span class="posten-neben">Waschmaschine repariert<\/span>/,
+    /<span class="posten-name">November 2026 · Ausgeliehen<\/span> <span class="betrag">CHF\u00a0200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Waschmaschine repariert<\/span><\/span>/,
   );
   // Ein Ausgleich ohne Text hat keine Nebenzeile, nur den Link «Löschen ›»
   // (Teil 4b).
   assert.match(
     body,
-    /<span class="posten-name">Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/[^"]+\/loeschen">[^]*?<\/a>\s*<\/span>/,
+    /<span class="posten-name">Dezember 2026 · Zurückgezahlt<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/[^"]+\/loeschen">[^]*?<\/a>\s*<\/span>/,
   );
-  assert.doesNotMatch(body, /Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<span class="posten-neben">/);
+  assert.doesNotMatch(body, /Dezember 2026 · Zurückgezahlt<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<span class="posten-neben">/);
   // Verlauf: neueste zuerst, ein negativer Stand ist rötlich.
   const dezember = body.indexOf('<span class="posten-name">Dezember 2026</span>');
   const november = body.indexOf('<span class="posten-name">November 2026</span>');
   assert.ok(dezember > 0 && november > dezember);
   assert.match(body, /<span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a0-100.00<\/span>/);
-  assert.match(body, /Einzahlung –<\/span><span class="nur-vorlesen">keine Einzahlung eingetragen<\/span><\/span>&nbsp;· <span class="neben-teil">Entnahme CHF\u00a0200.00<\/span>/);
+  assert.match(body, /Eingezahlt –<\/span><span class="nur-vorlesen">nichts eingezahlt<\/span><\/span>&nbsp;· <span class="neben-teil">Ausgeliehen CHF\u00a0200.00<\/span>/);
 });
 
 test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate', async (t) => {

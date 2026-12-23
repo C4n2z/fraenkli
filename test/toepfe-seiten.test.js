@@ -106,6 +106,7 @@ test('Liste: Art, Nebeninfo nach Art, Schuld, Minus-Hinweis, Summe und interne S
     art: 'entnahme',
     betrag: CHF(120000),
     text: 'Waschmaschine repariert',
+    schuldner: { art: 'konto', id: null, text: '' },
   });
   // Kriterium 14: Sparziel
   await speicher.topfSpeichern(

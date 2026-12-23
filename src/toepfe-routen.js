@@ -123,6 +123,8 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
         zusammenfassung: topfZusammenfassung(daten, monat),
         verlauf: letzterVerlauf(topf, daten.ist, daten.bewegungen, monat),
         monat,
+        toepfe: await speicher.toepfeAlle(),
+        personen: await speicher.personenAlle(),
       }),
     );
   });
@@ -157,6 +159,17 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);
   });
 
+  // Alles, was das Formular einer Bewegung braucht: die eigenen Bewegungen
+  // des Topfs (offene Schuld) und die Töpfe und Personen für «Wer schuldet
+  // es zurück?».
+  async function bewegungKontext(topf) {
+    return {
+      toepfe: await speicher.toepfeAlle(),
+      personen: await speicher.personenAlle(),
+      eigene: await speicher.bewegungenZuTopf(topf.id),
+    };
+  }
+
   // Bewegung erfassen: /toepfe/:id/auszahlung/neu, …/entnahme/neu,
   // …/ausgleich/neu. Die Art kommt nur aus dieser festen Liste; jede andere
   // Adresse führt zur 404-Seite.
@@ -164,26 +177,58 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     router.get(`/:id/${art}/neu`, async (req, res, next) => {
       const topf = await speicher.topfFinden(req.params.id);
       if (!topf) return next();
-      const offen = interneSchuld(topf, await speicher.bewegungenZuTopf(topf.id));
+      const kontext = await bewegungKontext(topf);
       const vorgabe = vorgabeMonat(req.query.monat, topf);
-      res.type('html').send(seiteBewegungNeu({ topf, art, heute: heute(), offen, vorgabe }));
+      res.type('html').send(
+        seiteBewegungNeu({
+          topf,
+          art,
+          heute: heute(),
+          offen: interneSchuld(topf, kontext.eigene),
+          vorgabe,
+          toepfe: kontext.toepfe,
+          personen: kontext.personen,
+        }),
+      );
     });
 
     // Speichern und zur Detailseite. Ein Minus im Stand verhindert das
-    // Speichern nicht, die Detailseite zeigt dann den Hinweis (Spec 006).
+    // Speichern nicht, die Detailseite zeigt dann den Hinweis (Spec 006; die
+    // Sperre aus Spec 006b folgt im nächsten Teil).
     router.post(`/:id/${art}`, express.urlencoded(formularGrenzen), async (req, res, next) => {
       const topf = await speicher.topfFinden(req.params.id);
       if (!topf) return next();
-      const bewegungen = await speicher.bewegungenZuTopf(topf.id);
+      const kontext = await bewegungKontext(topf);
       const daten = req.body ?? {};
-      const eingabe = { monat: daten.monat, betrag: daten.betrag, text: daten.text };
-      const { werte, fehler } = bewegungEingabePruefen(art, eingabe, { topf, bewegungen });
+      const eingabe = {
+        monat: daten.monat,
+        betrag: daten.betrag,
+        text: daten.text,
+        schuldner: daten.schuldner,
+        schuldnerText: daten.schuldnerText,
+      };
+      const { werte, fehler } = bewegungEingabePruefen(art, eingabe, {
+        topf,
+        bewegungen: kontext.eigene,
+        toepfe: kontext.toepfe,
+        personen: kontext.personen,
+      });
       if (Object.keys(fehler).length > 0) {
-        const offen = interneSchuld(topf, bewegungen);
         return res
           .status(400)
           .type('html')
-          .send(seiteBewegungNeu({ topf, art, eingabe, fehler, heute: heute(), offen }));
+          .send(
+            seiteBewegungNeu({
+              topf,
+              art,
+              eingabe,
+              fehler,
+              heute: heute(),
+              offen: interneSchuld(topf, kontext.eigene),
+              toepfe: kontext.toepfe,
+              personen: kontext.personen,
+            }),
+          );
       }
       await speicher.bewegungSpeichern(neueBewegung(topf.id, werte));
       res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);

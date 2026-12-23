@@ -18,13 +18,31 @@ const {
 const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen } = require('../monat');
 const { interneSchuldGesamt, standSumme } = require('../toepfe');
-const { TOPF_NAME_MAX, TEXT_MAX } = require('../toepfe-eingaben');
+const { TOPF_NAME_MAX, TEXT_MAX, SCHULDNER_TEXT_MAX } = require('../toepfe-eingaben');
 
 // Die Art als Wort (Spec 006, «Wörter»).
 const ARTEN = { rechnung: 'Rechnung', sparziel: 'Sparziel', reserve: 'Reserve' };
 
-// Die Art einer Bewegung als Wort.
-const BEWEGUNGSWOERTER = { auszahlung: 'Auszahlung', entnahme: 'Entnahme', ausgleich: 'Ausgleich' };
+// Die Art einer Bewegung als Wort (Spec 006b, «Begriffe»). Im Code
+// bleiben die alten Namen.
+const BEWEGUNGSWOERTER = {
+  auszahlung: 'Rechnung bezahlt',
+  entnahme: 'Ausgeliehen',
+  ausgleich: 'Zurückgezahlt',
+};
+
+// Name eines Schuldners in der Oberfläche (Spec 006b): ein Topf mit seinem
+// Namen, eine Person als «Privat Alex», das Konto als «Gemeinsames Konto»,
+// «Sonstiges» als «Velo-Reparatur (Sonstiges)». Text, noch nicht escaped.
+// namen: { toepfe, personen } als Listen mit id und name
+function schuldnerName(schuldner, { toepfe = [], personen = [] } = {}) {
+  if (schuldner.art === 'konto') return 'Gemeinsames Konto';
+  if (schuldner.art === 'sonstiges') return `${schuldner.text} (Sonstiges)`;
+  const liste = schuldner.art === 'topf' ? toepfe : personen;
+  const gefunden = liste.find((x) => x.id === schuldner.id);
+  if (!gefunden) return 'Unbekannt';
+  return schuldner.art === 'person' ? `Privat ${gefunden.name}` : gefunden.name;
+}
 
 
 // Trenner zwischen den Teilen einer Nebenzeile (wie in der Monatsansicht):
@@ -214,7 +232,7 @@ function bewegungLoeschenAdresse(topf, b) {
 }
 
 // Link «Löschen ›» unter einer Bewegung. Vorgelesen wird zum Beispiel
-// «Entnahme November 2026 löschen».
+// «Ausgeliehen November 2026 löschen».
 function loeschenLink(topf, b) {
   return `<a class="link-neben link-bewegung" href="${bewegungLoeschenAdresse(topf, b)}"><span class="nur-vorlesen">${bewegungTitel(b)} </span>Löschen<span aria-hidden="true">›</span></a>`;
 }
@@ -235,9 +253,19 @@ function hatSchuldGeschichte(topf, bewegungen, schuld) {
   );
 }
 
+// Nebenzeile einer Bewegung: beim Ausleihen die Richtung «an Auto», dann
+// der Text (Spec 006b, Plan Teil 2a).
+// namen: { toepfe, personen } für die Namen der Schuldner
+function bewegungNeben(b, namen) {
+  const texte = [];
+  if (b.art === 'entnahme' && b.schuldner) texte.push(`an ${schuldnerName(b.schuldner, namen)}`);
+  if (b.text) texte.push(b.text);
+  return teile(texte);
+}
+
 // Abschnitt «Bewegungen»: zuerst eine schon offene Schuld beim Start, dann
-// die Bewegungen nach Monat, je mit ihrem Text darunter.
-function bewegungenHtml(topf, bewegungen) {
+// die Bewegungen nach Monat, je mit Schuldner und Text darunter.
+function bewegungenHtml(topf, bewegungen, namen) {
   const zeilen = [];
   if (topf.startschuld.rappen > 0) {
     zeilen.push(zeile('Schon offen beim Start', betragSpan(topf.startschuld), escapeHtml(topf.startschuldText)));
@@ -247,7 +275,7 @@ function bewegungenHtml(topf, bewegungen) {
       zeile(
         `${monatAnzeigen(b.monat)} · ${BEWEGUNGSWOERTER[b.art]}`,
         betragSpan(b.betrag),
-        escapeHtml(b.text),
+        bewegungNeben(b, namen),
         loeschenLink(topf, b),
       ),
     );
@@ -260,12 +288,12 @@ ${zeilen.join('\n')}
     </ul>`;
 }
 
-// Nebenzeile im Verlauf: Einzahlung (oder «–») und die Bewegungen des Monats.
+// Nebenzeile im Verlauf: Eingezahlt (oder «–») und die Bewegungen des Monats.
 function verlaufNeben({ einzahlung, bewegungen }) {
   const teileHtml = [
     einzahlung
-      ? `<span class="neben-teil">Einzahlung ${escapeHtml(betragFormatieren(einzahlung))}</span>`
-      : '<span class="neben-teil"><span aria-hidden="true">Einzahlung –</span><span class="nur-vorlesen">keine Einzahlung eingetragen</span></span>',
+      ? `<span class="neben-teil">Eingezahlt ${escapeHtml(betragFormatieren(einzahlung))}</span>`
+      : '<span class="neben-teil"><span aria-hidden="true">Eingezahlt –</span><span class="nur-vorlesen">nichts eingezahlt</span></span>',
     ...bewegungen.map(
       (b) =>
         `<span class="neben-teil">${BEWEGUNGSWOERTER[b.art]} ${escapeHtml(betragFormatieren(b.betrag))}</span>`,
@@ -288,10 +316,10 @@ ${verlauf.map((z) => zeile(monatAnzeigen(z.monat), betragSpan(z.stand, 'Stand: '
 }
 
 // Weitere Aktionen unter dem Hauptknopf, zurückhaltend als Links, je auf
-// einer eigenen Zeile. «Ausgleich erfassen» nur bei offener Schuld.
+// einer eigenen Zeile. «Zurückzahlen» nur bei offener Schuld.
 function aktionenNeben(topf, schuld) {
-  const links = [['/entnahme/neu', 'Entnahme erfassen']];
-  if (schuld.rappen > 0) links.push(['/ausgleich/neu', 'Ausgleich erfassen']);
+  const links = [['/entnahme/neu', 'Ausleihen']];
+  if (schuld.rappen > 0) links.push(['/ausgleich/neu', 'Zurückzahlen']);
   links.push(['/bearbeiten', 'Topf bearbeiten']);
   const zeilen = links.map(
     ([rest, text]) =>
@@ -308,61 +336,132 @@ ${zeilen.join('\n')}
 // zusammenfassung:          topfZusammenfassung für monat
 // verlauf:                  letzterVerlauf bis monat
 // monat:                    aktueller Monat ('JJJJ-MM')
-// Hauptaktion ist bei jeder Art «Auszahlung erfassen»: Geld für den Zweck
-// des Topfs. Alles Weitere tritt als Link zurück.
-function seiteTopf({ topf, posten, bewegungen, zusammenfassung: z, verlauf, monat }) {
+// toepfe, personen:         alle Töpfe und Personen, für die Namen der
+//                           Schuldner
+// Hauptaktion ist bei jeder Art «Rechnung bezahlt erfassen»: Geld für den
+// Zweck des Topfs. Alles Weitere tritt als Link zurück. (Teil 5 gliedert
+// die Seite neu.)
+function seiteTopf({ topf, posten, bewegungen, zusammenfassung: z, verlauf, monat, toepfe = [], personen = [] }) {
   const schuld = hatSchuldGeschichte(topf, bewegungen, z.schuld)
     ? `\n    <p class="summenzeile"><span>Interne Schuld</span> <span class="betrag">${escapeHtml(betragFormatieren(z.schuld))}</span></p>`
     : '';
-  const hauptknopf = `    <a class="knopf knopf-haupt" href="${topfAdresse(topf, '/auszahlung/neu')}"><span class="knopf-plus" aria-hidden="true">+</span>Auszahlung erfassen</a>`;
+  const hauptknopf = `    <a class="knopf knopf-haupt" href="${topfAdresse(topf, '/auszahlung/neu')}"><span class="knopf-plus" aria-hidden="true">+</span>Rechnung bezahlt erfassen</a>`;
+  const bewegungenTeil = bewegungenHtml(topf, bewegungen, { toepfe, personen });
   return seite({
     titel: topf.name,
     kopf: kopfTopf(topf, posten, z, monat),
     aktiv: 'toepfe',
-    inhalt: `${hauptknopf}${aktionenNeben(topf, z.schuld)}${schuld}${bewegungenHtml(topf, bewegungen)}${verlaufHtml(topf, verlauf)}`,
+    inhalt: `${hauptknopf}${aktionenNeben(topf, z.schuld)}${schuld}${bewegungenTeil}${verlaufHtml(topf, verlauf)}`,
   });
 }
 
-// Was je Art einer Bewegung im Formular steht.
+// Was je Art einer Bewegung im Formular steht (Wörter aus Spec 006b).
 const BEWEGUNG_FORMULAR = {
   auszahlung: {
-    titel: 'Auszahlung erfassen',
-    erklaerung: 'Geld aus dem Topf für seinen Zweck, zum Beispiel die Jahresrechnung.',
+    titel: 'Rechnung bezahlt erfassen',
+    erklaerung: 'Geld aus dem Topf für seine Rechnung.',
     textLabel: 'Notiz (optional)',
   },
   entnahme: {
-    titel: 'Entnahme erfassen',
-    erklaerung: 'Geld aus dem Topf für etwas anderes. Es entsteht eine interne Schuld.',
+    titel: 'Ausleihen',
+    erklaerung: 'Geld aus dem Topf für etwas anderes. Es muss später zurück in den Topf.',
     textLabel: 'Wofür?',
     textHilfe: 'Wofür habt ihr das Geld gebraucht? Das hilft euch später beim Zurückzahlen.',
   },
   ausgleich: {
-    titel: 'Ausgleich erfassen',
-    erklaerung: 'Ein Ausgleich legt Geld zurück in den Topf und verkleinert die interne Schuld.',
+    titel: 'Zurückzahlen',
+    erklaerung: 'Geld kommt zurück in den Topf. Die Schuld wird kleiner.',
     textLabel: 'Notiz (optional)',
   },
 };
 
-// Reihenfolge der Felder für die Fehlerbox einer Bewegung.
+// Reihenfolge der Felder für die Fehlerbox einer Bewegung. Die Felder zum
+// Schuldner gibt es nur beim Ausleihen.
 function bewegungFelder(art) {
+  const schuldner =
+    art === 'entnahme'
+      ? [
+          { name: 'schuldner', ziel: 'feld-schuldner', text: 'Wer schuldet es zurück' },
+          { name: 'schuldnerText', ziel: 'feld-schuldnerText', text: 'Bei «Sonstiges»: wer' },
+        ]
+      : [];
   return [
     { name: 'monat', ziel: 'feld-monat', text: 'Monat' },
     { name: 'betrag', ziel: 'feld-betrag', text: 'Betrag in CHF' },
+    ...schuldner,
     // Ohne «?» am Ende, sonst stünde «Wofür?: …» in der Fehlerbox.
     { name: 'text', ziel: 'feld-text', text: BEWEGUNG_FORMULAR[art].textLabel.replace(/\?$/, '') },
   ];
 }
 
-// Formular «Auszahlung/Entnahme/Ausgleich erfassen».
-// topf:    der Topf (Titel, Adressen, Startmonat)
-// art:     'auszahlung', 'entnahme' oder 'ausgleich'
-// eingabe: die Texte aus dem Formular (beim ersten Aufruf leer)
-// heute:   aktueller Monat. Vorgabe für den Monat; startet der Topf
-//          später, ist es sein Startmonat.
-// offen:   beim Ausgleich die offene interne Schuld. Ist keine offen,
-//          steht statt des Formulars ein Hinweis.
-// vorgabe: vorgewählter Monat (schon geprüft) oder null
-function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null, vorgabe = null }) {
+// Eine Option der Auswahl «Wer schuldet es zurück?».
+function schuldnerOption(wert, text, gewaehlt) {
+  const selected = wert === gewaehlt ? ' selected' : '';
+  return `\n          <option value="${escapeHtml(wert)}"${selected}>${escapeHtml(text)}</option>`;
+}
+
+// Auswahl «Wer schuldet es zurück?»: «Bitte wählen», dann gruppiert die
+// anderen Töpfe, die Personen und «Weitere». Leere Gruppen entfallen; der
+// Topf selbst ist nie dabei (Kriterium 9).
+// gewaehlt: der Wert aus dem Formular ('topf:<id>', 'konto', …) oder ''
+function schuldnerOptionen(topf, { toepfe, personen }, gewaehlt) {
+  const andere = toepfe.filter((t) => t.id !== topf.id);
+  const gruppe = (label, optionen) =>
+    optionen.length === 0 ? '' : `\n          <optgroup label="${label}">${optionen.join('')}\n          </optgroup>`;
+  const weitere = [schuldnerOption('konto', 'Gemeinsames Konto', gewaehlt), schuldnerOption('sonstiges', 'Sonstiges', gewaehlt)];
+  const bekannt = [...andere.map((t) => `topf:${t.id}`), ...personen.map((p) => `person:${p.id}`), 'konto', 'sonstiges'];
+  const leer = `\n          <option value=""${bekannt.includes(gewaehlt) ? '' : ' selected'}>Bitte wählen</option>`;
+  return (
+    leer +
+    gruppe('Töpfe', andere.map((t) => schuldnerOption(`topf:${t.id}`, t.name, gewaehlt))) +
+    gruppe('Personen', personen.map((p) => schuldnerOption(`person:${p.id}`, `Privat ${p.name}`, gewaehlt))) +
+    gruppe('Weitere', weitere)
+  );
+}
+
+// Felder «Wer schuldet es zurück?» und «Bei «Sonstiges»: wer?». Das
+// Textfeld ist immer sichtbar (kein JavaScript); die Hilfe sagt, wann es
+// nötig ist.
+function schuldnerFelder(topf, namen, werte, fehler) {
+  return `
+      <div class="feld">
+        <label for="feld-schuldner">Wer schuldet es zurück?</label>
+        <select id="feld-schuldner" name="schuldner"${ariaAttribute('schuldner', fehler)}>${schuldnerOptionen(topf, namen, textWert(werte.schuldner))}
+        </select>${feldFehler('schuldner', fehler)}
+      </div>
+      <div class="feld">
+        <label for="feld-schuldnerText">Bei «Sonstiges»: wer?</label>
+        <input type="text" id="feld-schuldnerText" name="schuldnerText" maxlength="${SCHULDNER_TEXT_MAX}" autocomplete="off" value="${escapeHtml(textWert(werte.schuldnerText))}"${ariaAttribute('schuldnerText', fehler, 'hilfe-schuldnerText')}>
+        <p class="hilfe" id="hilfe-schuldnerText">Nur nötig bei «Sonstiges», zum Beispiel Velo-Reparatur.</p>${feldFehler('schuldnerText', fehler)}
+      </div>`;
+}
+
+// Hilfe am Betrag: beim Zurückzahlen die offene Schuld, sonst keine.
+function betragHilfeText(art, offen) {
+  return art === 'ausgleich' ? `Offen sind ${betragFormatieren(offen)}.` : '';
+}
+
+// Formular «Rechnung bezahlt erfassen», «Ausleihen» oder «Zurückzahlen».
+// topf:       der Topf (Titel, Adressen, Startmonat)
+// art:        'auszahlung', 'entnahme' oder 'ausgleich'
+// eingabe:    die Texte aus dem Formular (beim ersten Aufruf leer)
+// heute:      aktueller Monat. Vorgabe für den Monat; startet der Topf
+//             später, ist es sein Startmonat.
+// offen:      beim Zurückzahlen die offene interne Schuld. Ist keine offen,
+//             steht statt des Formulars ein Hinweis.
+// vorgabe:    vorgewählter Monat (schon geprüft) oder null
+// toepfe, personen: für die Auswahl «Wer schuldet es zurück?»
+function seiteBewegungNeu({
+  topf,
+  art,
+  eingabe,
+  fehler = {},
+  heute,
+  offen = null,
+  vorgabe = null,
+  toepfe = [],
+  personen = [],
+}) {
   const text = BEWEGUNG_FORMULAR[art];
   if (art === 'ausgleich' && offen.rappen <= 0) {
     return seite({
@@ -375,11 +474,10 @@ function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null
   }
   const werte = eingabe ?? { monat: vorgabe ?? (heute < topf.startMonat ? topf.startMonat : heute) };
   const feld = (name) => escapeHtml(textWert(werte[name]));
-  const betragHilfe =
-    art === 'ausgleich'
-      ? `\n        <p class="hilfe" id="hilfe-betrag">Offen sind ${escapeHtml(betragFormatieren(offen))}.</p>`
-      : '';
+  const hilfe = betragHilfeText(art, offen);
+  const betragHilfe = hilfe ? `\n        <p class="hilfe" id="hilfe-betrag">${escapeHtml(hilfe)}</p>` : '';
   const textHilfe = text.textHilfe ? `\n        <p class="hilfe" id="hilfe-text">${text.textHilfe}</p>` : '';
+  const schuldner = art === 'entnahme' ? schuldnerFelder(topf, { toepfe, personen }, werte, fehler) : '';
   const inhalt = `${fehlerbox(bewegungFelder(art), fehler)}    <p class="nebentext">${text.erklaerung}</p>
     <form class="formular" method="post" action="${topfAdresse(topf, `/${art}`)}" novalidate>
       <div class="feld">
@@ -390,7 +488,7 @@ function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null
       <div class="feld">
         <label for="feld-betrag">Betrag in CHF</label>
         <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${feld('betrag')}"${ariaAttribute('betrag', fehler, betragHilfe ? 'hilfe-betrag' : null)}>${betragHilfe}${feldFehler('betrag', fehler)}
-      </div>
+      </div>${schuldner}
       <div class="feld">
         <label for="feld-text">${text.textLabel}</label>
         <input type="text" id="feld-text" name="text" maxlength="${TEXT_MAX}" autocomplete="off" value="${feld('text')}"${ariaAttribute('text', fehler, textHilfe ? 'hilfe-text' : null)}>${textHilfe}${feldFehler('text', fehler)}
@@ -412,9 +510,10 @@ function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null
 //            es keinen Löschknopf, nur einen ruhigen Satz und den Weg
 //            zurück zum Topf.
 function seiteBewegungLoeschen({ topf, bewegung, loeschbar }) {
-  // Der Betrag bleibt ganz: kein Umbruch zwischen «CHF» und der Zahl
-  // (Leitsatz 11), auch auf schmalen Handys.
-  const was = `${escapeHtml(bewegungTitel(bewegung))} über <span class="neben-teil">${escapeHtml(betragFormatieren(bewegung.betrag))}</span>`;
+  // «Ausgeliehen, November 2026, über CHF 150.00». Der Betrag bleibt ganz:
+  // kein Umbruch zwischen «CHF» und der Zahl (Leitsatz 11).
+  const titel = `${BEWEGUNGSWOERTER[bewegung.art]}, ${monatAnzeigen(bewegung.monat)},`;
+  const was = `${escapeHtml(titel)} über <span class="neben-teil">${escapeHtml(betragFormatieren(bewegung.betrag))}</span>`;
   const inhalt = loeschbar
     ? `    <p>${was} wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.</p>
     <form method="post" action="${bewegungLoeschenAdresse(topf, bewegung)}">
@@ -422,7 +521,7 @@ function seiteBewegungLoeschen({ topf, bewegung, loeschbar }) {
     </form>
     <a class="link-zurueck" href="${topfAdresse(topf)}">Abbrechen</a>`
     : `    <p class="nebentext">${was}.</p>
-    <p>Zuerst den Ausgleich löschen, sonst wäre die Schuld negativ.</p>
+    <p>Zuerst die Rückzahlung löschen, sonst wäre die Schuld negativ.</p>
     <a class="knopf knopf-haupt" href="${topfAdresse(topf)}">Zurück zum Topf</a>`;
   return seite({ titel: 'Bewegung löschen?', nebeninfo: topf.name, aktiv: 'toepfe', inhalt });
 }
