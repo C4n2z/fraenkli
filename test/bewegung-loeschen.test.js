@@ -75,7 +75,7 @@ const schuldIm = (body) => body.match(/<span>Interne Schuld<\/span> <span class=
 
 test('Detailseite: «Löschen ›» je Bewegung mit Vorlese-Text, die Startschuld hat keinen', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
-  const t2 = topf('t-r', 'Rücklagen', MIETE.id, { startschuld: CHF(30000), startschuldText: 'Möbel vorgestreckt' });
+  const t2 = topf('t-r', 'Rücklagen', MIETE.id, { startschuld: CHF(30000), startschuldner: { art: 'konto', id: null, text: '' }, startschuldText: 'Möbel vorgestreckt' });
   await speicher.topfSpeichern(t2);
   const { body } = await seite(baseUrl, '/toepfe/t-k');
   assert.match(

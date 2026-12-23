@@ -326,6 +326,7 @@ test('Ausgleich bei schon offener Schuld beim Start (Kriterium 13)', async (t) =
       startMonat: '2027-05',
       startbetrag: CHF(50000),
       startschuld: CHF(30000),
+      startschuldner: { art: 'konto', id: null, text: '' },
       startschuldText: 'Möbel vorgestreckt',
     }),
   );

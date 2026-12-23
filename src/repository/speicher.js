@@ -28,9 +28,7 @@ function erstelleSpeicher() {
 
   // Schuldner einer Bewegung (Spec 006b): Pflicht bei einer Entnahme, nie
   // bei einer Auszahlung. Beim Ausgleich vorerst freiwillig, bis das
-  // Formular «Zurückzahlen» ihn verlangt (Teil 2c). Einen Topf als
-  // Schuldner muss es geben, und er ist nicht der Topf der Bewegung; eine
-  // Person muss es geben; «Sonstiges» braucht einen Text.
+  // Formular «Zurückzahlen» ihn verlangt (Teil 2c).
   function schuldnerPruefen(neu) {
     const s = neu.schuldner ?? null;
     if (s === null) {
@@ -38,8 +36,28 @@ function erstelleSpeicher() {
       return;
     }
     if (neu.art === 'auszahlung') throw new TypeError('Eine Auszahlung hat keinen Schuldner');
+    schuldnerGueltig(s, neu.topfId);
+  }
+
+  // Startschuldner eines Topfs (Spec 006b, Datenmodell): Pflicht, wenn die
+  // schon offene Schuld grösser als CHF 0.00 ist, sonst null.
+  function startschuldnerPruefen(neu) {
+    const s = neu.startschuldner ?? null;
+    const hatSchuld = istGueltigesIst(neu.startschuld) && neu.startschuld.rappen > 0;
+    if (s === null) {
+      if (hatSchuld) throw new TypeError('Eine Startschuld braucht einen Schuldner');
+      return;
+    }
+    if (!hatSchuld) throw new TypeError('Ohne Startschuld gibt es keinen Startschuldner');
+    schuldnerGueltig(s, neu.id);
+  }
+
+  // Einen Topf als Schuldner muss es geben, und er ist nicht der Topf, dem
+  // geschuldet wird (topfId); eine Person muss es geben; «Sonstiges»
+  // braucht einen Text.
+  function schuldnerGueltig(s, topfId) {
     if (s.art === 'topf') {
-      if (!toepfe.has(s.id) || s.id === neu.topfId) throw new RangeError('Ungültiger Schuldner');
+      if (!toepfe.has(s.id) || s.id === topfId) throw new RangeError('Ungültiger Schuldner');
     } else if (s.art === 'person') {
       if (!personen.has(s.id)) throw new RangeError('Ungültiger Schuldner');
     } else if (s.art === 'sonstiges') {
@@ -201,6 +219,7 @@ function erstelleSpeicher() {
         (t) => t.postenId === neu.postenId && t.id !== neu.id,
       );
       if (anderer) throw new RangeError('Der Posten hat schon einen Topf');
+      startschuldnerPruefen(neu);
       toepfe.set(neu.id, kopie(neu));
     },
 

@@ -42,6 +42,8 @@ function topfEingabeAusBody(body) {
     startbetrag: daten.startbetrag,
     zielbetrag: daten.zielbetrag,
     startschuld: daten.startschuld,
+    startschuldner: daten.startschuldner,
+    startschuldnerText: daten.startschuldnerText,
     startschuldText: daten.startschuldText,
   };
 }
@@ -85,6 +87,11 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     return eintraege;
   }
 
+  // Alle Töpfe und Personen, für «Wer schuldet es zurück?».
+  async function schuldnerNamen() {
+    return { toepfe: await speicher.toepfeAlle(), personen: await speicher.personenAlle() };
+  }
+
   async function freiePosten() {
     return waehlbarePosten(await speicher.postenAlle(), await speicher.toepfeAlle());
   }
@@ -95,23 +102,25 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
   });
 
   router.get('/neu', async (req, res) => {
-    res.type('html').send(seiteNeuerTopf({ waehlbar: await freiePosten(), heute: heute() }));
+    res.type('html').send(seiteNeuerTopf({ waehlbar: await freiePosten(), heute: heute(), ...(await schuldnerNamen()) }));
   });
 
   // Neuer Topf. Bei Fehlern das Formular mit Eingaben und Meldungen nochmals
   // zeigen (400). Sonst speichern und zur Liste (Post/Redirect/Get).
   router.post('/', express.urlencoded(formularGrenzen), async (req, res) => {
     const waehlbar = await freiePosten();
+    const namen = await schuldnerNamen();
     const eingabe = topfEingabeAusBody(req.body);
     const { werte, fehler } = topfEingabePruefen(eingabe, {
-      andere: await speicher.toepfeAlle(),
+      andere: namen.toepfe,
+      personen: namen.personen,
       waehlbar,
     });
     if (Object.keys(fehler).length > 0) {
       return res
         .status(400)
         .type('html')
-        .send(seiteNeuerTopf({ waehlbar, eingabe, fehler, heute: heute() }));
+        .send(seiteNeuerTopf({ waehlbar, eingabe, fehler, heute: heute(), ...namen }));
     }
     await speicher.topfSpeichern(neuerTopf(werte));
     res.redirect(303, '/toepfe');
@@ -141,7 +150,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     const topf = await speicher.topfFinden(req.params.id);
     if (!topf) return next();
     const posten = await speicher.postenFinden(topf.postenId);
-    res.type('html').send(seiteTopfBearbeiten({ topf, posten, heute: heute() }));
+    res.type('html').send(seiteTopfBearbeiten({ topf, posten, heute: heute(), ...(await schuldnerNamen()) }));
   });
 
   // Änderung speichern. Der Posten bleibt, auch wenn das Formular einen
@@ -151,8 +160,10 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     const topf = await speicher.topfFinden(req.params.id);
     if (!topf) return next();
     const eingabe = topfEingabeAusBody(req.body);
+    const namen = await schuldnerNamen();
     const { werte, fehler } = topfEingabePruefen(eingabe, {
-      andere: await speicher.toepfeAlle(),
+      andere: namen.toepfe,
+      personen: namen.personen,
       topf,
       bewegungen: await speicher.bewegungenZuTopf(topf.id),
     });
@@ -161,7 +172,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       return res
         .status(400)
         .type('html')
-        .send(seiteTopfBearbeiten({ topf, posten, eingabe, fehler, heute: heute() }));
+        .send(seiteTopfBearbeiten({ topf, posten, eingabe, fehler, heute: heute(), ...namen }));
     }
     await speicher.topfSpeichern(topfAendern(topf, werte));
     res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);

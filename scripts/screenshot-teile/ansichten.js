@@ -98,8 +98,9 @@ const ANSICHTEN = [
   { name: 'toepfe', pfad: '/toepfe', status: 200 },
   { name: 'topf-neu', pfad: '/toepfe/neu', status: 200 },
   {
-    // Kriterium 13: Schuld ohne «Wofür?», dazu Name und Posten leer. Die
-    // Fehlerbox zeigt mehrere Einträge, die Meldung steht im Schuld-Block.
+    // Kriterium 13: Schuld ohne «Wofür?» und ohne Schuldner (Spec 006b),
+    // dazu Name und Posten leer. Die Fehlerbox zeigt mehrere Einträge, die
+    // Meldungen stehen im Schuld-Block.
     name: 'topf-neu-fehler',
     pfad: '/toepfe/neu',
     formular: { name: '', startschuld: '300', startschuldText: '' },
@@ -114,7 +115,9 @@ const ANSICHTEN = [
   // Kriterium 20: Topf im Minus (Strom). Hinweis im Kopf, Stand im Verlauf
   // rötlich.
   { name: 'topf-detail-minus', pfad: `/toepfe/${ID.topfStrom}`, status: 200 },
-  { name: 'topf-bearbeiten', pfad: `/toepfe/${ID.topfNotgroschen}/bearbeiten`, status: 200 },
+  // Spec 006b, Teil 2b: Sparziel mit schon offener Schuld, der gespeicherte
+  // Schuldner «Privat Alex» ist vorgewählt.
+  { name: 'topf-bearbeiten', pfad: `/toepfe/${ID.topfVelo}/bearbeiten`, status: 200 },
   {
     // Kriterium 8: Startmonat hinter die Entnahme vom November 2026.
     name: 'topf-bearbeiten-fehler',

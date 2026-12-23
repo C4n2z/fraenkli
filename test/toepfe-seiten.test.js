@@ -255,7 +255,7 @@ test('«Neuer Topf» speichern: Werte übernommen, zurück zur Liste', async (t)
 test('Kriterium 13: schon offene Schuld mit Begründung, ohne Begründung Meldung am Feld', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(KAUTION);
-  const felder = { name: 'Rücklagen', postenId: KAUTION.id, startMonat: '2026-12', startbetrag: '500', startschuld: '300' };
+  const felder = { name: 'Rücklagen', postenId: KAUTION.id, startMonat: '2026-12', startbetrag: '500', startschuld: '300', startschuldner: 'konto' };
 
   const fehler = await senden(baseUrl, { ...felder, startschuldText: '' });
   assert.equal(fehler.status, 400);
@@ -273,9 +273,58 @@ test('Kriterium 13: schon offene Schuld mit Begründung, ohne Begründung Meldun
   const [gespeichert] = await speicher.toepfeAlle();
   assert.deepEqual(gespeichert.startschuld, CHF(30000));
   assert.equal(gespeichert.startschuldText, 'Möbel vorgestreckt');
+  assert.deepEqual(gespeichert.startschuldner, { art: 'konto', id: null, text: '' });
   const liste = (await seite(baseUrl)).body;
   assert.match(liste, /Interne Schulden CHF\u00a0300.00/);
   assert.match(liste, /<span class="neben-teil">Schuld CHF\u00a0300.00<\/span>/);
+});
+
+test('Spec 006b, Kriterium 13: schon offene Schuld ohne Schuldner → Meldung, Auswahl mit allen Töpfen', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.postenSpeichern(KAUTION);
+  await speicher.postenSpeichern(URLAUB);
+  await speicher.topfSpeichern(topf('t-u', 'Urlaub <i>', URLAUB.id));
+  await speicher.personSpeichern({ id: 'pe-alex', name: 'Alex', beitragsStaende: [stand('2026-01', 100)] });
+
+  // Leeres Formular: die Auswahl mit allen Töpfen, Personen und «Weitere».
+  const leer = (await seite(baseUrl, '/toepfe/neu')).body;
+  assert.match(leer, /<label for="feld-startschuldner">Wer schuldet es zurück\?<\/label>/);
+  assert.match(leer, /<optgroup label="Töpfe">\s*<option value="topf:t-u">Urlaub &lt;i&gt;<\/option>/);
+  assert.match(leer, /<option value="person:pe-alex">Privat Alex<\/option>/);
+  assert.match(leer, /<p class="hilfe" id="hilfe-startschuldner">Nötig, wenn oben ein Betrag steht.<\/p>/);
+  assert.match(leer, /<input type="text" id="feld-startschuldnerText" name="startschuldnerText" maxlength="50"/);
+  // Reihenfolge im Fieldset: Betrag, Wer, Sonstiges, Wofür.
+  assert.match(leer, /id="feld-startschuld"[^]*id="feld-startschuldner"[^]*id="feld-startschuldnerText"[^]*id="feld-startschuldText"/);
+
+  const felder = {
+    name: 'Rücklagen',
+    postenId: KAUTION.id,
+    startMonat: '2026-12',
+    startbetrag: '500',
+    startschuld: '300',
+    startschuldText: 'Bremsen',
+  };
+  const ohne = await senden(baseUrl, { ...felder, startschuldner: '' });
+  assert.equal(ohne.status, 400);
+  const body = await ohne.text();
+  assert.match(body, /<a href="#feld-startschuldner">Wer schuldet es zurück: Bitte wählen, wer es zurückschuldet.<\/a>/);
+  assert.match(body, /id="feld-startschuldner" name="startschuldner" aria-invalid="true" aria-describedby="fehler-startschuldner hilfe-startschuldner"/);
+  assert.match(body, /<p class="feld-fehler" id="fehler-startschuldner">Bitte wählen, wer es zurückschuldet.<\/p>/);
+
+  // «Sonstiges» ohne Text: Meldung am Textfeld, die Auswahl bleibt.
+  const sonstiges = await senden(baseUrl, { ...felder, startschuldner: 'sonstiges', startschuldnerText: 'ab' });
+  assert.equal(sonstiges.status, 400);
+  const body2 = await sonstiges.text();
+  assert.match(body2, /<a href="#feld-startschuldnerText">Bei «Sonstiges»: wer: Bitte mindestens 3 Zeichen eingeben.<\/a>/);
+  assert.match(body2, /<option value="sonstiges" selected>Sonstiges<\/option>/);
+  assert.match(body2, /name="startschuldnerText"[^>]*value="ab"/);
+  assert.deepEqual((await speicher.toepfeAlle()).length, 1);
+
+  // Ein anderer Topf als Schuldner.
+  const ok = await senden(baseUrl, { ...felder, startschuldner: 'topf:t-u' });
+  assert.equal(ok.status, 303);
+  const neu = (await speicher.toepfeAlle()).find((x) => x.name === 'Rücklagen');
+  assert.deepEqual(neu.startschuldner, { art: 'topf', id: 't-u', text: '' });
 });
 
 test('«Neuer Topf» mit Fehlern: Fehlerbox in Feldreihenfolge, nichts gespeichert, Werte escaped', async (t) => {

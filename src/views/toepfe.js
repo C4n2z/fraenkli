@@ -268,7 +268,8 @@ function bewegungNeben(b, namen) {
 function bewegungenHtml(topf, bewegungen, namen) {
   const zeilen = [];
   if (topf.startschuld.rappen > 0) {
-    zeilen.push(zeile('Schon offen beim Start', betragSpan(topf.startschuld), escapeHtml(topf.startschuldText)));
+    const neben = [topf.startschuldner ? `an ${schuldnerName(topf.startschuldner, namen)}` : null, topf.startschuldText];
+    zeilen.push(zeile('Schon offen beim Start', betragSpan(topf.startschuld), teile(neben.filter(Boolean))));
   }
   for (const b of bewegungen) {
     zeilen.push(
@@ -405,7 +406,7 @@ function schuldnerOption(wert, text, gewaehlt) {
 // Topf selbst ist nie dabei (Kriterium 9).
 // gewaehlt: der Wert aus dem Formular ('topf:<id>', 'konto', …) oder ''
 function schuldnerOptionen(topf, { toepfe, personen }, gewaehlt) {
-  const andere = toepfe.filter((t) => t.id !== topf.id);
+  const andere = toepfe.filter((t) => t.id !== topf?.id);
   const gruppe = (label, optionen) =>
     optionen.length === 0 ? '' : `\n          <optgroup label="${label}">${optionen.join('')}\n          </optgroup>`;
   const weitere = [schuldnerOption('konto', 'Gemeinsames Konto', gewaehlt), schuldnerOption('sonstiges', 'Sonstiges', gewaehlt)];
@@ -421,18 +422,25 @@ function schuldnerOptionen(topf, { toepfe, personen }, gewaehlt) {
 
 // Felder «Wer schuldet es zurück?» und «Bei «Sonstiges»: wer?». Das
 // Textfeld ist immer sichtbar (kein JavaScript); die Hilfe sagt, wann es
-// nötig ist.
-function schuldnerFelder(topf, namen, werte, fehler) {
+// nötig ist. Beide Formulare zeigen dieselbe Auswahl.
+// topf:  der Topf, dem geschuldet wird; null beim Anlegen
+// name:  Feldname der Auswahl ('schuldner' beim Ausleihen,
+//        'startschuldner' im Topf-Formular); das Textfeld heisst <name>Text
+// hilfe: Hilfe zur Auswahl oder null
+function schuldnerFelder(topf, namen, werte, fehler, { name = 'schuldner', hilfe = null } = {}) {
+  const text = `${name}Text`;
+  const hilfeId = hilfe ? `hilfe-${name}` : null;
+  const hilfeHtml = hilfe ? `\n        <p class="hilfe" id="${hilfeId}">${escapeHtml(hilfe)}</p>` : '';
   return `
       <div class="feld">
-        <label for="feld-schuldner">Wer schuldet es zurück?</label>
-        <select id="feld-schuldner" name="schuldner"${ariaAttribute('schuldner', fehler)}>${schuldnerOptionen(topf, namen, textWert(werte.schuldner))}
-        </select>${feldFehler('schuldner', fehler)}
+        <label for="feld-${name}">Wer schuldet es zurück?</label>
+        <select id="feld-${name}" name="${name}"${ariaAttribute(name, fehler, hilfeId)}>${schuldnerOptionen(topf, namen, textWert(werte[name]))}
+        </select>${hilfeHtml}${feldFehler(name, fehler)}
       </div>
       <div class="feld">
-        <label for="feld-schuldnerText">Bei «Sonstiges»: wer?</label>
-        <input type="text" id="feld-schuldnerText" name="schuldnerText" maxlength="${SCHULDNER_TEXT_MAX}" autocomplete="off" value="${escapeHtml(textWert(werte.schuldnerText))}"${ariaAttribute('schuldnerText', fehler, 'hilfe-schuldnerText')}>
-        <p class="hilfe" id="hilfe-schuldnerText">Nur nötig bei «Sonstiges», zum Beispiel Velo-Reparatur.</p>${feldFehler('schuldnerText', fehler)}
+        <label for="feld-${text}">Bei «Sonstiges»: wer?</label>
+        <input type="text" id="feld-${text}" name="${text}" maxlength="${SCHULDNER_TEXT_MAX}" autocomplete="off" value="${escapeHtml(textWert(werte[text]))}"${ariaAttribute(text, fehler, `hilfe-${text}`)}>
+        <p class="hilfe" id="hilfe-${text}">Nur nötig bei «Sonstiges», zum Beispiel Velo-Reparatur.</p>${feldFehler(text, fehler)}
       </div>`;
 }
 
@@ -551,6 +559,8 @@ const FELDER = [
   { name: 'startbetrag', ziel: 'feld-startbetrag', text: 'Startbetrag in CHF' },
   { name: 'zielbetrag', ziel: 'feld-zielbetrag', text: 'Zielbetrag in CHF' },
   { name: 'startschuld', ziel: 'feld-startschuld', text: 'Schon offene Schuld in CHF' },
+  { name: 'startschuldner', ziel: 'feld-startschuldner', text: 'Wer schuldet es zurück' },
+  { name: 'startschuldnerText', ziel: 'feld-startschuldnerText', text: 'Bei «Sonstiges»: wer' },
   { name: 'startschuldText', ziel: 'feld-startschuldText', text: 'Wofür' },
 ];
 
@@ -589,7 +599,9 @@ function postenFeld({ eingabe, fehler, waehlbar, posten }) {
 // abbrechen: Adresse für «Abbrechen»
 // posten:    beim Ändern der verknüpfte Posten (fest), sonst null. Davon
 //            hängt auch der Hilfetext beim Startbetrag ab.
-function topfFormular({ eingabe, fehler, heute, waehlbar = [], posten = null, aktion, abbrechen }) {
+// topf:      beim Ändern der Topf (er ist nicht sein eigener Schuldner)
+// namen:     { toepfe, personen } für «Wer schuldet es zurück?»
+function topfFormular({ eingabe, fehler, heute, waehlbar = [], posten = null, topf = null, namen, aktion, abbrechen }) {
   const feld = (name) => escapeHtml(textWert(eingabe[name]));
   return `${fehlerbox(FELDER, fehler)}    <form class="formular" method="post" action="${aktion}" novalidate>
       <div class="feld">
@@ -618,7 +630,7 @@ ${postenFeld({ eingabe, fehler, waehlbar, posten })}
         <div class="feld">
           <label for="feld-startschuld">Betrag in CHF</label>
           <input type="text" id="feld-startschuld" name="startschuld" inputmode="decimal" autocomplete="off" value="${feld('startschuld')}"${ariaAttribute('startschuld', fehler, 'hilfe-schuld')}>${feldFehler('startschuld', fehler)}
-        </div>
+        </div>${schuldnerFelder(topf, namen, eingabe, fehler, { name: 'startschuldner', hilfe: 'Nötig, wenn oben ein Betrag steht.' })}
         <div class="feld">
           <label for="feld-startschuldText">Wofür?</label>
           <input type="text" id="feld-startschuldText" name="startschuldText" maxlength="${TEXT_MAX}" autocomplete="off" value="${feld('startschuldText')}"${ariaAttribute('startschuldText', fehler, 'hilfe-startschuldText')}>
@@ -636,7 +648,7 @@ ${postenFeld({ eingabe, fehler, waehlbar, posten })}
 // heute:    aktueller Monat, Vorgabe für den Startmonat
 // Gibt es keinen freien Posten, steht statt des Formulars ein Hinweis und
 // «Neuer Budgetposten» ist die Hauptaktion.
-function seiteNeuerTopf({ waehlbar, eingabe, fehler = {}, heute }) {
+function seiteNeuerTopf({ waehlbar, eingabe, fehler = {}, heute, toepfe = [], personen = [] }) {
   let inhalt;
   if (waehlbar.length === 0) {
     inhalt = `    <p class="nebentext">Alle Budgetposten haben schon einen Topf, oder es gibt noch keine. Ein Topf gehört immer zu einem Budgetposten.</p>
@@ -648,6 +660,7 @@ function seiteNeuerTopf({ waehlbar, eingabe, fehler = {}, heute }) {
       fehler,
       heute,
       waehlbar,
+      namen: { toepfe, personen },
       aktion: '/toepfe',
       abbrechen: '/toepfe',
     });
@@ -658,21 +671,33 @@ function seiteNeuerTopf({ waehlbar, eingabe, fehler = {}, heute }) {
   return seite({ titel: 'Neuer Topf', aktiv: 'toepfe', fehler: hatFehler, inhalt });
 }
 
+// Gespeicherter Schuldner als Wert der Auswahl ('topf:<id>', 'person:<id>',
+// 'konto', 'sonstiges') und Text für «Bei «Sonstiges»: wer?».
+function schuldnerAlsEingabe(schuldner) {
+  if (!schuldner) return { auswahl: '', text: '' };
+  if (schuldner.art === 'konto') return { auswahl: 'konto', text: '' };
+  if (schuldner.art === 'sonstiges') return { auswahl: 'sonstiges', text: schuldner.text };
+  return { auswahl: `${schuldner.art}:${schuldner.id}`, text: '' };
+}
+
 // Gespeicherte Werte eines Topfs als Texte für das Formular.
 function topfAlsEingabe(topf) {
+  const schuldner = schuldnerAlsEingabe(topf.startschuldner);
   return {
     name: topf.name,
     startMonat: topf.startMonat,
     startbetrag: betragFuerEingabe(topf.startbetrag),
     zielbetrag: topf.zielbetrag ? betragFuerEingabe(topf.zielbetrag) : '',
     startschuld: betragFuerEingabe(topf.startschuld),
+    startschuldner: schuldner.auswahl,
+    startschuldnerText: schuldner.text,
     startschuldText: topf.startschuldText,
   };
 }
 
 // Formular «Topf bearbeiten». Der Posten steht als Text da.
 // eingabe: beim ersten Aufruf leer, dann gelten die gespeicherten Werte
-function seiteTopfBearbeiten({ topf, posten, eingabe, fehler = {}, heute }) {
+function seiteTopfBearbeiten({ topf, posten, eingabe, fehler = {}, heute, toepfe = [], personen = [] }) {
   return seite({
     titel: 'Topf bearbeiten',
     nebeninfo: topf.name,
@@ -683,6 +708,8 @@ function seiteTopfBearbeiten({ topf, posten, eingabe, fehler = {}, heute }) {
       fehler,
       heute,
       posten,
+      topf,
+      namen: { toepfe, personen },
       aktion: topfAdresse(topf),
       abbrechen: topfAdresse(topf),
     }),
