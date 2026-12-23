@@ -68,6 +68,9 @@ const ID = {
   ausgleich: '00000000-0000-4000-8000-000000000032',
   auszahlung: '00000000-0000-4000-8000-000000000033',
   auszahlungFebruar: '00000000-0000-4000-8000-000000000034',
+  entnahmeVelo: '00000000-0000-4000-8000-000000000035',
+  entnahmeVerein: '00000000-0000-4000-8000-000000000036',
+  rueckzahlungVelo: '00000000-0000-4000-8000-000000000037',
 };
 
 // Ein Soll-Stand (Spec 004). Ohne Angaben: monatlich ab Januar 2026.
@@ -157,9 +160,13 @@ const PERSONEN = [
 // Töpfe (Spec 006). Stand Ende Dezember 2026:
 // - Rechtsschutz CHF 20.00; bis März 2027 fehlen CHF 160.00
 // - Strom CHF -50.00 (Ende November CHF -135.00: Minus-Hinweis)
-// - Notgroschen CHF 950.00, Schuld CHF 150.00
-// - Neues Velo CHF 550.00 von CHF 2'000.00 (27 %), Schuld CHF 100.00 schon
-//   beim Start, Schuldner «Privat Alex» (Spec 006b)
+// - Notgroschen CHF 860.00, Schuld CHF 240.00 bei drei Schuldnern
+//   (Spec 006b, Teil 2c): Gemeinsames Konto CHF 150.00, Neues Velo
+//   CHF 50.00 (CHF 80.00 ausgeliehen, CHF 30.00 zurückgezahlt) und
+//   «Vereinskasse Turnverein (Sonstiges)» CHF 40.00
+// - Neues Velo CHF 520.00 von CHF 2'000.00 (26 %; CHF 30.00 an Notgroschen
+//   zurückgezahlt), Schuld CHF 100.00 schon beim Start, Schuldner «Privat
+//   Alex» (Spec 006b)
 // - Zahnarzt startet erst im Februar 2027 (kein Stand, kein Verlauf)
 function topf(id, name, postenId, felder) {
   return { id, name, postenId, startschuld: CHF(0), startschuldner: null, startschuldText: '', zielbetrag: null, ...felder };
@@ -181,21 +188,28 @@ const TOEPFE = [
   }),
   topf(ID.topfZahnarzt, 'Zahnarzt', ID.zahnarzt, { startMonat: '2027-02', startbetrag: CHF(5000) }),
 ];
-// Entnahme und Ausgleich von Notgroschen: Schuldner ist das gemeinsame Konto (Spec 006b).
+// Entnahmen und Ausgleiche haben einen Schuldner (Spec 006b), ohne Angabe
+// das gemeinsame Konto.
 const KONTO = { art: 'konto', id: null, text: '' };
-const bewegung = (id, topfId, monat, art, rappen, text) => ({
+const VELO = { art: 'topf', id: ID.topfVelo, text: '' };
+const VEREIN = { art: 'sonstiges', id: null, text: 'Vereinskasse Turnverein' };
+const bewegung = (id, topfId, monat, art, rappen, text, schuldner = KONTO) => ({
   id,
   topfId,
   monat,
   art,
   betrag: CHF(rappen),
   text,
-  schuldner: art === 'auszahlung' ? null : { ...KONTO },
+  schuldner: art === 'auszahlung' ? null : { ...schuldner },
 });
 const BEWEGUNGEN = [
   bewegung(ID.auszahlung, ID.topfStrom, '2026-11', 'auszahlung', 25500, 'Rechnung November'),
   bewegung(ID.entnahme, ID.topfNotgroschen, '2026-11', 'entnahme', 20000, 'Waschmaschine repariert'),
+  bewegung(ID.entnahmeVelo, ID.topfNotgroschen, '2026-11', 'entnahme', 8000, 'Velo-Schloss', VELO),
+  bewegung(ID.entnahmeVerein, ID.topfNotgroschen, '2026-11', 'entnahme', 4000, 'Vorschuss Ausflug', VEREIN),
   bewegung(ID.ausgleich, ID.topfNotgroschen, MONAT, 'ausgleich', 5000, ''),
+  // Neues Velo zahlt an Notgroschen zurück: senkt den Stand von Neues Velo.
+  bewegung(ID.rueckzahlungVelo, ID.topfNotgroschen, MONAT, 'ausgleich', 3000, '', VELO),
   bewegung(ID.auszahlungFebruar, ID.topfStrom, MONAT_REST, 'auszahlung', 25500, 'Rechnung Februar'),
 ];
 

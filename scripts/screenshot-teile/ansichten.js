@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und neununddreissig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und zweiundvierzig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -129,7 +129,20 @@ const ANSICHTEN = [
   // Bewegung erfassen (Teil 4a): Entnahme mit Pflicht-Begründung, Ausgleich
   // mit «Offen sind CHF 150.00.» und Entnahme mit Fehlern (Kriterium 10).
   { name: 'bewegung-neu', pfad: `/toepfe/${ID.topfNotgroschen}/entnahme/neu`, status: 200 },
-  { name: 'bewegung-neu-ausgleich', pfad: `/toepfe/${ID.topfNotgroschen}/ausgleich/neu`, status: 200 },
+  // Spec 006b, Teil 2c (Kriterium 18): «Zurückzahlen» mit drei Schuldnern
+  // («Gemeinsames Konto», «Neues Velo», ein langer «Sonstiges»); mit Fehler
+  // «Neues Velo schuldet nur noch CHF 50.00.».
+  { name: 'zurueckzahlen', pfad: `/toepfe/${ID.topfNotgroschen}/ausgleich/neu`, status: 200 },
+  {
+    name: 'zurueckzahlen-fehler',
+    pfad: `/toepfe/${ID.topfNotgroschen}/ausgleich/neu`,
+    formular: { schuldner: `topf:${ID.topfVelo}`, betrag: '80' },
+    fokus: 'fehlerfeld',
+    status: 400,
+  },
+  // Neues Velo hat an Notgroschen zurückgezahlt: Zeile «Zurückgezahlt an
+  // Notgroschen» in Bewegungen und Verlauf.
+  { name: 'topf-detail-schuldner', pfad: `/toepfe/${ID.topfVelo}`, status: 200 },
   {
     name: 'bewegung-fehler',
     pfad: `/toepfe/${ID.topfNotgroschen}/entnahme/neu`,
@@ -138,7 +151,7 @@ const ANSICHTEN = [
     status: 400,
   },
   // Spec 006b, Teil 2a: Ausleihen über dem Stand und ohne Schuldner. Die
-  // Sperre meldet am Betrag «… nur CHF 950.00. Fehlt ein Ist?» mit dem Link
+  // Sperre meldet am Betrag «… nur CHF 860.00. Fehlt ein Ist?» mit dem Link
   // «Ist eintragen ›»; die Hilfe nennt dieselbe Zahl.
   {
     name: 'ausleihen-fehler',
@@ -153,6 +166,12 @@ const ANSICHTEN = [
   {
     name: 'bewegung-loeschen',
     pfad: `/toepfe/${ID.topfNotgroschen}/bewegungen/${ID.ausgleich}/loeschen`,
+    status: 200,
+  },
+  // Teil 2c: «Zurückgezahlt von Neues Velo, Dezember 2026, über CHF 30.00».
+  {
+    name: 'bewegung-loeschen-rueckzahlung',
+    pfad: `/toepfe/${ID.topfNotgroschen}/bewegungen/${ID.rueckzahlungVelo}/loeschen`,
     status: 200,
   },
   {

@@ -45,8 +45,9 @@ const bewegung = (id, monat, art, rappen, text = '') => ({
   art,
   betrag: CHF(rappen),
   text,
-  // Eine Entnahme braucht einen Schuldner (Spec 006b), hier das gemeinsame Konto.
-  schuldner: art === 'entnahme' ? { art: 'konto', id: null, text: '' } : null,
+  // Entnahme und Ausgleich brauchen einen Schuldner (Spec 006b), hier das
+  // gemeinsame Konto.
+  schuldner: art === 'auszahlung' ? null : { art: 'konto', id: null, text: '' },
 });
 
 async function starteApp(t) {
@@ -140,19 +141,20 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
     body,
     /<span class="posten-name">November 2026 · Ausgeliehen<\/span> <span class="betrag">CHF\u00a0200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Waschmaschine repariert<\/span><\/span>/,
   );
-  // Ein Ausgleich ohne Text hat keine Nebenzeile, nur den Link «Löschen ›»
-  // (Teil 4b).
+  // Ein Ausgleich ohne Text: Nebenzeile nur mit dem Schuldner, dann der Link
+  // «Löschen ›» (Teil 4b; Schuldner seit Spec 006b, Teil 2c).
   assert.match(
     body,
-    /<span class="posten-name">Dezember 2026 · Zurückgezahlt<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/[^"]+\/loeschen">[^]*?<\/a>\s*<\/span>/,
+    /<span class="posten-name">Dezember 2026 · Zurückgezahlt<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">von Gemeinsames Konto<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/[^"]+\/loeschen">[^]*?<\/a>\s*<\/span>/,
   );
-  assert.doesNotMatch(body, /Dezember 2026 · Zurückgezahlt<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<span class="posten-neben">/);
+  assert.match(body, /<span>Zurückgezahlt von Gemeinsames Konto <span class="neben-teil">CHF 50.00<\/span>/);
+  assert.match(body, /<span>Ausgeliehen an Gemeinsames Konto <span class="neben-teil">CHF 200.00<\/span>/);
   // Verlauf: neueste zuerst, ein negativer Stand ist rötlich.
   const dezember = body.indexOf('<span class="posten-name">Dezember 2026</span>');
   const november = body.indexOf('<span class="posten-name">November 2026</span>');
   assert.ok(dezember > 0 && november > dezember);
   assert.match(body, /<span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a0-100.00<\/span>/);
-  assert.match(body, /Eingezahlt –<\/span><span class="nur-vorlesen">nichts eingezahlt<\/span><\/span>&nbsp;· <span class="neben-teil">Ausgeliehen CHF\u00a0200.00<\/span>/);
+  assert.match(body, /Eingezahlt –<\/span><span class="nur-vorlesen">nichts eingezahlt<\/span><\/span>&nbsp;· <span>Ausgeliehen an Gemeinsames Konto <span class="neben-teil">CHF\u00a0200.00<\/span>/);
 });
 
 test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate', async (t) => {

@@ -352,13 +352,15 @@ function sparzielProzent(stand, zielbetrag) {
   return Math.floor((stand.rappen * 100) / zielbetrag.rappen);
 }
 
-// Summe der Ausgleiche eines Monats. Sie zählt in diesem Monat zu
-// «verplant» (Spec 005), denn das Geld kommt vom gemeinsamen Konto.
+// Summe der Ausgleiche eines Monats, die das gemeinsame Konto bezahlt hat.
+// Nur sie zählen in diesem Monat zu «verplant» (Spec 005). Zahlt ein
+// anderer Topf, eine Person oder «Sonstiges» zurück, bleibt das
+// Monatsbudget gleich (Spec 006b, «Ausgleich: wer zahlt zurück?»).
 // bewegungen: Bewegungen beliebiger Töpfe
 function ausgleicheIn(bewegungen, monat) {
   let rappen = 0;
   for (const b of bewegungen) {
-    if (b.art !== 'ausgleich' || b.monat !== monat) continue;
+    if (b.art !== 'ausgleich' || b.monat !== monat || b.schuldner?.art !== 'konto') continue;
     pruefeWaehrung(b.betrag);
     rappen += b.betrag.rappen;
   }
