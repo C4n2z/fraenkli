@@ -300,8 +300,16 @@ ${zeilen.join('\n')}
     </ul>`;
 }
 
+// Wort im Verlauf: wie bewegungWort, dazu beim Ausleihen der Schuldner
+// («Ausgeliehen an Auto»), damit mehrere Zeilen im selben Monat
+// unterscheidbar sind.
+function verlaufWort(topf, b, namen) {
+  if (b.art === 'entnahme' && b.schuldner) return `${BEWEGUNGSWOERTER[b.art]} an ${schuldnerName(b.schuldner, namen)}`;
+  return bewegungWort(topf, b, namen);
+}
+
 // Nebenzeile im Verlauf: Eingezahlt (oder «–») und die Bewegungen des
-// Monats, Rückzahlungen mit Richtung («Zurückgezahlt von Auto …»).
+// Monats, mit Richtung («Ausgeliehen an …», «Zurückgezahlt von …»).
 function verlaufNeben(topf, { einzahlung, bewegungen }, namen) {
   const teileHtml = [
     einzahlung
@@ -309,7 +317,7 @@ function verlaufNeben(topf, { einzahlung, bewegungen }, namen) {
       : '<span class="neben-teil"><span aria-hidden="true">Eingezahlt –</span><span class="nur-vorlesen">nichts eingezahlt</span></span>',
     ...bewegungen.map(
       (b) =>
-        `<span class="neben-teil">${escapeHtml(bewegungWort(topf, b, namen))} ${escapeHtml(betragFormatieren(b.betrag))}</span>`,
+        `<span class="neben-teil">${escapeHtml(verlaufWort(topf, b, namen))} ${escapeHtml(betragFormatieren(b.betrag))}</span>`,
     ),
   ];
   return teileHtml.join(TRENNER);

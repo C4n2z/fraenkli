@@ -148,12 +148,13 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
     /<span class="posten-name">Dezember 2026 · Zurückgezahlt<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">von Gemeinsames Konto<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/[^"]+\/loeschen">[^]*?<\/a>\s*<\/span>/,
   );
   assert.match(body, /<span class="neben-teil">Zurückgezahlt von Gemeinsames Konto CHF 50.00<\/span>/);
+  assert.match(body, /<span class="neben-teil">Ausgeliehen an Gemeinsames Konto CHF 200.00<\/span>/);
   // Verlauf: neueste zuerst, ein negativer Stand ist rötlich.
   const dezember = body.indexOf('<span class="posten-name">Dezember 2026</span>');
   const november = body.indexOf('<span class="posten-name">November 2026</span>');
   assert.ok(dezember > 0 && november > dezember);
   assert.match(body, /<span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a0-100.00<\/span>/);
-  assert.match(body, /Eingezahlt –<\/span><span class="nur-vorlesen">nichts eingezahlt<\/span><\/span>&nbsp;· <span class="neben-teil">Ausgeliehen CHF\u00a0200.00<\/span>/);
+  assert.match(body, /Eingezahlt –<\/span><span class="nur-vorlesen">nichts eingezahlt<\/span><\/span>&nbsp;· <span class="neben-teil">Ausgeliehen an Gemeinsames Konto CHF\u00a0200.00<\/span>/);
 });
 
 test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate', async (t) => {
