@@ -307,7 +307,7 @@ test('Spec 004, Kriterium 1: «Rechtsschutz» jährlich mit Ansparen über das F
 
   const [posten] = await speicher.postenAlle();
   assert.deepEqual(posten.sollStaende, [
-    { abMonat: '2027-01', betrag: { rappen: 24000, waehrung: 'CHF' }, zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true },
+    { abMonat: '2027-01', betrag: { rappen: 24000, waehrung: 'CHF' }, zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true, rest: false },
   ]);
   assert.deepEqual(monatsSoll(posten, '2027-01'), { rappen: 2000, waehrung: 'CHF' });
 
