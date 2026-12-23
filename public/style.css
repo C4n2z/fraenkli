@@ -375,6 +375,36 @@ a.blaettern:hover {
   color: var(--nebentext);
 }
 
+/* Seite «Beiträge»: Summe unter der Liste. Die feine Linie darüber ist die
+   Linie der letzten Zeile. */
+.summenzeile {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.875rem 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Zurückhaltender Link im Nebentext, zum Beispiel «Beiträge ›» auf der
+   Seite «Budgetposten». Die Tippfläche ist trotz kleiner Schrift 44 px hoch. */
+.nebentext-link {
+  margin: 0.25rem 0 0;
+}
+
+.link-neben {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link-neben:hover {
+  text-decoration: underline;
+}
+
 /* Monatsansicht: Spaltenkopf, Balken und überschrittene Posten. */
 
 .spaltenkopf {

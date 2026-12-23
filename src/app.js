@@ -16,6 +16,7 @@ const { postenEingabePruefen, neuerPosten, postenAendern } = require('./budgetpo
 const { aktuellerMonat, istGueltigerMonat } = require('./monat');
 const { monatsUebersicht } = require('./monatsansicht');
 const { nichtGefunden, fehlerBehandeln } = require('./fehlerbehandlung');
+const { beitraegeRouten } = require('./beitraege-routen');
 
 // Sicherheits-Header für jede Antwort.
 // - Content-Security-Policy: Der Browser lädt nur Dateien von Fränkli selbst,
@@ -204,6 +205,9 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     if (!geloescht) return next();
     res.redirect(303, '/budgetposten');
   });
+
+  // Seite «Beiträge» mit allen Unterseiten (Spec 005), in eigener Datei.
+  app.use('/beitraege', beitraegeRouten({ speicher, jetzt }));
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });

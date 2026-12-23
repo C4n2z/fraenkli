@@ -133,6 +133,9 @@ function postenZeile(posten, monat) {
 // Liste aller Posten. posten ist schon alphabetisch sortiert (Speicher).
 function seitePostenliste({ posten, monat }) {
   const hauptknopf = `    <a class="knopf knopf-haupt" href="/budgetposten/neu"><span class="knopf-plus" aria-hidden="true">+</span>Neuer Budgetposten</a>`;
+  // Zurückhaltender Weg zur Seite «Beiträge» (Spec 005: kein Eintrag in der
+  // Navigation). Nur «Beiträge» ist Link.
+  const beitraege = `    <p class="nebentext nebentext-link">Wer wie viel einzahlt: <a class="link-neben" href="/beitraege">Beiträge<span aria-hidden="true"> ›</span></a></p>`;
   const liste = posten.length
     ? `    <ul class="postenliste">
 ${posten.map((p) => postenZeile(p, monat)).join('\n')}
@@ -143,7 +146,7 @@ ${posten.map((p) => postenZeile(p, monat)).join('\n')}
     titel: 'Budgetposten',
     nebeninfo: posten.length ? `${posten.length} Posten` : '',
     aktiv: 'budgetposten',
-    inhalt: `${hauptknopf}\n${liste}`,
+    inhalt: `${hauptknopf}\n${beitraege}\n${liste}`,
   });
 }
 
