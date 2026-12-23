@@ -55,9 +55,14 @@ function topf(felder = {}) {
 
 const KONTO = { art: 'konto', id: null, text: '' };
 
-function bewegung(id, monat, art, rappen, text = '') {
-  return { id, topfId: 't-ka', monat, art, betrag: CHF(rappen), text };
+// Entnahmen und Ausgleiche haben einen Schuldner (Spec 006b), ohne Angabe
+// das gemeinsame Konto.
+function bewegung(id, monat, art, rappen, text = '', schuldner = art === 'auszahlung' ? null : KONTO) {
+  return { id, topfId: 't-ka', monat, art, betrag: CHF(rappen), text, schuldner };
 }
+const AUTO = { art: 'topf', id: 't-au', text: '' };
+const ALEX = { art: 'person', id: 'p-alex', text: '' };
+const NAMEN = { toepfe: [{ id: 't-au', name: 'Auto' }], personen: [{ id: 'p-alex', name: 'Alex' }] };
 
 const TOPF_EINGABE = {
   name: 'Kaution',
@@ -251,8 +256,27 @@ test('Topf bearbeiten: Die Schuld darf nicht negativ werden', () => {
       { andere: [mitSchuld], topf: mitSchuld, bewegungen },
     ).fehler.startschuld;
   // Ausgleich 150 − Entnahme 50: Von der Startschuld sind 100 zurückgezahlt.
-  assert.equal(pruefen('99.99'), 'So wäre die Schuld negativ: Es sind schon CHF\u00a0100.00 zurückgezahlt.');
+  assert.equal(pruefen('99.99'), 'So wäre die Schuld von Gemeinsames Konto negativ: Es sind schon CHF\u00a0100.00 zurückgezahlt.');
   assert.equal(pruefen('100'), undefined);
+});
+
+test('Topf bearbeiten: Die Schuld wird je Schuldner geprüft (Spec 006b)', () => {
+  // Startschuld CHF 100.00 bei Auto, Auto hat sie zurückgezahlt. Dazu eine
+  // offene Entnahme an Alex über CHF 200.00: Insgesamt bliebe die Schuld
+  // positiv, aber für Auto wäre sie negativ, wenn der Schuldner wechselt.
+  const auto = topf({ id: 't-au', name: 'Auto', postenId: 'p-au' });
+  const mitSchuld = topf({ startschuld: CHF(10000), startschuldner: AUTO, startschuldText: 'Bremsen' });
+  const bewegungen = [
+    bewegung('b1', '2027-04', 'ausgleich', 10000, '', AUTO),
+    bewegung('b2', '2027-04', 'entnahme', 20000, 'Velo', ALEX),
+  ];
+  const pruefen = (startschuldner) =>
+    topfEingabePruefen(
+      { ...TOPF_EINGABE, startschuld: '100', startschuldner, startschuldText: 'Bremsen' },
+      { andere: [mitSchuld, auto], personen: NAMEN.personen, topf: mitSchuld, bewegungen },
+    ).fehler.startschuld;
+  assert.equal(pruefen('topf:t-au'), undefined);
+  assert.equal(pruefen('person:p-alex'), 'So wäre die Schuld von Auto negativ: Es sind schon CHF 100.00 zurückgezahlt.');
 });
 
 test('Bewegung: gültige Entnahme mit Schuldner wird angelegt (Kriterium 9)', () => {
@@ -270,15 +294,42 @@ test('Bewegung: gültige Entnahme mit Schuldner wird angelegt (Kriterium 9)', ()
   );
 });
 
-test('Bewegung: Auszahlung und Ausgleich haben keinen Schuldner, auch wenn einer mitkommt', () => {
-  for (const art of ['auszahlung', 'ausgleich']) {
-    const { werte, fehler } = bewegungEingabePruefen(
-      art,
-      { monat: '2027-04', betrag: '1', schuldner: 'konto' },
-      { topf: topf({ startschuld: CHF(100) }) },
+test('Bewegung: Auszahlung hat keinen Schuldner, auch wenn einer mitkommt', () => {
+  const { werte, fehler } = bewegungEingabePruefen(
+    'auszahlung',
+    { monat: '2027-04', betrag: '1', schuldner: 'konto' },
+    { topf: topf() },
+  );
+  assert.deepEqual(fehler, {});
+  assert.equal(neueBewegung('t-ka', werte).schuldner, null);
+});
+
+test('Zurückzahlen: nur ein Schuldner mit offener Schuld, gespeichert wie bei der Schuld (Kriterium 10)', () => {
+  const mitSchuld = topf({ startschuld: CHF(5000), startschuldner: KONTO, startschuldText: 'Möbel' });
+  const sonstiges = { art: 'sonstiges', id: null, text: 'Vereinskasse' };
+  const bewegungen = [
+    bewegung('b1', '2027-04', 'entnahme', 20000, 'Bremsen', AUTO),
+    bewegung('b2', '2027-04', 'entnahme', 3000, 'Ausflug', sonstiges),
+    bewegung('b3', '2027-04', 'entnahme', 1000, 'Kino', ALEX),
+    bewegung('b4', '2027-04', 'ausgleich', 1000, '', ALEX),
+  ];
+  const pruefen = (schuldner, betrag = '10') =>
+    bewegungEingabePruefen(
+      'ausgleich',
+      { monat: '2027-05', betrag, schuldner },
+      { topf: mitSchuld, bewegungen, ...NAMEN },
     );
-    assert.deepEqual(fehler, {}, art);
-    assert.equal(neueBewegung('t-ka', werte).schuldner, null, art);
+  const auto = pruefen('topf:t-au');
+  assert.deepEqual(auto.fehler, {});
+  assert.deepEqual(neueBewegung('t-ka', auto.werte).schuldner, AUTO);
+  assert.deepEqual(pruefen('konto').werte.schuldner, KONTO);
+  // «Sonstiges» kommt über den Schlüssel, ohne Gross-/Kleinschreibung.
+  assert.deepEqual(pruefen('sonstiges:vereinskasse').werte.schuldner, sonstiges);
+  // Alex hat alles zurückgezahlt, der Topf selbst schuldet nie; Unbekanntes
+  // oder eine Liste gilt als nicht gewählt.
+  for (const auswahl of ['person:p-alex', 'topf:t-ka', 'topf:gibt-es-nicht', 'sonstiges', '', undefined, ['konto']]) {
+    assert.equal(pruefen(auswahl).fehler.schuldner, 'Bitte wählen, wer zurückzahlt.', String(auswahl));
+    assert.equal(pruefen(auswahl).werte.schuldner, null, String(auswahl));
   }
 });
 
@@ -356,10 +407,25 @@ test('Bewegung: Ausgleich höchstens so gross wie die offene Schuld (Kriterium 1
     bewegung('b1', '2027-04', 'entnahme', 20000, 'Waschmaschine repariert'),
     bewegung('b2', '2027-05', 'ausgleich', 5000),
   ];
-  const pruefen = (betrag) =>
-    bewegungEingabePruefen('ausgleich', { monat: '2027-06', betrag }, { topf: topf(), bewegungen }).fehler.betrag;
-  assert.equal(pruefen('200'), 'Offen sind nur CHF\u00a0150.00.');
+  const pruefen = (betrag, schuldner = 'konto') =>
+    bewegungEingabePruefen('ausgleich', { monat: '2027-06', betrag, schuldner }, { topf: topf(), bewegungen, ...NAMEN })
+      .fehler.betrag;
+  assert.equal(pruefen('200'), 'Gemeinsames Konto schuldet nur noch CHF\u00a0150.00.');
   assert.equal(pruefen('150'), undefined);
+});
+
+test('Zur\u00fcckzahlen: Betrag h\u00f6chstens die Schuld dieses Schuldners (Kriterium 10)', () => {
+  const bewegungen = [
+    bewegung('b1', '2027-04', 'entnahme', 20000, 'Bremsen', AUTO),
+    bewegung('b2', '2027-04', 'entnahme', 5000, 'Kino', ALEX),
+  ];
+  const pruefen = (betrag, schuldner) =>
+    bewegungEingabePruefen('ausgleich', { monat: '2027-06', betrag, schuldner }, { topf: topf(), bewegungen, ...NAMEN })
+      .fehler.betrag;
+  // Insgesamt sind CHF 250.00 offen, bei Alex nur CHF 50.00.
+  assert.equal(pruefen('60', 'person:p-alex'), 'Privat Alex schuldet nur noch CHF\u00a050.00.');
+  assert.equal(pruefen('50', 'person:p-alex'), undefined);
+  assert.equal(pruefen('200', 'topf:t-au'), undefined);
 });
 
 test('Bewegung: unbekannte Art ist ein Programmfehler', () => {
@@ -376,5 +442,34 @@ test('bewegungLoeschbar: Entnahme mit schon erfasstem Ausgleich nicht (Kriterium
   assert.equal(bewegungLoeschbar(topf(), bewegungen, 'b2'), true);
   assert.equal(bewegungLoeschbar(topf(), bewegungen, 'b3'), true);
   // Deckt die Startschuld den Ausgleich, geht es.
-  assert.equal(bewegungLoeschbar(topf({ startschuld: CHF(5000) }), bewegungen, 'b1'), true);
+  assert.equal(bewegungLoeschbar(topf({ startschuld: CHF(5000), startschuldner: KONTO }), bewegungen, 'b1'), true);
+});
+
+test('bewegungLoeschbar: je Schuldner geprüft (Spec 006b, «Löschen»)', () => {
+  // Auto schuldet CHF 200.00. Alex hat CHF 100.00 ausgeliehen und CHF 50.00
+  // zurückgezahlt. Ohne die Entnahme von Alex wäre seine Schuld negativ,
+  // obwohl die ganze Schuld positiv bliebe.
+  const bewegungen = [
+    bewegung('b1', '2027-04', 'entnahme', 20000, 'Bremsen', AUTO),
+    bewegung('b2', '2027-04', 'entnahme', 10000, 'Kino', ALEX),
+    bewegung('b3', '2027-05', 'ausgleich', 5000, '', ALEX),
+  ];
+  assert.equal(bewegungLoeschbar(topf(), bewegungen, 'b2'), false);
+  assert.equal(bewegungLoeschbar(topf(), bewegungen, 'b1'), true);
+  // Ein Ausgleich lässt sich immer löschen.
+  assert.equal(bewegungLoeschbar(topf(), bewegungen, 'b3'), true);
+});
+
+test('sperrePruefen: Rückzahlung durch einen anderen Topf prüft dessen Stand (Kriterium 4)', () => {
+  // Auto hat CHF 0.00 und zahlt in die Kaution zurück: gesperrt mit dem
+  // Namen von Auto.
+  const auto = topf({ id: 't-au', name: 'Auto', postenId: 'p-au', startbetrag: CHF(0) });
+  const daten = { topf: auto, ist: new Map(), bewegungen: [] };
+  const werte = { art: 'ausgleich', monat: '2027-04', betrag: CHF(10000), schuldner: AUTO };
+  assert.deepEqual(sperrePruefen(werte, daten, '2027-04', 't-ka'), {
+    monat: '2027-04',
+    meldung: 'Im Topf Auto liegen Ende April 2027 nur CHF 0.00. Fehlt ein Ist?',
+  });
+  const genug = { ...daten, topf: { ...auto, startbetrag: CHF(10000) } };
+  assert.equal(sperrePruefen(werte, genug, '2027-04', 't-ka'), null);
 });

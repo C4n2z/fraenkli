@@ -26,13 +26,12 @@ function erstelleSpeicher() {
 
   const istSchluessel = (postenId, monat) => `${postenId}|${monat}`;
 
-  // Schuldner einer Bewegung (Spec 006b): Pflicht bei einer Entnahme, nie
-  // bei einer Auszahlung. Beim Ausgleich vorerst freiwillig, bis das
-  // Formular «Zurückzahlen» ihn verlangt (Teil 2c).
+  // Schuldner einer Bewegung (Spec 006b): Pflicht bei Entnahme und
+  // Ausgleich, nie bei einer Auszahlung.
   function schuldnerPruefen(neu) {
     const s = neu.schuldner ?? null;
     if (s === null) {
-      if (neu.art === 'entnahme') throw new TypeError('Eine Entnahme braucht einen Schuldner');
+      if (neu.art !== 'auszahlung') throw new TypeError('Entnahme und Ausgleich brauchen einen Schuldner');
       return;
     }
     if (neu.art === 'auszahlung') throw new TypeError('Eine Auszahlung hat keinen Schuldner');
@@ -226,15 +225,13 @@ function erstelleSpeicher() {
     // Alle Bewegungen eines Topfs, nach Monat; im selben Monat in der
     // Reihenfolge, in der sie erfasst wurden.
     async bewegungenZuTopf(topfId) {
-      return [...bewegungen.values()]
-        .filter((b) => b.topfId === topfId)
-        .sort((a, b) => (a.monat < b.monat ? -1 : a.monat > b.monat ? 1 : 0))
-        .map(kopie);
+      return nachMonat([...bewegungen.values()].filter((b) => b.topfId === topfId));
     },
 
-    // Die Bewegungen aller Töpfe (für die Ausgleiche eines Monats).
+    // Die Bewegungen aller Töpfe, sortiert wie bei bewegungenZuTopf (für
+    // die Ausgleiche eines Monats und die Rückzahlungen eines Topfs).
     async bewegungenAlle() {
-      return [...bewegungen.values()].map(kopie);
+      return nachMonat([...bewegungen.values()]);
     },
 
     // Eine Bewegung oder null, wenn es die ID nicht gibt.
@@ -280,6 +277,12 @@ function istGueltigesIst(betrag) {
     typeof betrag.waehrung === 'string' &&
     betrag.waehrung !== ''
   );
+}
+
+// Nach Monat sortierte Kopien; im selben Monat bleibt die Reihenfolge, in
+// der sie erfasst wurden (sort ist stabil).
+function nachMonat(liste) {
+  return liste.sort((a, b) => (a.monat < b.monat ? -1 : a.monat > b.monat ? 1 : 0)).map(kopie);
 }
 
 function kopie(wert) {

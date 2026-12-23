@@ -19,7 +19,7 @@ const { nichtGefunden, fehlerBehandeln } = require('./fehlerbehandlung');
 const { beitraegeRouten } = require('./beitraege-routen');
 const { toepfeRouten } = require('./toepfe-routen');
 const { gemeinsamerBeitrag } = require('./beitraege');
-const { ausgleicheIn, topfZusammenfassung } = require('./toepfe');
+const { ausgleicheIn, topfZusammenfassung, bewegungenFuerTopf } = require('./toepfe');
 
 // Sicherheits-Header für jede Antwort.
 // - Content-Security-Policy: Der Browser lädt nur Dateien von Fränkli selbst,
@@ -111,9 +111,11 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   }
 
   // Map postenId → { topf, zusammenfassung } für die Töpfe der Posten
-  // (Spec 006). Die Zusammenfassung gilt für den angezeigten Monat.
+  // (Spec 006). Die Zusammenfassung gilt für den angezeigten Monat. Der
+  // Stand zählt auch Rückzahlungen eines Topfs an andere Töpfe (Spec 006b).
   async function toepfeJePosten(posten, monat) {
     const toepfe = new Map();
+    const alle = await speicher.bewegungenAlle();
     for (const topf of await speicher.toepfeAlle()) {
       const p = posten.find((x) => x.id === topf.postenId);
       if (!p) continue;
@@ -121,7 +123,7 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
         topf,
         posten: p,
         ist: await speicher.istVerlauf(p.id),
-        bewegungen: await speicher.bewegungenZuTopf(topf.id),
+        bewegungen: bewegungenFuerTopf(topf.id, alle),
       };
       toepfe.set(p.id, { topf, zusammenfassung: topfZusammenfassung(daten, monat) });
     }

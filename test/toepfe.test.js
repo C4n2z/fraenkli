@@ -43,13 +43,17 @@ const topf = (felder = {}) => ({
   ...felder,
 });
 let naechsteId = 0;
-const bewegung = (monat, art, rappen, text = '') => ({
+// Entnahmen und Ausgleiche haben einen Schuldner (Spec 006b), ohne Angabe
+// das gemeinsame Konto.
+const KONTO_SCHULDNER = { art: 'konto', id: null, text: '' };
+const bewegung = (monat, art, rappen, text = '', schuldner = art === 'auszahlung' ? null : KONTO_SCHULDNER) => ({
   id: `b${(naechsteId += 1)}`,
   topfId: 't',
   monat,
   art,
   betrag: CHF(rappen),
   text,
+  schuldner,
 });
 const istMap = (eintraege) => new Map(eintraege.map(([monat, rappen]) => [monat, CHF(rappen)]));
 
@@ -179,6 +183,15 @@ test('Kriterium 9 und 11: Entnahme und Ausgleich bei der Kaution', () => {
   // Der Ausgleich zählt nur im Mai zu «verplant», der April bleibt.
   assert.deepEqual(ausgleicheIn([entnahme, ausgleich], '2027-05'), CHF(5000));
   assert.deepEqual(ausgleicheIn([entnahme, ausgleich], '2027-04'), CHF(0));
+});
+
+test('Kriterien 5 und 6: nur Rückzahlungen vom gemeinsamen Konto zählen zu «verplant»', () => {
+  const vomKonto = bewegung('2027-05', 'ausgleich', 5000);
+  const vonAlex = bewegung('2027-05', 'ausgleich', 3000, '', { art: 'person', id: 'p-alex', text: '' });
+  const vonAuto = bewegung('2027-05', 'ausgleich', 2000, '', { art: 'topf', id: 't-auto', text: '' });
+  const sonstiges = bewegung('2027-05', 'ausgleich', 1000, '', { art: 'sonstiges', id: null, text: 'Verein' });
+  assert.deepEqual(ausgleicheIn([vomKonto, vonAlex, vonAuto, sonstiges], '2027-05'), CHF(5000));
+  assert.deepEqual(ausgleicheIn([vonAlex, vonAuto, sonstiges], '2027-05'), CHF(0));
 });
 
 test('Kriterium 13: schon offene Schuld verändert den Stand nicht', () => {

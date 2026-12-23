@@ -39,8 +39,9 @@ const bewegung = (id, monat, art, rappen, text = '') => ({
   art,
   betrag: CHF(rappen),
   text,
-  // Eine Entnahme braucht einen Schuldner (Spec 006b), hier das gemeinsame Konto.
-  schuldner: art === 'entnahme' ? { art: 'konto', id: null, text: '' } : null,
+  // Entnahme und Ausgleich brauchen einen Schuldner (Spec 006b), hier das
+  // gemeinsame Konto.
+  schuldner: art === 'auszahlung' ? null : { art: 'konto', id: null, text: '' },
 });
 
 async function starteApp(t) {
@@ -204,7 +205,7 @@ test('«Topf bearbeiten»: Schuld darf nicht negativ werden', async (t) => {
   assert.equal(res.status, 400);
   assert.match(
     await res.text(),
-    /<p class="feld-fehler" id="fehler-startschuld">So wäre die Schuld negativ: Es sind schon CHF\u00a0100.00 zurückgezahlt.<\/p>/,
+    /<p class="feld-fehler" id="fehler-startschuld">So wäre die Schuld von Gemeinsames Konto negativ: Es sind schon CHF\u00a0100.00 zurückgezahlt.<\/p>/,
   );
   assert.deepEqual((await speicher.topfFinden('t-k')).startschuld, CHF(30000));
 });

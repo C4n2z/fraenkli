@@ -12,7 +12,7 @@ const { erstelleSpeicher } = require('../src/repository/speicher');
 const { monatsUebersicht } = require('../src/monatsansicht');
 const { NAME_MAX } = require('../src/budgetposten');
 const { gemeinsamerBeitrag } = require('../src/beitraege');
-const { topfZusammenfassung } = require('../src/toepfe');
+const { topfZusammenfassung, bewegungenFuerTopf, offeneSchulden } = require('../src/toepfe');
 const {
   HEUTE,
   MONAT,
@@ -143,8 +143,10 @@ test('Testdaten: Dezember 2027 hat einen Fehlbetrag und ist überschritten', asy
 test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', async () => {
   const speicher = await gefuellterSpeicher();
   const z = {};
+  const alle = await speicher.bewegungenAlle();
   for (const topf of await speicher.toepfeAlle()) {
-    const bewegungen = await speicher.bewegungenZuTopf(topf.id);
+    // Wie die App: mit den Rückzahlungen an andere Töpfe (Spec 006b).
+    const bewegungen = bewegungenFuerTopf(topf.id, alle);
     z[topf.name] = topfZusammenfassung(
       {
         topf,
@@ -164,23 +166,31 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
   assert.equal(z.Rechtsschutz.reicht.reicht, false);
   assert.equal(z.Rechtsschutz.minusMonat, null);
   assert.equal(z.Strom.minusMonat, '2026-11');
-  assert.deepEqual(z.Notgroschen.arten, ['entnahme', 'ausgleich']);
-  assert.ok(z.Notgroschen.schuld.rappen > 0);
-  assert.equal(z['Neues Velo'].prozent, 27);
+  assert.deepEqual(z.Notgroschen.arten, ['entnahme', 'entnahme', 'entnahme', 'ausgleich', 'ausgleich']);
+  // Spec 006b, Teil 2c: drei Schuldner-Arten offen (Konto, Topf, Sonstiges).
+  assert.deepEqual(z.Notgroschen.stand, { rappen: 86000, waehrung: 'CHF' });
+  assert.deepEqual(z.Notgroschen.schuld, { rappen: 24000, waehrung: 'CHF' });
+  const notgroschen = (await speicher.toepfeAlle()).find((t) => t.name === 'Notgroschen');
+  const offene = offeneSchulden(notgroschen, alle);
+  assert.deepEqual(offene.map((s) => [s.schuldner.art, s.betrag.rappen]), [['konto', 15000], ['topf', 5000], ['sonstiges', 4000]]);
+  // Neues Velo hat CHF 30.00 an Notgroschen zurückgezahlt.
+  assert.deepEqual(z['Neues Velo'].arten, ['ausgleich']);
+  assert.deepEqual(z['Neues Velo'].stand, { rappen: 52000, waehrung: 'CHF' });
+  assert.equal(z['Neues Velo'].prozent, 26);
   // Spec 006b, Teil 2b: schon offene Schuld mit Schuldner «Privat Alex».
   assert.deepEqual(z['Neues Velo'].schuld, { rappen: 10000, waehrung: 'CHF' });
   assert.equal(z.Zahnarzt.gestartet, false);
   assert.equal(z.Zahnarzt.stand, null);
 });
 
-test('Ansichten: 39 eindeutige Ansichten, 4 Grössen nach Spec, 156 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 39);
+test('Ansichten: 42 eindeutige Ansichten, 4 Grössen nach Spec, 168 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 42);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 156);
+  assert.equal(new Set(namen).size, 168);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });
@@ -265,8 +275,8 @@ test('Ansicht «ausleihen-fehler»: Hilfe und Sperre nennen dieselbe Zahl (Spec 
   });
   const body = await antwort.text();
   assert.equal(antwort.status, 400);
-  assert.match(body, /id="hilfe-betrag">Ab Dezember 2026 verfügbar: CHF 950.00.</);
-  assert.match(body, /id="fehler-betrag">Im Topf Notgroschen liegen Ende Dezember 2026 nur CHF 950.00. Fehlt ein Ist\?</);
+  assert.match(body, /id="hilfe-betrag">Ab Dezember 2026 verfügbar: CHF 860.00.</);
+  assert.match(body, /id="fehler-betrag">Im Topf Notgroschen liegen Ende Dezember 2026 nur CHF 860.00. Fehlt ein Ist\?</);
   assert.match(body, /id="fehler-schuldner">Bitte wählen, wer es zurückschuldet.</);
   assert.match(body, /href="\/monat\/2026-12\/ist">Ist eintragen/);
 });

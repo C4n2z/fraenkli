@@ -12,7 +12,27 @@ const { randomUUID } = require('node:crypto');
 const { betragLesen, betragFormatieren, WAEHRUNG } = require('./betrag');
 const { istGueltigerMonat, monatAnzeigen } = require('./monat');
 const { nameVergleichswert, hatRestStaende } = require('./budgetposten');
-const { BEWEGUNGSARTEN, interneSchuld, zuWenigImTopf } = require('./toepfe');
+const {
+  BEWEGUNGSARTEN,
+  zuWenigImTopf,
+  schuldJeSchuldner,
+  offeneSchulden,
+  schuldnerSchluessel,
+} = require('./toepfe');
+
+// Name eines Schuldners in der Oberfläche (Spec 006b): ein Topf mit seinem
+// Namen, eine Person als «Privat Alex», das Konto als «Gemeinsames Konto»,
+// «Sonstiges» als «Velo-Reparatur (Sonstiges)». Reiner Text, noch nicht
+// escaped (für Meldungen und Ansichten).
+// namen: { toepfe, personen } als Listen mit id und name
+function schuldnerName(schuldner, { toepfe = [], personen = [] } = {}) {
+  if (schuldner.art === 'konto') return 'Gemeinsames Konto';
+  if (schuldner.art === 'sonstiges') return `${schuldner.text} (Sonstiges)`;
+  const liste = schuldner.art === 'topf' ? toepfe : personen;
+  const gefunden = liste.find((x) => x.id === schuldner.id);
+  if (!gefunden) return 'Unbekannt';
+  return schuldner.art === 'person' ? `Privat ${gefunden.name}` : gefunden.name;
+}
 
 const TOPF_NAME_MAX = 30;
 const TEXT_MIN = 3;
@@ -122,13 +142,20 @@ function topfEingabePruefen(eingabe, { andere = [], personen = [], waehlbar = []
     werte.startschuldText = text;
   }
 
-  // Beim Ändern darf die Schuld nicht negativ werden (schon erfasste
-  // Ausgleiche zahlen einen Teil der Startschuld zurück).
-  if (topf && werte.startschuld && !fehler.startschuld) {
-    const ohneStart = interneSchuld({ ...topf, startschuld: { rappen: 0, waehrung: WAEHRUNG } }, bewegungen);
-    if (werte.startschuld.rappen + ohneStart.rappen < 0) {
-      const zurueck = { rappen: -ohneStart.rappen, waehrung: WAEHRUNG };
-      fehler.startschuld = `So wäre die Schuld negativ: Es sind schon ${betragFormatieren(zurueck)} zurückgezahlt.`;
+  // Beim Ändern darf die Schuld keines Schuldners negativ werden (schon
+  // erfasste Ausgleiche zahlen einen Teil der Startschuld zurück; Spec
+  // 006b, «Schuld pro Schuldner»).
+  const schuldnerOk = !fehler.startschuld && !fehler.startschuldner && !fehler.startschuldnerText;
+  if (topf && werte.startschuld && schuldnerOk) {
+    const neu = { ...topf, startschuld: werte.startschuld, startschuldner: werte.startschuldner };
+    const negativ = schuldJeSchuldner(neu, bewegungen).find((s) => s.betrag.rappen < 0);
+    if (negativ) {
+      const ohneStart = schuldJeSchuldner({ ...topf, startschuld: { rappen: 0, waehrung: WAEHRUNG } }, bewegungen);
+      const schluessel = schuldnerSchluessel(negativ.schuldner);
+      const netto = ohneStart.find((s) => schuldnerSchluessel(s.schuldner) === schluessel);
+      const zurueck = { rappen: -netto.betrag.rappen, waehrung: WAEHRUNG };
+      const name = schuldnerName(negativ.schuldner, { toepfe: andere, personen });
+      fehler.startschuld = `So wäre die Schuld von ${name} negativ: Es sind schon ${betragFormatieren(zurueck)} zurückgezahlt.`;
     }
   }
 
@@ -164,10 +191,13 @@ function topfFelder(werte, postenId) {
 // art:        'auszahlung', 'entnahme' oder 'ausgleich' (kommt aus der
 //             Route, nicht vom Benutzer; unbekannt ist ein Programmfehler)
 // eingabe:    { monat, betrag, text, schuldner, schuldnerText } als Texte;
-//             schuldner und schuldnerText zählen nur bei einer Entnahme
+//             schuldner zählt bei Entnahme («Wer schuldet es zurück?») und
+//             Ausgleich («Wer zahlt zurück?», ein Schuldner-Schlüssel),
+//             schuldnerText nur bei einer Entnahme
 // topf:       der Topf
 // bewegungen: die schon erfassten Bewegungen des Topfs
-// toepfe, personen: alle Töpfe und Personen, für «Wer schuldet es zurück?»
+// toepfe, personen: alle Töpfe und Personen, für die Auswahl und die Namen
+//             in Meldungen
 //
 // Ob genug im Topf liegt, prüft sperrePruefen (braucht Ist und Monat).
 function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = [], personen = [] }) {
@@ -191,11 +221,24 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = 
   if (gelesen.fehler) fehler.betrag = gelesen.fehler;
   werte.betrag = gelesen.betrag;
 
-  // Ein Ausgleich höchstens so gross wie die offene Schuld.
-  if (art === 'ausgleich' && werte.betrag) {
-    const offen = interneSchuld(topf, bewegungen);
-    if (werte.betrag.rappen > offen.rappen) {
-      fehler.betrag = `Offen sind nur ${betragFormatieren(offen)}.`;
+  // Wer zahlt zurück? Nur ein Schuldner mit offener Schuld (Kriterium 10).
+  // Die Auswahl schickt den Schuldner-Schlüssel; gespeichert wird der
+  // Schuldner, wie er bei der Schuld steht. Der Betrag ist höchstens seine
+  // offene Schuld.
+  werte.schuldner = null;
+  if (art === 'ausgleich') {
+    const gefunden =
+      typeof eingabe.schuldner === 'string'
+        ? offeneSchulden(topf, bewegungen).find((s) => schuldnerSchluessel(s.schuldner) === eingabe.schuldner)
+        : undefined;
+    if (!gefunden) {
+      fehler.schuldner = 'Bitte wählen, wer zurückzahlt.';
+    } else {
+      werte.schuldner = gefunden.schuldner;
+      if (werte.betrag && werte.betrag.rappen > gefunden.betrag.rappen) {
+        const name = schuldnerName(gefunden.schuldner, { toepfe, personen });
+        fehler.betrag = `${name} schuldet nur noch ${betragFormatieren(gefunden.betrag)}.`;
+      }
     }
   }
 
@@ -208,8 +251,7 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = 
   if (meldung) fehler.text = meldung;
   werte.text = text;
 
-  // Wer schuldet es zurück? Nur bei einer Entnahme, dort Pflicht.
-  werte.schuldner = null;
+  // Wer schuldet es zurück? Bei einer Entnahme Pflicht.
   if (art === 'entnahme') {
     const gelesen = schuldnerLesen(eingabe.schuldner, eingabe.schuldnerText, { topf, toepfe, personen });
     Object.assign(fehler, gelesen.fehler);
@@ -261,14 +303,23 @@ function schuldnerLesen(auswahl, text, { topf, toepfe = [], personen = [] }) {
 //
 // werte: geprüfte Werte aus bewegungEingabePruefen (Monat und Betrag ohne
 //        Fehler)
-// daten: { topf, ist, bewegungen } mit allen Bewegungen, die den Stand des
-//        Topfs betreffen (bewegungenFuerTopf)
+// daten: { topf, ist, bewegungen } des Topfs, dessen Stand sinkt, mit allen
+//        Bewegungen, die ihn betreffen (bewegungenFuerTopf)
 // heute: aktueller Monat
+// topfId: der Topf, bei dem die Bewegung erfasst wird. Meist derselbe wie
+//        daten.topf; zahlt ein anderer Topf zurück, ist daten der zahlende
+//        Topf (Kriterium 4).
 //
 // Rückgabe: null, wenn es reicht. Sonst { meldung, monat }: die Meldung am
 // Feld Betrag und der Monat für den Link «Ist eintragen ›».
-function sperrePruefen(werte, daten, heute) {
-  const neue = { topfId: daten.topf.id, monat: werte.monat, art: werte.art, betrag: werte.betrag };
+function sperrePruefen(werte, daten, heute, topfId = daten.topf.id) {
+  const neue = {
+    topfId,
+    monat: werte.monat,
+    art: werte.art,
+    betrag: werte.betrag,
+    schuldner: werte.schuldner ?? null,
+  };
   const zuWenig = zuWenigImTopf(daten, neue, heute);
   if (!zuWenig) return null;
   const wo = `Im Topf ${daten.topf.name} liegen Ende ${monatAnzeigen(zuWenig.monat)}`;
@@ -281,8 +332,8 @@ function sperrePruefen(werte, daten, heute) {
   };
 }
 
-// Legt eine neue Bewegung aus geprüften Werten an. Einen Schuldner hat nur
-// eine Entnahme (Spec 006b); sonst ist er null.
+// Legt eine neue Bewegung aus geprüften Werten an. Einen Schuldner haben
+// Entnahme und Ausgleich (Spec 006b); bei einer Auszahlung ist er null.
 function neueBewegung(topfId, werte) {
   return {
     id: randomUUID(),
@@ -295,12 +346,13 @@ function neueBewegung(topfId, werte) {
   };
 }
 
-// Lässt sich die Bewegung löschen? Nein, wenn die interne Schuld danach
-// negativ wäre (zum Beispiel eine Entnahme, zu der schon ein Ausgleich
-// erfasst ist). bewegungen: alle Bewegungen des Topfs, mit dieser.
+// Lässt sich die Bewegung löschen? Nein, wenn die Schuld eines Schuldners
+// danach negativ wäre (zum Beispiel eine Entnahme, zu der dieser Schuldner
+// schon zurückgezahlt hat; Spec 006b, «Löschen»). Ein Ausgleich lässt sich
+// immer löschen. bewegungen: alle Bewegungen des Topfs, mit dieser.
 function bewegungLoeschbar(topf, bewegungen, bewegungId) {
   const uebrig = bewegungen.filter((b) => b.id !== bewegungId);
-  return interneSchuld(topf, uebrig).rappen >= 0;
+  return schuldJeSchuldner(topf, uebrig).every((s) => s.betrag.rappen >= 0);
 }
 
 function fruehesterMonat(bewegungen) {
@@ -340,4 +392,5 @@ module.exports = {
   sperrePruefen,
   neueBewegung,
   bewegungLoeschbar,
+  schuldnerName,
 };

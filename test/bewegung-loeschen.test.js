@@ -38,8 +38,9 @@ const bewegung = (id, topfId, monat, art, rappen, text = '') => ({
   art,
   betrag: CHF(rappen),
   text,
-  // Eine Entnahme braucht einen Schuldner (Spec 006b), hier das gemeinsame Konto.
-  schuldner: art === 'entnahme' ? { art: 'konto', id: null, text: '' } : null,
+  // Entnahme und Ausgleich brauchen einen Schuldner (Spec 006b), hier das
+  // gemeinsame Konto.
+  schuldner: art === 'auszahlung' ? null : { art: 'konto', id: null, text: '' },
 });
 
 // Topf «Kaution» mit Entnahme CHF 200.00 (April) und Ausgleich CHF 50.00
@@ -84,7 +85,7 @@ test('Detailseite: «Löschen ›» je Bewegung mit Vorlese-Text, die Startschul
   );
   assert.match(
     body,
-    /href="\/toepfe\/t-k\/bewegungen\/b-aus\/loeschen"><span class="nur-vorlesen">Zurückgezahlt Mai 2027 <\/span>Löschen/,
+    /href="\/toepfe\/t-k\/bewegungen\/b-aus\/loeschen"><span class="nur-vorlesen">Zurückgezahlt von Gemeinsames Konto Mai 2027 <\/span>Löschen/,
   );
   // Nur die Bewegungen haben einen Link, die Zeile selbst ist keiner.
   assert.equal(body.match(/link-bewegung/g).length, 2);
@@ -103,7 +104,7 @@ test('Bewegung löschen: Bestätigung, erst POST löscht, Stand stimmt danach (K
   assert.match(body, /<h1>Bewegung löschen\?<\/h1>\s*<p class="kopf-nebeninfo">Kaution<\/p>/);
   assert.match(
     body,
-    /<p>Zurückgezahlt, Mai 2027, über <span class="neben-teil">CHF\u00a050.00<\/span> wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.<\/p>/,
+    /<p>Zurückgezahlt von Gemeinsames Konto, Mai 2027, über <span class="neben-teil">CHF\u00a050.00<\/span> wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.<\/p>/,
   );
   assert.match(
     body,

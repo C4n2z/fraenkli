@@ -44,8 +44,9 @@ const bewegung = (id, topfId, monat, art, rappen, text = '') => ({
   art,
   betrag: CHF(rappen),
   text,
-  // Eine Entnahme braucht einen Schuldner (Spec 006b), hier das gemeinsame Konto.
-  schuldner: art === 'entnahme' ? { art: 'konto', id: null, text: '' } : null,
+  // Entnahme und Ausgleich brauchen einen Schuldner (Spec 006b), hier das
+  // gemeinsame Konto.
+  schuldner: art === 'auszahlung' ? null : { art: 'konto', id: null, text: '' },
 });
 
 async function starteApp(t, { rsName = 'Rechtsschutz' } = {}) {

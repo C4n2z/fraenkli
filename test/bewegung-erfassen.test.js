@@ -69,6 +69,9 @@ const standIm = (body) => body.match(/<p class="kopf-zahl">([^<]*)<\/p>/)[1];
 const schuldIm = (body) => body.match(/<span>Interne Schuld<\/span> <span class="betrag">([^<]*)<\/span>/)?.[1];
 // Schuldner «Gemeinsames Konto» für Entnahmen, die das nicht selbst prüfen.
 const KONTO = { schuldner: 'konto' };
+// Die Zeile «Beiträge · verplant · Rest» der Monatsansicht Mai 2027.
+const budgetZeile = async (baseUrl) =>
+  (await seite(baseUrl, '/monat/2027-05')).body.match(/<p class="kopf-budget">.*<\/p>/)[0];
 
 test('Ausleihen: Formular mit Erklärung, Monat ab Start und Pflicht-Begründung', async (t) => {
   const { baseUrl } = await starteApp(t);
@@ -296,10 +299,10 @@ test('Ausleihen ohne Begründung oder mit 2 Zeichen: Meldung am Feld, nichts ges
   assert.deepEqual(await speicher.bewegungenZuTopf('t-k'), []);
 });
 
-test('Zurückzahlen: Hilfe «Offen sind …», Stand und Schuld danach; zu viel → Meldung (Kriterien 11, 12)', async (t) => {
+test('Zurückzahlen: Hilfe «Höchstens …», Stand und Schuld danach; zu viel → Meldung (Kriterien 10, 11, 12)', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
   await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'Waschmaschine repariert', ...KONTO });
-  await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '50', text: '' });
+  await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '50', text: '', ...KONTO });
   let detail = (await seite(baseUrl, '/toepfe/t-k')).body;
   assert.equal(standIm(detail), 'CHF\u00a0850.00');
   assert.equal(schuldIm(detail), 'CHF\u00a0150.00');
@@ -308,12 +311,18 @@ test('Zurückzahlen: Hilfe «Offen sind …», Stand und Schuld danach; zu viel 
   assert.match(formular, /<h1>Zurückzahlen<\/h1>/);
   assert.match(formular, /<p class="nebentext">Geld kommt zurück in den Topf. Die Schuld wird kleiner.<\/p>/);
   assert.match(formular, /aria-describedby="hilfe-betrag"/);
-  assert.match(formular, /<p class="hilfe" id="hilfe-betrag">Offen sind CHF\u00a0150.00.<\/p>/);
+  // Nur ein Schuldner: vorgew\u00e4hlt, und die Hilfe nennt seinen Betrag.
+  assert.match(formular, /<label for="feld-schuldner">Wer zahlt zur\u00fcck\?<\/label>/);
+  assert.match(formular, /<option value="konto" selected>Gemeinsames Konto \u00b7 offen CHF\u00a0150.00<\/option>/);
+  assert.match(formular, /<p class="hilfe" id="hilfe-betrag">H\u00f6chstens CHF\u00a0150.00.<\/p>/);
   assert.match(formular, /<label for="feld-text">Notiz \(optional\)<\/label>/);
 
-  const zuViel = await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '200' });
+  const zuViel = await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '200', ...KONTO });
   assert.equal(zuViel.res.status, 400);
-  assert.match(zuViel.body, /<p class="feld-fehler" id="fehler-betrag">Offen sind nur CHF\u00a0150.00.<\/p>/);
+  assert.match(zuViel.body, /<p class="feld-fehler" id="fehler-betrag">Gemeinsames Konto schuldet nur noch CHF\u00a0150.00.<\/p>/);
+  const ohne = await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '10' });
+  assert.equal(ohne.res.status, 400);
+  assert.match(ohne.body, /<p class="feld-fehler" id="fehler-schuldner">Bitte w\u00e4hlen, wer zur\u00fcckzahlt.<\/p>/);
   assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 2);
   detail = (await seite(baseUrl, '/toepfe/t-k')).body;
   assert.equal(schuldIm(detail), 'CHF\u00a0150.00');
@@ -330,11 +339,77 @@ test('Ausgleich bei schon offener Schuld beim Start (Kriterium 13)', async (t) =
       startschuldText: 'Möbel vorgestreckt',
     }),
   );
-  const { res } = await senden(baseUrl, '/toepfe/t-r/ausgleich', { monat: '2027-05', betrag: '100' });
+  const { res } = await senden(baseUrl, '/toepfe/t-r/ausgleich', { monat: '2027-05', betrag: '100', ...KONTO });
   assert.equal(res.status, 303);
   const detail = (await seite(baseUrl, '/toepfe/t-r')).body;
   assert.equal(standIm(detail), 'CHF\u00a0600.00');
   assert.equal(schuldIm(detail), 'CHF\u00a0200.00');
+});
+
+test('Zur\u00fcckzahlen durch einen anderen Topf: Gl\u00e4ubiger steigt, Zahler sinkt, Budget gleich; L\u00f6schen hebt es auf (Kriterien 3, 12)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-r', 'R\u00fccklagen', RUECKLAGEN.id, { startbetrag: CHF(15000) }));
+  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'Bremsen', schuldner: 'topf:t-r' });
+  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '30', text: 'Kino', schuldner: 'person:p-alex' });
+  const budgetVorher = await budgetZeile(baseUrl);
+
+  // Zwei Schuldner: keiner vorgew\u00e4hlt, beide mit Betrag.
+  const formular = (await seite(baseUrl, '/toepfe/t-k/ausgleich/neu')).body;
+  assert.match(formular, /<option value="" selected>Bitte w\u00e4hlen<\/option>/);
+  assert.match(formular, /<option value="topf:t-r">R\u00fccklagen \u00b7 offen CHF\u00a0200.00<\/option>/);
+  assert.match(formular, /<option value="person:p-alex">Privat Alex \u00b7 offen CHF\u00a030.00<\/option>/);
+  assert.match(formular, /<p class="hilfe" id="hilfe-betrag">H\u00f6chstens der offene Betrag aus der Auswahl oben.<\/p>/);
+
+  const { res } = await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '150', schuldner: 'topf:t-r' });
+  assert.equal(res.status, 303);
+  const kaution = (await seite(baseUrl, '/toepfe/t-k')).body;
+  assert.equal(standIm(kaution), 'CHF\u00a0920.00');
+  assert.equal(schuldIm(kaution), 'CHF\u00a080.00');
+  assert.match(kaution, /<span class="neben-teil">von R\u00fccklagen<\/span>/);
+  const ruecklagen = (await seite(baseUrl, '/toepfe/t-r')).body;
+  assert.equal(standIm(ruecklagen), 'CHF\u00a00.00');
+  // Beim Zahler: Zeile mit Ziel, \u00abL\u00f6schen \u203a\u00bb f\u00fchrt zum Gl\u00e4ubiger; keine
+  // eigene Schuld-Zeile.
+  assert.match(ruecklagen, /Mai 2027 \u00b7 Zur\u00fcckgezahlt an Kaution/);
+  assert.match(ruecklagen, /Zur\u00fcckgezahlt an Kaution CHF\u00a0150.00/);
+  const [ausgleich] = (await speicher.bewegungenZuTopf('t-k')).filter((b) => b.art === 'ausgleich');
+  assert.match(ruecklagen, new RegExp(`href="/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen"`));
+  assert.equal(schuldIm(ruecklagen), undefined);
+  // Das Monatsbudget bleibt gleich (kein gemeinsames Konto).
+  assert.equal(await budgetZeile(baseUrl), budgetVorher);
+
+  // Kriterium 12: Ausgleich l\u00f6schen \u2192 Stand des Zahlers und Schuld steigen wieder.
+  const bestaetigung = (await seite(baseUrl, `/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen`)).body;
+  assert.match(bestaetigung, /Zur\u00fcckgezahlt von R\u00fccklagen, Mai 2027, \u00fcber/);
+  await senden(baseUrl, `/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen`, {});
+  assert.equal(standIm((await seite(baseUrl, '/toepfe/t-r')).body), 'CHF\u00a0150.00');
+  assert.equal(schuldIm((await seite(baseUrl, '/toepfe/t-k')).body), 'CHF\u00a0230.00');
+});
+
+test('Zur\u00fcckzahlen: Zahlender Topf hat zu wenig \u2192 nichts gespeichert, Meldung mit Ausweg (Kriterien 4, 15)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-r', 'R\u00fccklagen', RUECKLAGEN.id, { startbetrag: CHF(0) }));
+  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'Bremsen', schuldner: 'topf:t-r' });
+  const { res, body } = await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-04', betrag: '100', schuldner: 'topf:t-r' });
+  assert.equal(res.status, 400);
+  assert.match(body, /<p class="feld-fehler" id="fehler-betrag">Im Topf R\u00fccklagen liegen Ende April 2027 nur CHF\u00a00.00. Fehlt ein Ist\?<\/p>/);
+  assert.match(body, /href="\/monat\/2027-04\/ist">Ist eintragen/);
+  assert.match(body, /<option value="topf:t-r" selected>/);
+  assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 1);
+});
+
+test('Zur\u00fcckzahlen: Konto z\u00e4hlt zu \u00abverplant\u00bb, Privat Alex nicht (Kriterien 5, 6)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '100', text: 'M\u00f6bel', ...KONTO });
+  await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '100', text: 'Kino', schuldner: 'person:p-alex' });
+  const vorher = await budgetZeile(baseUrl);
+  // Soll von Kaution und R\u00fccklagen: CHF 60.00.
+  assert.match(vorher, /verplant CHF\u00a060.00/);
+  await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '40', schuldner: 'person:p-alex' });
+  assert.equal(await budgetZeile(baseUrl), vorher);
+  await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '50', ...KONTO });
+  assert.match(await budgetZeile(baseUrl), /verplant CHF\u00a0110.00/);
+  assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 4);
 });
 
 test('Ausgleich ohne offene Schuld: Hinweis statt Formular, POST abgelehnt', async (t) => {

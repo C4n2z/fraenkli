@@ -25,7 +25,7 @@ const {
 const {
   topfZusammenfassung,
   letzterVerlauf,
-  interneSchuld,
+  offeneSchulden,
   bewegungenFuerTopf,
   verfuegbarAb,
   BEWEGUNGSARTEN,
@@ -67,13 +67,19 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
   const router = express.Router();
   const heute = () => aktuellerMonat(jetzt());
 
+  // Alle Bewegungen, die den Stand eines Topfs betreffen: seine eigenen
+  // und seine Rückzahlungen an andere Töpfe (Spec 006b), nach Monat.
+  async function bewegungenDesTopfs(topf) {
+    return bewegungenFuerTopf(topf.id, await speicher.bewegungenAlle());
+  }
+
   // Ein Topf mit Posten, Ist und Bewegungen.
   async function topfDaten(topf) {
     return {
       topf,
       posten: await speicher.postenFinden(topf.postenId),
       ist: await speicher.istVerlauf(topf.postenId),
-      bewegungen: await speicher.bewegungenZuTopf(topf.id),
+      bewegungen: await bewegungenDesTopfs(topf),
     };
   }
 
@@ -186,12 +192,25 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       toepfe: await speicher.toepfeAlle(),
       personen: await speicher.personenAlle(),
       eigene: await speicher.bewegungenZuTopf(topf.id),
-      stand: {
-        topf,
-        ist: await speicher.istVerlauf(topf.postenId),
-        bewegungen: bewegungenFuerTopf(topf.id, await speicher.bewegungenAlle()),
-      },
+      stand: await standDaten(topf),
     };
+  }
+
+  // Topf mit Ist und allen Bewegungen, die seinen Stand betreffen (für
+  // Sperre und Hilfe am Betrag).
+  async function standDaten(topf) {
+    return { topf, ist: await speicher.istVerlauf(topf.postenId), bewegungen: await bewegungenDesTopfs(topf) };
+  }
+
+  // Sperre gegen Minus für eine neue Bewegung. Zahlt ein anderer Topf
+  // zurück, sinkt dessen Stand: dann gilt die Sperre für ihn (Kriterium 4).
+  // Ein anderer Schuldner legt nur Geld hinein, dann gibt es keine Sperre.
+  async function sperreFuer(werte, topf, kontext) {
+    if (werte.art !== 'ausgleich') return sperrePruefen(werte, kontext.stand, heute());
+    if (werte.schuldner?.art !== 'topf') return null;
+    const zahlender = await speicher.topfFinden(werte.schuldner.id);
+    if (!zahlender) return null;
+    return sperrePruefen(werte, await standDaten(zahlender), heute(), topf.id);
   }
 
   // Hilfe «Ab Dezember 2026 verfügbar: …» für Arten, die Geld herausnehmen.
@@ -223,7 +242,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
           topf,
           art,
           heute: heute(),
-          offen: interneSchuld(topf, kontext.eigene),
+          offene: offeneSchulden(topf, kontext.eigene),
           vorgabe,
           verfuegbar: verfuegbarFuer(art, kontext, formularMonat(req.query.monat, topf)),
           toepfe: kontext.toepfe,
@@ -253,8 +272,10 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
         personen: kontext.personen,
       });
       let sperre = null;
-      if (!fehler.monat && !fehler.betrag) {
-        sperre = sperrePruefen(werte, kontext.stand, heute());
+      // Beim Zurückzahlen hängt die Sperre davon ab, wer zahlt.
+      const zahlerUnklar = art === 'ausgleich' && fehler.schuldner;
+      if (!fehler.monat && !fehler.betrag && !zahlerUnklar) {
+        sperre = await sperreFuer(werte, topf, kontext);
         if (sperre) fehler.betrag = sperre.meldung;
       }
       if (Object.keys(fehler).length > 0) {
@@ -268,7 +289,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
               eingabe,
               fehler,
               heute: heute(),
-              offen: interneSchuld(topf, kontext.eigene),
+              offene: offeneSchulden(topf, kontext.eigene),
               verfuegbar: verfuegbarFuer(art, kontext, formularMonat(eingabe.monat, topf)),
               sperre: sperre ? sperre.monat : null,
               toepfe: kontext.toepfe,
@@ -289,7 +310,12 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     const bewegungen = await speicher.bewegungenZuTopf(topf.id);
     const bewegung = bewegungen.find((b) => b.id === req.params.bewegungId);
     if (!bewegung) return null;
-    return { topf, bewegung, loeschbar: bewegungLoeschbar(topf, bewegungen, bewegung.id) };
+    return {
+      topf,
+      bewegung,
+      loeschbar: bewegungLoeschbar(topf, bewegungen, bewegung.id),
+      ...(await schuldnerNamen()),
+    };
   }
 
   // Bestätigungsseite. Ein GET löscht nie etwas.
