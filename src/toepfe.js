@@ -119,9 +119,9 @@ const VERLAUF_MONATE = 12;
 //            Ohne alle nur die letzten 12 Monate bis heute (und spätere).
 //   aeltere: es gibt ältere Monate, die nicht gezeigt werden
 //   ganz:    der Startmonat ist sichtbar (oder der Topf startet erst)
-// Startet der Topf erst nach heute, ist monate leer.
+// Startet der Topf erst nach heute, stehen nur Monate mit Ist oder
+// Bewegung darin (oft keine).
 function verlaufFuerSeite(topf, ist, bewegungen, heute, alle = false) {
-  if (topf.startMonat > heute) return { monate: [], aeltere: false, ganz: true };
   const ab = monatVerschieben(heute, -(VERLAUF_MONATE - 1));
   const aeltere = !alle && topf.startMonat < ab;
   const monate = standVerlauf(topf, ist, bewegungen, pruefenBis(topf, ist, bewegungen, heute))

@@ -345,6 +345,15 @@ test('verlaufFuerSeite: spätere Monate nur mit Bewegung oder Ist, leer vor dem 
   });
 });
 
+test('verlaufFuerSeite: Topf startet später, eine schon erfasste Bewegung steht trotzdem darin', () => {
+  const spaeter = topf({ startMonat: '2027-02', startbetrag: CHF(5000) });
+  const { monate, aeltere, ganz } = verlaufFuerSeite(spaeter, OHNE_IST, [bewegung('2027-03', 'auszahlung', 500)], '2026-12');
+  assert.deepEqual(monate.map((z) => z.monat), ['2027-03']);
+  assert.deepEqual(monate[0].stand, CHF(4500));
+  assert.equal(aeltere, false);
+  assert.equal(ganz, true);
+});
+
 // Spec 006, Teil 5a: fällig und bezahlt (Ergänzung von Can, 23.12.2026).
 test('topfZusammenfassung: fällig im März, nach der Auszahlung bezahlt', () => {
   const daten = (bewegungen) => ({ topf: topf(), posten: RECHTSSCHUTZ, ist: OHNE_IST, bewegungen });
