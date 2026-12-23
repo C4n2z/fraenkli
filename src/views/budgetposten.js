@@ -7,7 +7,13 @@ const { escapeHtml } = require('./html');
 const { seite } = require('./layout');
 const { betragFormatieren } = require('../betrag');
 const { MONATSNAMEN, monatAnzeigen, monatVerschieben, istGueltigerMonat } = require('../monat');
-const { geltenderSollStand, geplanteAenderungen, NAME_MAX } = require('../budgetposten');
+const {
+  geltenderSollStand,
+  geplanteAenderungen,
+  monatsanteil,
+  naechsteFaelligkeit,
+  NAME_MAX,
+} = require('../budgetposten');
 
 // Adresse eines Postens. Die ID wird für die Adresse kodiert und danach
 // escaped, weil die Adresse in einem HTML-Attribut steht.
@@ -25,35 +31,51 @@ function betragFuerEingabe(betrag) {
 const MONATE_ZURUECK = 12;
 const MONATE_VORAUS = 24;
 
-// Wie oft ein Soll-Stand anfällt, in Alltagssprache.
-// Die Texte für «Alle 3 Monate» und «Alle 6 Monate» sind vorläufig: Das
-// Formular bietet diese Rhythmen noch nicht an, und die Postenliste wird in
-// Spec 004, Teil 2, neu beschriftet.
-const ZYKLUS_TEXT = {
-  quartal: 'Alle 3 Monate',
-  halbjahr: 'Alle 6 Monate',
-  jaehrlich: 'Einmal im Jahr',
-};
+// Die Rhythmen in der Reihenfolge des Formulars (Spec 004).
+// knopf: Text am Radioknopf und am Anfang einer Zeile
+// text:  im Satz, klein geschrieben («CHF 240.00 jährlich»)
+const RHYTHMEN = [
+  { wert: 'monatlich', knopf: 'Monatlich', text: 'monatlich' },
+  { wert: 'quartal', knopf: 'Alle 3 Monate', text: 'alle 3 Monate' },
+  { wert: 'halbjahr', knopf: 'Alle 6 Monate', text: 'alle 6 Monate' },
+  { wert: 'jaehrlich', knopf: 'Jährlich', text: 'jährlich' },
+];
 
-function zyklusText(stand) {
-  if (stand.zyklus === 'monatlich') return 'Jeden Monat';
-  return `${ZYKLUS_TEXT[stand.zyklus]}, fällig im ${MONATSNAMEN[stand.faelligkeitsmonat - 1]}`;
+function rhythmus(zyklus) {
+  const gefunden = RHYTHMEN.find((r) => r.wert === zyklus);
+  if (!gefunden) throw new RangeError('Unbekannter Rhythmus');
+  return gefunden;
 }
 
-// Betrag eines geplanten Soll-Stands. Ändert sich mit ihm auch der
-// Rhythmus oder der Fälligkeitsmonat, steht das dahinter in Klammern, damit
-// die Änderung erkennbar ist: «CHF 1'500.00 (Einmal im Jahr, fällig im März)».
-// vorher: der Soll-Stand davor
-function geplantText(stand, vorher) {
-  const betrag = betragFormatieren(stand.betrag);
-  const gleicherRhythmus =
-    stand.zyklus === vorher.zyklus && stand.faelligkeitsmonat === vorher.faelligkeitsmonat;
-  return gleicherRhythmus ? betrag : `${betrag} (${zyklusText(stand)})`;
+// Ein ganzer Soll-Stand als Satzteil, für «Ab April 2027: …» in der Liste
+// und «Schon geplant: …» im Formular. Beispiele:
+//   «CHF 20.00 monatlich»
+//   «CHF 240.00 jährlich, fällig im März, monatlich ansparen»
+//   «CHF 1'200.00 jährlich, fällig im März, ohne Ansparen»
+function sollStandText(stand) {
+  const teile = [`${betragFormatieren(stand.betrag)} ${rhythmus(stand.zyklus).text}`];
+  if (stand.zyklus !== 'monatlich') {
+    teile.push(`fällig im ${MONATSNAMEN[stand.faelligkeitsmonat - 1]}`);
+    teile.push(stand.ansparen ? 'monatlich ansparen' : 'ohne Ansparen');
+  }
+  return teile.join(', ');
 }
 
-// Geplante Soll-Stände mit ihrem Vorgänger, für geplantText.
-function mitVorgaenger(geplant, erster) {
-  return geplant.map((stand, i) => ({ stand, vorher: i === 0 ? erster : geplant[i - 1] }));
+// Teile der ersten Nebenzeile in der Postenliste: Rhythmus, Monatsanteil
+// oder «ohne Ansparen», nächste Fälligkeit ab dem Monat. Bei monatlich nur
+// der Rhythmus.
+// Beispiel: ['Jährlich', 'CHF 20.00 pro Monat', 'fällig im März 2027']
+function rhythmusTeile(posten, stand, monat) {
+  const teile = [rhythmus(stand.zyklus).knopf];
+  if (stand.zyklus === 'monatlich') return teile;
+  teile.push(
+    stand.ansparen
+      ? `${betragFormatieren(monatsanteil(stand.betrag, stand.zyklus))} pro Monat`
+      : 'ohne Ansparen',
+  );
+  const faellig = naechsteFaelligkeit(posten, monat);
+  if (faellig) teile.push(`fällig im ${monatAnzeigen(faellig)}`);
+  return teile;
 }
 
 // Erstes Zeichen des Namens als Kreis-Buchstabe. Array.from, damit auch ein
@@ -69,22 +91,31 @@ function postenZeile(posten, monat) {
   let stand = geltenderSollStand(posten, monat);
   let geplant = geplanteAenderungen(posten, monat);
   let start = null;
+  let ab = monat;
 
   if (stand === null) {
     stand = geplant[0];
+    ab = stand.abMonat;
     start = `Startet im ${monatAnzeigen(stand.abMonat)}`;
     geplant = geplant.slice(1);
   }
   const { betrag } = stand;
-  const nebenzeilen = [zyklusText(stand)];
+  // Erste Nebenzeile: jeder Teil bleibt ganz (CSS: kein Umbruch darin),
+  // umgebrochen wird nur an den Trennpunkten.
+  const teile = rhythmusTeile(posten, stand, ab)
+    .map((text) => `<span class="neben-teil">${escapeHtml(text)}</span>`)
+    .join(' · ');
+  const nebenzeilen = [];
   if (start) nebenzeilen.push(start);
-  for (const { stand: s, vorher } of mitVorgaenger(geplant, stand)) {
-    nebenzeilen.push(`Ab ${monatAnzeigen(s.abMonat)}: ${geplantText(s, vorher)}`);
+  for (const s of geplant) {
+    nebenzeilen.push(`Ab ${monatAnzeigen(s.abMonat)}: ${sollStandText(s)}`);
   }
 
-  const neben = nebenzeilen
-    .map((text) => `\n          <span class="posten-neben">${escapeHtml(text)}</span>`)
-    .join('');
+  const neben =
+    `\n          <span class="posten-neben">${teile}</span>` +
+    nebenzeilen
+      .map((text) => `\n          <span class="posten-neben">${escapeHtml(text)}</span>`)
+      .join('');
   return `      <li class="posten">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(posten.name))}</span>
         <span class="posten-text">
@@ -114,8 +145,8 @@ ${posten.map((p) => postenZeile(p, monat)).join('\n')}
 // Elements, zu dem der Link in der Fehlerbox springt.
 const FELDER = [
   { name: 'name', ziel: 'feld-name', text: 'Name' },
-  { name: 'betrag', ziel: 'feld-betrag', text: 'Geplanter Betrag in CHF' },
   { name: 'zyklus', ziel: 'zyklus-monatlich', text: 'Wie oft?' },
+  { name: 'betrag', ziel: 'feld-betrag', text: 'Betrag in CHF' },
   { name: 'faelligkeitsmonat', ziel: 'feld-faelligkeitsmonat', text: 'Fällig im' },
   { name: 'abMonat', ziel: 'feld-abMonat', text: 'Gilt ab' },
 ];
@@ -190,13 +221,17 @@ function faelligOptionen(gewaehlt) {
 // abText, abHilfe: Beschriftung und Hilfetext für «Gilt ab» (feste Texte)
 // geplant: Hinweis auf schon geplante Soll-Änderungen oder ''
 function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, geplant = '' }) {
-  const zyklus = eingabe.zyklus === 'jaehrlich' ? 'jaehrlich' : 'monatlich';
+  // Ohne gültigen Rhythmus ist «Monatlich» gewählt (wie bisher).
+  const zyklus = RHYTHMEN.some((r) => r.wert === eingabe.zyklus) ? eingabe.zyklus : 'monatlich';
   const abMonat = textWert(eingabe.abMonat);
-  const radio = (wert, text) =>
-    `\n        <label class="auswahl"><input type="radio" name="zyklus" id="zyklus-${wert}" value="${wert}"${
-      zyklus === wert ? ' checked' : ''
-    }${ariaAttribute('zyklus', fehler)}> ${text}</label>`;
-  const betragHilfen = geplant ? 'hilfe-betrag hilfe-geplant' : 'hilfe-betrag';
+  const radios = RHYTHMEN.map(
+    (r) =>
+      `\n        <label class="auswahl"><input type="radio" name="zyklus" id="zyklus-${r.wert}" value="${r.wert}"${
+        zyklus === r.wert ? ' checked' : ''
+      }${ariaAttribute('zyklus', fehler)}> ${r.knopf}</label>`,
+  ).join('');
+  const ansparen = eingabe.ansparen === 'ja' ? ' checked' : '';
+  const abHilfen = geplant ? 'hilfe-abMonat hilfe-geplant' : 'hilfe-abMonat';
   const geplantHtml = geplant
     ? `\n        <p class="hilfe" id="hilfe-geplant">${escapeHtml(geplant)}</p>`
     : '';
@@ -206,25 +241,31 @@ function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, gepla
         <label for="feld-name">Name</label>
         <input type="text" id="feld-name" name="name" maxlength="${NAME_MAX}" autocomplete="off" value="${escapeHtml(textWert(eingabe.name))}"${ariaAttribute('name', fehler)}>${feldFehler('name', fehler)}
       </div>
-      <div class="feld">
-        <label for="feld-betrag">Geplanter Betrag in CHF</label>
-        <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${escapeHtml(textWert(eingabe.betrag))}"${ariaAttribute('betrag', fehler, betragHilfen)}>
-        <p class="hilfe" id="hilfe-betrag">z. B. 1'250.50</p>${geplantHtml}${feldFehler('betrag', fehler)}
-      </div>
       <fieldset class="feld">
-        <legend>Wie oft?</legend>${radio('monatlich', 'Jeden Monat')}${radio('jaehrlich', 'Einmal im Jahr')}${feldFehler('zyklus', fehler)}
+        <legend>Wie oft?</legend>${radios}${feldFehler('zyklus', fehler)}
       </fieldset>
-      <div class="feld feld-faellig">
-        <label for="feld-faelligkeitsmonat">Fällig im</label>
-        <select id="feld-faelligkeitsmonat" name="faelligkeitsmonat"${ariaAttribute('faelligkeitsmonat', fehler, 'hilfe-faellig')}>${faelligOptionen(textWert(eingabe.faelligkeitsmonat))}
-        </select>
-        <p class="hilfe" id="hilfe-faellig">Nur bei «Einmal im Jahr».</p>${feldFehler('faelligkeitsmonat', fehler)}
+      <div class="feld">
+        <label for="feld-betrag">Betrag in CHF</label>
+        <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${escapeHtml(textWert(eingabe.betrag))}"${ariaAttribute('betrag', fehler, 'hilfe-betrag')}>
+        <p class="hilfe" id="hilfe-betrag">Bei monatlich: Betrag pro Monat. Sonst: Betrag pro Rechnung, z. B. 1'250.50.</p>${feldFehler('betrag', fehler)}
       </div>
+      <fieldset class="feld feld-rhythmus">
+        <legend>Nur wenn die Rechnung nicht jeden Monat kommt</legend>
+        <div class="feld">
+          <label for="feld-faelligkeitsmonat">Fällig im</label>
+          <select id="feld-faelligkeitsmonat" name="faelligkeitsmonat"${ariaAttribute('faelligkeitsmonat', fehler)}>${faelligOptionen(textWert(eingabe.faelligkeitsmonat))}
+          </select>${feldFehler('faelligkeitsmonat', fehler)}
+        </div>
+        <div class="feld">
+          <label class="auswahl"><input type="checkbox" name="ansparen" id="feld-ansparen" value="ja"${ansparen} aria-describedby="hilfe-ansparen"> Monatlich ansparen</label>
+          <p class="hilfe" id="hilfe-ansparen">Fränkli verteilt den Betrag auf die Monate. Passend zu einem Dauerauftrag in einen Space.</p>
+        </div>
+      </fieldset>
       <div class="feld">
         <label for="feld-abMonat">${abText}</label>
-        <select id="feld-abMonat" name="abMonat"${ariaAttribute('abMonat', fehler, 'hilfe-abMonat')}>${monatsOptionen(abMonat, heute)}
+        <select id="feld-abMonat" name="abMonat"${ariaAttribute('abMonat', fehler, abHilfen)}>${monatsOptionen(abMonat, heute)}
         </select>
-        <p class="hilfe" id="hilfe-abMonat">${abHilfe}</p>${feldFehler('abMonat', fehler)}
+        <p class="hilfe" id="hilfe-abMonat">${abHilfe}</p>${geplantHtml}${feldFehler('abMonat', fehler)}
       </div>
       <button class="knopf knopf-haupt" type="submit">Speichern</button>
       <a class="link-zurueck" href="/budgetposten">Abbrechen</a>
@@ -235,9 +276,12 @@ function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, gepla
 // eingabe: die Texte aus dem Formular (beim ersten Aufruf leer)
 // fehler:  { feldname: 'Meldung' }
 // heute:   aktueller Monat ('JJJJ-MM'), Vorgabe für «Gilt ab»
-function seiteNeuerPosten({ eingabe = {}, fehler = {}, heute }) {
+// Beim ersten Aufruf (ohne eingabe) ist «Monatlich ansparen» an (Entscheid
+// von Can). Nach einem Fehler bleibt der Schalter, wie er geschickt wurde:
+// Ein ausgeschalteter Schalter wird vom Browser gar nicht mitgeschickt.
+function seiteNeuerPosten({ eingabe, fehler = {}, heute }) {
   const inhalt = postenFormular({
-    eingabe: { ...eingabe, abMonat: eingabe.abMonat === undefined ? heute : eingabe.abMonat },
+    eingabe: eingabe ?? { abMonat: heute, ansparen: 'ja' },
     fehler,
     heute,
     action: '/budgetposten',
@@ -248,7 +292,7 @@ function seiteNeuerPosten({ eingabe = {}, fehler = {}, heute }) {
   return seite({ titel: 'Neuer Budgetposten', aktiv: 'budgetposten', fehler: hatFehler, inhalt });
 }
 
-// Vorgabe für «Betrag gilt ab» beim Bearbeiten: der aktuelle Monat. Startet
+// Vorgabe für «Gilt ab» beim Bearbeiten: der aktuelle Monat. Startet
 // der Posten erst später, sein erster Monat. Sonst würde schon ein reines
 // Umbenennen den Start des Postens nach vorne schieben.
 function bearbeitenAbMonat(posten, heute) {
@@ -266,6 +310,9 @@ function bearbeitenEingabe(posten, heute) {
     betrag: betragFuerEingabe(stand.betrag),
     zyklus: stand.zyklus,
     faelligkeitsmonat: stand.faelligkeitsmonat ? String(stand.faelligkeitsmonat) : '',
+    // Bei monatlich (ansparen ist null) an, damit das Umstellen auf einen
+    // anderen Rhythmus «ansparen» vorschlägt.
+    ansparen: stand.ansparen === false ? '' : 'ja',
     abMonat,
   };
 }
@@ -277,8 +324,8 @@ function geplantHinweis(posten, heute) {
   const abMonat = bearbeitenAbMonat(posten, heute);
   const geplant = geplanteAenderungen(posten, abMonat);
   if (geplant.length === 0) return '';
-  const teile = mitVorgaenger(geplant, geltenderSollStand(posten, abMonat))
-    .map(({ stand, vorher }) => `ab ${monatAnzeigen(stand.abMonat)} ${geplantText(stand, vorher)}`)
+  const teile = geplant
+    .map((stand) => `ab ${monatAnzeigen(stand.abMonat)} ${sollStandText(stand)}`)
     .join(' · ');
   const schluss =
     geplant.length === 1 ? 'Diese Änderung bleibt bestehen.' : 'Diese Änderungen bleiben bestehen.';
@@ -294,8 +341,8 @@ function seitePostenBearbeiten({ posten, eingabe, fehler = {}, heute }) {
     fehler,
     heute,
     action: postenAdresse(posten),
-    abText: 'Betrag gilt ab',
-    abHilfe: 'Frühere Monate behalten ihren bisherigen Betrag.',
+    abText: 'Gilt ab',
+    abHilfe: 'Frühere Monate behalten ihre bisherigen Werte.',
     geplant: geplantHinweis(posten, heute),
   });
   const loeschen = `    <p class="trenner"><a class="link-loeschen" href="${postenAdresse(posten, '/loeschen')}">Posten löschen</a></p>`;
@@ -325,7 +372,8 @@ module.exports = {
   seiteNeuerPosten,
   seitePostenBearbeiten,
   seitePostenLoeschen,
-  zyklusText,
+  sollStandText,
+  rhythmusTeile,
   anfangsbuchstabe,
   betragFuerEingabe,
   bearbeitenAbMonat,

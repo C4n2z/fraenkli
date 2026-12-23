@@ -7,6 +7,9 @@
 // - jährlich und im Dezember fällig, mit fünfstelligem Betrag (Ferien)
 // - jährlich und im Dezember nicht fällig (Versicherung, nur in der Liste)
 // - geplante Änderung «ab April 2027» (Miete)
+// - Spec 004: je ein Posten pro Rhythmus mit «monatlich ansparen»
+//   (Strom alle 3 Monate, Zahnarzt alle 6 Monate, Rechtsschutz jährlich),
+//   dazu Rechtsschutz mit geplantem Wechsel auf monatlich ab April 2027
 // - langer Name mit einem langen Wort ohne Leerzeichen (Haftpflicht…)
 // Die Summe «Übrig» im Dezember 2026 bleibt trotzdem positiv, damit die
 // Monatsansicht den normalen Kopf zeigt.
@@ -30,6 +33,9 @@ const ID = {
   mobilitaet: '00000000-0000-4000-8000-000000000005',
   streaming: '00000000-0000-4000-8000-000000000006',
   versicherung: '00000000-0000-4000-8000-000000000007',
+  rechtsschutz: '00000000-0000-4000-8000-000000000008',
+  strom: '00000000-0000-4000-8000-000000000009',
+  zahnarzt: '00000000-0000-4000-8000-000000000010',
 };
 
 // Ein Soll-Stand (Spec 004). Ohne Angaben: monatlich ab Januar 2026.
@@ -47,6 +53,9 @@ function stand(rappen, felder = {}) {
 // Jährlich ohne Ansparen: erscheint nur im Fälligkeitsmonat.
 const jaehrlich = (faelligkeitsmonat) => ({ zyklus: 'jaehrlich', faelligkeitsmonat, ansparen: false });
 
+// Mit «monatlich ansparen»: erscheint jeden Monat mit dem Monatsanteil.
+const ansparen = (zyklus, faelligkeitsmonat) => ({ zyklus, faelligkeitsmonat, ansparen: true });
+
 function posten(id, name, sollStaende) {
   return { id, name, sollStaende };
 }
@@ -57,8 +66,14 @@ const POSTEN = [
   posten(ID.lebensmittel, 'Lebensmittel', [stand(80000)]),
   posten(ID.miete, 'Miete', [stand(185000), stand(192000, { abMonat: '2027-04' })]),
   posten(ID.mobilitaet, 'Mobilität', [stand(15000)]),
+  posten(ID.rechtsschutz, 'Rechtsschutz', [
+    stand(24000, ansparen('jaehrlich', 3)),
+    stand(2000, { abMonat: '2027-04' }),
+  ]),
+  posten(ID.strom, 'Strom', [stand(25500, ansparen('quartal', 2))]),
   posten(ID.streaming, 'Streaming', [stand(3500)]),
   posten(ID.versicherung, 'Versicherung', [stand(120000, jaehrlich(3))]),
+  posten(ID.zahnarzt, 'Zahnarzt', [stand(30000, ansparen('halbjahr', 6))]),
 ];
 
 // Ist-Beträge im Dezember 2026. Streaming hat absichtlich keines.
@@ -68,6 +83,9 @@ const IST = [
   [ID.lebensmittel, 84520],
   [ID.miete, 185000],
   [ID.mobilitaet, 9860],
+  [ID.rechtsschutz, 2000],
+  [ID.strom, 8500],
+  [ID.zahnarzt, 5000],
 ];
 
 // Füllt einen frischen Speicher (siehe src/repository/speicher.js).

@@ -6,7 +6,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { erstelleApp } = require('../src/app');
 const { erstelleSpeicher } = require('../src/repository/speicher');
-const { erscheintIn } = require('../src/budgetposten');
+const { erscheintIn, monatsSoll } = require('../src/budgetposten');
 
 const HEUTE = new Date('2026-12-10T12:00:00Z');
 
@@ -52,11 +52,29 @@ test('Formular «Neuer Budgetposten» hat beschriftete Felder und sinnvolle Vorg
   const body = await res.text();
   assert.match(body, /<form class="formular" method="post" action="\/budgetposten"/);
   assert.match(body, /<label for="feld-name">Name<\/label>/);
-  assert.match(body, /<label for="feld-betrag">Geplanter Betrag in CHF<\/label>/);
+  assert.match(body, /<label for="feld-betrag">Betrag in CHF<\/label>/);
+  assert.match(body, /id="hilfe-betrag">Bei monatlich: Betrag pro Monat. Sonst: Betrag pro Rechnung, z. B. 1'250.50.<\/p>/);
   assert.match(body, /<legend>Wie oft\?<\/legend>/);
-  assert.match(body, /<label for="feld-faelligkeitsmonat">Fällig im<\/label>/);
+  // Spec 004: vier Rhythmen in Alltagssprache, «Wie oft?» vor dem Betrag
+  for (const [wert, text] of [
+    ['monatlich', 'Monatlich'],
+    ['quartal', 'Alle 3 Monate'],
+    ['halbjahr', 'Alle 6 Monate'],
+    ['jaehrlich', 'Jährlich'],
+  ]) {
+    assert.match(body, new RegExp(`id="zyklus-${wert}" value="${wert}"[^>]*> ${text}</label>`), wert);
+  }
+  assert.ok(body.indexOf('<legend>Wie oft?</legend>') < body.indexOf('for="feld-betrag"'));
+  // Felder, die nur für andere Rhythmen gelten, sind als solche beschriftet
+  assert.match(
+    body,
+    /<fieldset class="feld feld-rhythmus">\s*<legend>Nur wenn die Rechnung nicht jeden Monat kommt<\/legend>[\s\S]*<label for="feld-faelligkeitsmonat">Fällig im<\/label>[\s\S]*id="feld-ansparen"[\s\S]*<\/fieldset>/,
+  );
+  // Monatlich ansparen ist bei einem neuen Posten an (Entscheid von Can)
+  assert.match(body, /<input type="checkbox" name="ansparen" id="feld-ansparen" value="ja" checked aria-describedby="hilfe-ansparen"> Monatlich ansparen<\/label>/);
+  assert.match(body, /id="hilfe-ansparen">Fränkli verteilt den Betrag auf die Monate. Passend zu einem Dauerauftrag in einen Space.<\/p>/);
   assert.match(body, /<label for="feld-abMonat">Gilt ab<\/label>/);
-  // Vorgaben: jeden Monat, gilt ab dem aktuellen Monat
+  // Vorgaben: monatlich, gilt ab dem aktuellen Monat
   assert.match(body, /id="zyklus-monatlich" value="monatlich" checked/);
   assert.match(body, /<option value="2026-12" selected>Dezember 2026<\/option>/);
   // 12 Monate zurück bis 24 voraus
@@ -79,7 +97,7 @@ test('Kriterium 1: «Miete» monatlich ab Dezember 2026 wird gespeichert und ang
     body,
     /<a class="posten-name posten-link" href="\/budgetposten\/[0-9a-f-]+\/bearbeiten">Miete<\/a> <span class="betrag">CHF 1&#39;500.00<\/span>/,
   );
-  assert.match(body, /Jeden Monat/);
+  assert.match(body, /<span class="posten-neben"><span class="neben-teil">Monatlich<\/span><\/span>/);
   assert.match(body, /<p class="kopf-nebeninfo">1 Posten<\/p>/);
 
   const [miete] = await speicher.postenAlle();
@@ -101,7 +119,8 @@ test('Kriterium 2: «Versicherung» jährlich im März ab Januar 2027', async (t
 
   const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
   assert.match(body, /<span class="betrag">CHF 600.00<\/span>/);
-  assert.match(body, /Einmal im Jahr, fällig im März/);
+  // Ohne Schalter «ansparen» geschickt: ohne Ansparen
+  assert.match(body, /Jährlich<\/span> · <span class="neben-teil">ohne Ansparen<\/span> · <span class="neben-teil">fällig im März 2027/);
   assert.match(body, /Startet im Januar 2027/);
 
   const [versicherung] = await speicher.postenAlle();
@@ -166,13 +185,14 @@ test('Jährlich ohne Fälligkeitsmonat und ungültiges «Gilt ab» zeigen Meldun
   assert.doesNotMatch(body, /2026-13/);
 });
 
-test('Fehlender Zyklus: Meldung am Feld, «Jeden Monat» als Vorgabe gewählt', async (t) => {
+test('Fehlender Rhythmus: Meldung am Feld, «Monatlich» als Vorgabe gewählt', async (t) => {
   const { baseUrl } = await starteApp(t);
   const res = await absenden(baseUrl, { name: 'Miete', betrag: '1500', abMonat: '2026-12' });
   assert.equal(res.status, 400);
   const body = await res.text();
   assert.match(body, /id="fehler-zyklus">Bitte wählen, wie oft/);
   assert.match(body, /<a href="#zyklus-monatlich">Wie oft\?: /);
+  assert.match(body, /id="zyklus-monatlich" value="monatlich" checked aria-invalid="true"/);
 });
 
 test('Ein gültiges «Gilt ab» ausserhalb der Auswahl bleibt nach einem Fehler erhalten', async (t) => {
@@ -268,4 +288,94 @@ test('Unlesbares Formular wird mit einer 4xx-Seite abgelehnt, nicht mit 500', as
   assert.equal(res.status, 415);
   assert.match(await res.text(), /<h1>Das hat nicht geklappt<\/h1>/);
   assert.equal(warn.mock.callCount(), 1);
+});
+
+// Spec 004, Teil 2: Rhythmus, Fälligkeit und Ansparen im Formular und in der
+// Liste. Heute ist der 10. Dezember 2026.
+
+test('Spec 004, Kriterium 1: «Rechtsschutz» jährlich mit Ansparen über das Formular', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  const res = await absenden(baseUrl, {
+    name: 'Rechtsschutz',
+    zyklus: 'jaehrlich',
+    betrag: '240',
+    faelligkeitsmonat: '3',
+    ansparen: 'ja',
+    abMonat: '2027-01',
+  });
+  assert.equal(res.status, 303);
+
+  const [posten] = await speicher.postenAlle();
+  assert.deepEqual(posten.sollStaende, [
+    { abMonat: '2027-01', betrag: { rappen: 24000, waehrung: 'CHF' }, zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true },
+  ]);
+  assert.deepEqual(monatsSoll(posten, '2027-01'), { rappen: 2000, waehrung: 'CHF' });
+
+  const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
+  // Rechts der Rechnungsbetrag, darunter Rhythmus, Monatsanteil und Fälligkeit
+  assert.match(body, /Rechtsschutz<\/a> <span class="betrag">CHF 240.00<\/span>/);
+  assert.match(
+    body,
+    /<span class="posten-neben"><span class="neben-teil">Jährlich<\/span> · <span class="neben-teil">CHF 20.00 pro Monat<\/span> · <span class="neben-teil">fällig im März 2027<\/span><\/span>/,
+  );
+  assert.match(body, /Startet im Januar 2027/);
+});
+
+test('Spec 004, Kriterium 3: «Strom» alle 3 Monate und ein Posten alle 6 Monate in der Liste', async (t) => {
+  const { baseUrl } = await starteApp(t);
+  const grund = { faelligkeitsmonat: '2', ansparen: 'ja', abMonat: '2026-12' };
+  await absenden(baseUrl, { ...grund, name: 'Strom', zyklus: 'quartal', betrag: '255' });
+  await absenden(baseUrl, { ...grund, name: 'Zahnarzt', zyklus: 'halbjahr', betrag: '300', faelligkeitsmonat: '6' });
+
+  const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
+  assert.match(body, /Alle 3 Monate<\/span> · <span class="neben-teil">CHF 85.00 pro Monat<\/span> · <span class="neben-teil">fällig im Februar 2027</);
+  assert.match(body, /Alle 6 Monate<\/span> · <span class="neben-teil">CHF 50.00 pro Monat<\/span> · <span class="neben-teil">fällig im Dezember 2026</);
+  // (Juni und Dezember sind fällig; der aktuelle Monat zählt mit)
+});
+
+test('Spec 004: Fälligkeit im aktuellen Monat zählt mit', async (t) => {
+  const { baseUrl } = await starteApp(t);
+  await absenden(baseUrl, { name: 'Ferien', zyklus: 'jaehrlich', betrag: '1200', faelligkeitsmonat: '12', abMonat: '2026-01' });
+  const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
+  assert.match(body, /<span class="neben-teil">fällig im Dezember 2026<\/span>/);
+});
+
+test('Spec 004: bei monatlich werden Fälligkeitsmonat und Ansparen ignoriert', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  const res = await absenden(baseUrl, { ...MIETE, faelligkeitsmonat: '3', ansparen: 'ja' });
+  assert.equal(res.status, 303);
+  const [miete] = await speicher.postenAlle();
+  assert.equal(miete.sollStaende[0].faelligkeitsmonat, null);
+  assert.equal(miete.sollStaende[0].ansparen, null);
+  const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
+  assert.doesNotMatch(body, /fällig im|pro Monat|Ansparen/);
+});
+
+test('Spec 004, Kriterium 11: jährlich ohne Fälligkeitsmonat, Eingaben samt Schalter bleiben', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  const felder = { name: 'Rechtsschutz', zyklus: 'jaehrlich', betrag: '240', faelligkeitsmonat: '', abMonat: '2027-01' };
+
+  // Schalter aus (der Browser schickt ihn dann gar nicht)
+  const aus = await absenden(baseUrl, felder);
+  assert.equal(aus.status, 400);
+  const body = await aus.text();
+  assert.match(body, /<p class="feld-fehler" id="fehler-faelligkeitsmonat">Bitte den Monat wählen, in dem der Betrag fällig ist.<\/p>/);
+  assert.match(body, /id="feld-faelligkeitsmonat" name="faelligkeitsmonat" aria-invalid="true" aria-describedby="fehler-faelligkeitsmonat"/);
+  assert.match(body, /<a href="#feld-faelligkeitsmonat">Fällig im: /);
+  assert.match(body, /id="zyklus-jaehrlich" value="jaehrlich" checked/);
+  assert.match(body, /id="feld-betrag"[^>]*value="240"/);
+  assert.match(body, /id="feld-ansparen" value="ja" aria-describedby/);
+
+  // Schalter an bleibt an
+  const an = await (await absenden(baseUrl, { ...felder, ansparen: 'ja' })).text();
+  assert.match(an, /id="feld-ansparen" value="ja" checked aria-describedby/);
+
+  assert.equal((await speicher.postenAlle()).length, 0);
+});
+
+test('Spec 004: Fehlerbox in der Reihenfolge der Felder (Wie oft? vor Betrag)', async (t) => {
+  const { baseUrl } = await starteApp(t);
+  const body = await (await absenden(baseUrl, { name: '', betrag: 'abc', abMonat: '2026-12' })).text();
+  const links = [...body.matchAll(/<li><a href="#([^"]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(links, ['feld-name', 'zyklus-monatlich', 'feld-betrag']);
 });

@@ -70,7 +70,7 @@ test('seite enthält kein Inline-Script und keinen Inline-Style (wegen CSP)', ()
 });
 
 const { navigation, EINTRAEGE } = require('../src/views/navigation');
-const { zyklusText, anfangsbuchstabe } = require('../src/views/budgetposten');
+const { sollStandText, rhythmusTeile, anfangsbuchstabe } = require('../src/views/budgetposten');
 
 test('Navigation hat höchstens 5 Einträge (Leitsatz 2)', () => {
   assert.ok(EINTRAEGE.length <= 5);
@@ -97,11 +97,50 @@ test('seite zeigt Titel als h1 und Nebeninfo im Kopfbereich, beides escaped', ()
   assert.match(html, /<p class="kopf-nebeninfo">&lt;b&gt;y&lt;\/b&gt;<\/p>/);
 });
 
-test('zyklusText beschreibt den Zyklus in Alltagssprache', () => {
-  assert.equal(zyklusText({ zyklus: 'monatlich', faelligkeitsmonat: null }), 'Jeden Monat');
-  assert.equal(zyklusText({ zyklus: 'jaehrlich', faelligkeitsmonat: 3 }), 'Einmal im Jahr, fällig im März');
-  assert.equal(zyklusText({ zyklus: 'quartal', faelligkeitsmonat: 2 }), 'Alle 3 Monate, fällig im Februar');
-  assert.equal(zyklusText({ zyklus: 'halbjahr', faelligkeitsmonat: 9 }), 'Alle 6 Monate, fällig im September');
+const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+const sollStand = (rappen, zyklus, faelligkeitsmonat = null, ansparen = null) => ({
+  abMonat: '2026-01',
+  betrag: CHF(rappen),
+  zyklus,
+  faelligkeitsmonat,
+  ansparen,
+});
+
+test('sollStandText beschreibt einen Soll-Stand in Alltagssprache (Spec 004)', () => {
+  assert.equal(sollStandText(sollStand(2000, 'monatlich')), 'CHF 20.00 monatlich');
+  assert.equal(
+    sollStandText(sollStand(24000, 'jaehrlich', 3, true)),
+    'CHF 240.00 jährlich, fällig im März, monatlich ansparen',
+  );
+  assert.equal(
+    sollStandText(sollStand(120000, 'jaehrlich', 3, false)),
+    "CHF 1'200.00 jährlich, fällig im März, ohne Ansparen",
+  );
+  assert.equal(sollStandText(sollStand(25500, 'quartal', 2, true)), 'CHF 255.00 alle 3 Monate, fällig im Februar, monatlich ansparen');
+  assert.equal(sollStandText(sollStand(30000, 'halbjahr', 9, false)), 'CHF 300.00 alle 6 Monate, fällig im September, ohne Ansparen');
+  assert.throws(() => sollStandText(sollStand(100, 'woechentlich')), RangeError);
+});
+
+test('rhythmusTeile: Rhythmus, Monatsanteil oder «ohne Ansparen», nächste Fälligkeit', () => {
+  const p = (...staende) => ({ id: 'x', name: 'X', sollStaende: staende });
+  assert.deepEqual(rhythmusTeile(p(sollStand(2000, 'monatlich')), sollStand(2000, 'monatlich'), '2026-12'), ['Monatlich']);
+
+  const rechtsschutz = sollStand(24000, 'jaehrlich', 3, true);
+  assert.deepEqual(rhythmusTeile(p(rechtsschutz), rechtsschutz, '2026-12'), [
+    'Jährlich',
+    'CHF 20.00 pro Monat',
+    'fällig im März 2027',
+  ]);
+  // Monatsanteil wird aufgerundet (Kriterium 4): CHF 100.00 jährlich → CHF 9.00
+  const haftpflicht = sollStand(10000, 'jaehrlich', 5, true);
+  assert.equal(rhythmusTeile(p(haftpflicht), haftpflicht, '2026-12')[1], 'CHF 9.00 pro Monat');
+
+  const ohne = sollStand(120000, 'jaehrlich', 3, false);
+  assert.deepEqual(rhythmusTeile(p(ohne), ohne, '2027-04'), ['Jährlich', 'ohne Ansparen', 'fällig im März 2028']);
+
+  // Wird der Posten vor der nächsten Fälligkeit monatlich, gibt es keine
+  const wechsel = p(rechtsschutz, { ...sollStand(2000, 'monatlich'), abMonat: '2027-02' });
+  assert.deepEqual(rhythmusTeile(wechsel, rechtsschutz, '2026-12'), ['Jährlich', 'CHF 20.00 pro Monat']);
 });
 
 test('anfangsbuchstabe nimmt das erste Zeichen gross, auch Umlaut oder Emoji', () => {

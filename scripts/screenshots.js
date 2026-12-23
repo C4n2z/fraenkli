@@ -78,12 +78,26 @@ async function fokusSetzen(page, fokus) {
   }
 }
 
+// Füllt ein Feld aus wie eine Person: Textfeld tippen, in einer Auswahl
+// (select) den Eintrag wählen, bei Radioknöpfen den mit diesem Wert anklicken.
+async function feldAusfuellen(page, feld, wert) {
+  const felder = page.locator(`[name="${feld}"]`);
+  const art = await felder.first().evaluate((el) => (el.tagName === 'SELECT' ? 'select' : el.type));
+  if (art === 'radio') {
+    await page.locator(`[name="${feld}"][value="${wert}"]`).check();
+  } else if (art === 'select') {
+    await felder.selectOption(wert);
+  } else {
+    await felder.fill(wert);
+  }
+}
+
 // Öffnet eine Ansicht, schickt bei Bedarf das Formular ab und setzt den Fokus.
 async function ansichtVorbereiten(page, baseUrl, ansicht) {
   let antwort = await page.goto(baseUrl + ansicht.pfad);
   if (ansicht.formular) {
     for (const [feld, wert] of Object.entries(ansicht.formular)) {
-      await page.locator(`[name="${feld}"]`).fill(wert);
+      await feldAusfuellen(page, feld, wert);
     }
     [antwort] = await Promise.all([
       page.waitForNavigation(),
