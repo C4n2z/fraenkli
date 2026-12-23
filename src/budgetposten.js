@@ -36,6 +36,10 @@ const NAME_MAX = 50;
 const ZYKLUS_MONATE = { monatlich: 1, quartal: 3, halbjahr: 6, jaehrlich: 12 };
 const ZYKLEN = Object.keys(ZYKLUS_MONATE);
 
+// Wert der fünften Wahl «Bekommt den Rest» bei «Wie oft?» (Spec 005). Kein
+// Rhythmus: Im Soll-Stand steht dafür rest: true.
+const ZYKLUS_REST = 'rest';
+
 // Monate eines Rhythmus. Ein unbekannter Rhythmus ist ein Programmfehler:
 // lieber laut abbrechen als falsch rechnen.
 function monateDes(zyklus) {
@@ -55,7 +59,11 @@ function nameVergleichswert(name) {
 // eingabe: { name, betrag, zyklus, faelligkeitsmonat, ansparen, abMonat }
 //          als Texte. ansparen ist 'ja', wenn der Schalter an ist; ein
 //          Schalter, der aus ist, wird vom Browser gar nicht mitgeschickt.
-// andere: alle bestehenden Posten (für die Prüfung auf doppelte Namen)
+//          zyklus 'rest' heisst «Bekommt den Rest» (Spec 005): Dann
+//          braucht es weder Betrag noch Fälligkeit; mitgeschickte Werte
+//          werden ignoriert.
+// andere: alle bestehenden Posten (für die Prüfung auf doppelte Namen und
+//         darauf, dass nur ein Posten den Rest bekommt)
 // eigeneId: beim Ändern die ID des Postens selbst, damit er nicht mit sich
 //           selbst als «doppelt» gilt
 //
@@ -82,14 +90,31 @@ function postenEingabePruefen(eingabe, { andere = [], eigeneId = null } = {}) {
   }
   werte.name = name;
 
-  // Betrag (Rechnungsbetrag, bei 'monatlich' der Monatsbetrag)
-  const gelesen = betragLesen(eingabe.betrag);
-  if (gelesen.fehler) fehler.betrag = gelesen.fehler;
-  werte.betrag = gelesen.betrag;
+  // «Bekommt den Rest» (Spec 005). Nur ein Posten darf überhaupt
+  // Soll-Stände mit Rest haben; der Posten selbst zählt nicht.
+  werte.rest = eingabe.zyklus === ZYKLUS_REST;
+  if (werte.rest) {
+    const anderer = andererRestposten(andere, eigeneId);
+    if (anderer) {
+      fehler.zyklus = `Nur ein Posten kann den Rest bekommen. Das ist schon «${anderer.name}».`;
+    }
+  }
+
+  // Betrag (Rechnungsbetrag, bei 'monatlich' der Monatsbetrag). Der
+  // Restposten hat keinen Betrag: Was mitkommt, zählt nicht.
+  if (werte.rest) {
+    werte.betrag = null;
+  } else {
+    const gelesen = betragLesen(eingabe.betrag);
+    if (gelesen.fehler) fehler.betrag = gelesen.fehler;
+    werte.betrag = gelesen.betrag;
+  }
 
   // Rhythmus. includes mit einem Text: eine Liste (Feld doppelt geschickt)
-  // ist nie gültig.
-  if (typeof eingabe.zyklus === 'string' && ZYKLEN.includes(eingabe.zyklus)) {
+  // ist nie gültig. Der Restposten gilt als monatlich (siehe sollStandAus).
+  if (werte.rest) {
+    werte.zyklus = 'monatlich';
+  } else if (typeof eingabe.zyklus === 'string' && ZYKLEN.includes(eingabe.zyklus)) {
     werte.zyklus = eingabe.zyklus;
   } else {
     fehler.zyklus = 'Bitte wählen, wie oft der Betrag anfällt.';
@@ -312,6 +337,7 @@ function geplanteAenderungen(posten, monat) {
 
 module.exports = {
   NAME_MAX,
+  ZYKLUS_REST,
   nameVergleichswert,
   postenEingabePruefen,
   neuerPosten,

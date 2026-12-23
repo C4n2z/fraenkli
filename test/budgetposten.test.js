@@ -66,6 +66,7 @@ test('Gültige Eingabe ergibt bereinigte Werte', () => {
   assert.deepEqual(fehler, {});
   assert.deepEqual(werte, {
     name: 'Miete',
+    rest: false,
     betrag: chf(150000),
     zyklus: 'monatlich',
     faelligkeitsmonat: null,

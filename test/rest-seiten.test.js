@@ -139,8 +139,9 @@ test('Formular «bearbeiten» eines Restpostens öffnet ohne Betrag und nennt de
   await datenAnlegen(speicher);
   const body = await text(baseUrl, '/budgetposten/leben/bearbeiten');
   assert.match(body, /id="feld-betrag" name="betrag"[^>]*value=""/);
-  // Übergang bis Teil 3: Ohne Wahl «Bekommt den Rest» ist «Monatlich» gewählt.
-  assert.match(body, /id="zyklus-monatlich" value="monatlich" checked/);
+  // Seit Teil 3a: «Bekommt den Rest» ist gewählt, kein anderer Knopf.
+  assert.match(body, /id="zyklus-rest" value="rest" checked aria-describedby="hilfe-rest"/);
+  assert.equal(body.match(/ checked/g).length, 2, 'nur «Bekommt den Rest» und «Monatlich ansparen»');
 
   await speicher.postenSpeichern({
     id: 'leben',
