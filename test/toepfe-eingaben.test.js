@@ -11,7 +11,6 @@ const {
   neueBewegung,
   bewegungLoeschbar,
   schuldnerLesen,
-  schuldnerWert,
 } = require('../src/toepfe-eingaben');
 const { topfArt } = require('../src/toepfe');
 
@@ -243,13 +242,6 @@ test('schuldnerLesen: Topf, Person, Konto, Sonstiges; eigener Topf und Unbekannt
   assert.equal(lesen('sonstiges', 'ab').fehler.schuldnerText, 'Bitte mindestens 3 Zeichen eingeben.');
   assert.equal(lesen('sonstiges', 'x'.repeat(51)).fehler.schuldnerText, 'Bitte höchstens 50 Zeichen eingeben.');
   assert.deepEqual(lesen('sonstiges', 'x'.repeat(50)).fehler, {});
-});
-
-test('schuldnerWert: Gegenstück zu schuldnerLesen', () => {
-  assert.equal(schuldnerWert({ art: 'topf', id: 't-auto', text: '' }), 'topf:t-auto');
-  assert.equal(schuldnerWert({ art: 'person', id: 'p-alex', text: '' }), 'person:p-alex');
-  assert.equal(schuldnerWert(KONTO), 'konto');
-  assert.equal(schuldnerWert({ art: 'sonstiges', id: null, text: 'Velo' }), 'sonstiges');
 });
 
 test('Bewegung: Entnahme ohne Begründung oder mit 2 Zeichen → Meldung am Feld (Kriterium 10)', () => {

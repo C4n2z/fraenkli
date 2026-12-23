@@ -209,7 +209,7 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = 
 // Liest die Auswahl «Wer schuldet es zurück?» (Spec 006b).
 //
 // auswahl: 'topf:<id>', 'person:<id>', 'konto' oder 'sonstiges'
-//          (siehe schuldnerWert)
+//          (die Werte der Auswahl im Formular)
 // text:    das Feld «Bei «Sonstiges»: wer?»; zählt nur bei «Sonstiges»
 // topf:    der Topf, aus dem das Geld kommt; er ist nie sein eigener
 //          Schuldner
@@ -240,12 +240,6 @@ function schuldnerLesen(auswahl, text, { topf, toepfe = [], personen = [] }) {
     return { schuldner: { art: 'person', id, text: '' }, fehler: {} };
   }
   return nichtGewaehlt;
-}
-
-// Der Wert eines Schuldners in der Auswahl, Gegenstück zu schuldnerLesen.
-function schuldnerWert(schuldner) {
-  if (schuldner.art === 'topf' || schuldner.art === 'person') return `${schuldner.art}:${schuldner.id}`;
-  return schuldner.art;
 }
 
 // Legt eine neue Bewegung aus geprüften Werten an. Einen Schuldner hat nur
@@ -304,7 +298,6 @@ module.exports = {
   SCHULDNER_TEXT_MIN,
   SCHULDNER_TEXT_MAX,
   schuldnerLesen,
-  schuldnerWert,
   neueBewegung,
   bewegungLoeschbar,
 };
