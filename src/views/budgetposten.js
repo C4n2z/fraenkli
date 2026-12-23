@@ -6,7 +6,15 @@
 const { escapeHtml } = require('./html');
 const { seite } = require('./layout');
 const { betragFormatieren } = require('../betrag');
-const { MONATSNAMEN, monatAnzeigen, monatVerschieben, istGueltigerMonat } = require('../monat');
+const { MONATSNAMEN, monatAnzeigen } = require('../monat');
+const {
+  betragFuerEingabe,
+  fehlerbox,
+  feldFehler,
+  ariaAttribute,
+  textWert,
+  monatsOptionen,
+} = require('./formular');
 const {
   geltenderSollStand,
   geplanteAenderungen,
@@ -20,16 +28,6 @@ const {
 function postenAdresse(posten, zusatz = '') {
   return escapeHtml(`/budgetposten/${encodeURIComponent(posten.id)}${zusatz}`);
 }
-
-// Betrag für ein Eingabefeld: wie die Anzeige, aber ohne Währung
-// ({ rappen: 150000 } → "1'500.00"). Die Währung steht in der Beschriftung.
-function betragFuerEingabe(betrag) {
-  return betragFormatieren(betrag).slice(betrag.waehrung.length + 1);
-}
-
-// Wie weit «Gilt ab» zurück und voraus wählbar ist, in Monaten.
-const MONATE_ZURUECK = 12;
-const MONATE_VORAUS = 24;
 
 // Die Rhythmen in der Reihenfolge des Formulars (Spec 004).
 // knopf: Text am Radioknopf und am Anfang einer Zeile
@@ -160,57 +158,6 @@ const FELDER = [
   { name: 'abMonat', ziel: 'feld-abMonat', text: 'Gilt ab' },
 ];
 
-function fehlerbox(fehler) {
-  const mitFehler = FELDER.filter((f) => fehler[f.name]);
-  if (mitFehler.length === 0) return '';
-  const links = mitFehler
-    .map((f) => `        <li><a href="#${f.ziel}">${escapeHtml(f.text)}: ${escapeHtml(fehler[f.name])}</a></li>`)
-    .join('\n');
-  return `    <div class="fehlerbox">
-      <p>Bitte die markierten Felder prüfen.</p>
-      <ul>
-${links}
-      </ul>
-    </div>\n`;
-}
-
-// Meldung direkt am Feld, mit id für aria-describedby.
-function feldFehler(feld, fehler) {
-  return fehler[feld] ? `\n      <p class="feld-fehler" id="fehler-${feld}">${escapeHtml(fehler[feld])}</p>` : '';
-}
-
-// aria-invalid und aria-describedby für ein Feld. hilfe: id eines Hilfetexts.
-function ariaAttribute(feld, fehler, hilfe = null) {
-  const ids = [fehler[feld] ? `fehler-${feld}` : null, hilfe].filter(Boolean);
-  const invalid = fehler[feld] ? ' aria-invalid="true"' : '';
-  const beschrieben = ids.length ? ` aria-describedby="${ids.join(' ')}"` : '';
-  return `${invalid}${beschrieben}`;
-}
-
-function textWert(wert) {
-  return typeof wert === 'string' ? wert : '';
-}
-
-// Auswahl für «Gilt ab»: 12 Monate zurück bis 24 voraus. Ein gültiger,
-// mitgeschickter Monat ausserhalb dieses Bereichs kommt zusätzlich dazu,
-// damit die Eingabe erhalten bleibt.
-function monatsOptionen(gewaehlt, heute) {
-  const monate = [];
-  for (let i = -MONATE_ZURUECK; i <= MONATE_VORAUS; i += 1) monate.push(monatVerschieben(heute, i));
-  const gueltig = istGueltigerMonat(gewaehlt);
-  if (gueltig && !monate.includes(gewaehlt)) {
-    monate.push(gewaehlt);
-    monate.sort();
-  }
-  const leer = gueltig ? '' : '\n        <option value="" selected>Bitte wählen</option>';
-  return (
-    leer +
-    monate
-      .map((m) => `\n        <option value="${m}"${m === gewaehlt ? ' selected' : ''}>${monatAnzeigen(m)}</option>`)
-      .join('')
-  );
-}
-
 function faelligOptionen(gewaehlt) {
   const leer = `\n        <option value=""${gewaehlt ? '' : ' selected'}>Bitte wählen</option>`;
   return (
@@ -245,7 +192,7 @@ function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, gepla
     ? `\n        <p class="hilfe" id="hilfe-geplant">${escapeHtml(geplant)}</p>`
     : '';
 
-  return `${fehlerbox(fehler)}    <form class="formular" method="post" action="${action}" novalidate>
+  return `${fehlerbox(FELDER, fehler)}    <form class="formular" method="post" action="${action}" novalidate>
       <div class="feld">
         <label for="feld-name">Name</label>
         <input type="text" id="feld-name" name="name" maxlength="${NAME_MAX}" autocomplete="off" value="${escapeHtml(textWert(eingabe.name))}"${ariaAttribute('name', fehler)}>${feldFehler('name', fehler)}
