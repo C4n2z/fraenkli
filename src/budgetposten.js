@@ -14,8 +14,13 @@
 //     zyklus: 'monatlich' | 'quartal' | 'halbjahr' | 'jaehrlich',
 //     faelligkeitsmonat: 1–12, bei 'monatlich' null,
 //     ansparen: true | false, bei 'monatlich' null,
+//     rest: true | false (Spec 005). true: Der Posten bekommt ab abMonat den
+//           Rest. Dann ist zyklus 'monatlich' und betrag null; das Soll
+//           rechnet src/rest.js. Fehlt das Feld (ältere Daten), gilt false.
 //   }, …]
 // }
+// Höchstens ein Posten darf überhaupt Soll-Stände mit rest: true haben
+// (siehe andererRestposten).
 // sollStaende ist immer nach abMonat aufsteigend sortiert. Betrag, Rhythmus,
 // Fälligkeitsmonat und Ansparen haben so einen gemeinsamen Verlauf: Eine
 // Änderung gilt ab einem Monat, frühere Monate bleiben, wie sie waren.
@@ -117,14 +122,34 @@ function postenEingabePruefen(eingabe, { andere = [], eigeneId = null } = {}) {
 }
 
 // Ein Soll-Stand aus geprüften Werten.
+// Bei «bekommt den Rest» (werte.rest true) gibt es keinen Betrag.
 function sollStandAus(werte) {
+  const rest = werte.rest === true;
   return {
     abMonat: werte.abMonat,
-    betrag: { ...werte.betrag },
-    zyklus: werte.zyklus,
-    faelligkeitsmonat: werte.faelligkeitsmonat,
-    ansparen: werte.ansparen,
+    betrag: rest ? null : { ...werte.betrag },
+    zyklus: rest ? 'monatlich' : werte.zyklus,
+    faelligkeitsmonat: rest ? null : werte.faelligkeitsmonat,
+    ansparen: rest ? null : werte.ansparen,
+    rest,
   };
+}
+
+// Bekommt dieser Soll-Stand den Rest? Fehlt das Feld, nein.
+function istRestStand(stand) {
+  return Boolean(stand) && stand.rest === true;
+}
+
+// Hat der Posten irgendwann einen Soll-Stand mit «bekommt den Rest»?
+function hatRestStaende(posten) {
+  return posten.sollStaende.some(istRestStand);
+}
+
+// Der andere Posten, der schon Soll-Stände mit «bekommt den Rest» hat, oder
+// null. Es darf nur einen solchen Posten geben (Spec 005). eigeneId: beim
+// Ändern zählt der Posten selbst nicht.
+function andererRestposten(alle, eigeneId = null) {
+  return alle.find((p) => p.id !== eigeneId && hatRestStaende(p)) ?? null;
 }
 
 // Legt einen neuen Posten aus geprüften Werten an.
@@ -136,12 +161,15 @@ function neuerPosten(werte) {
   };
 }
 
-// Haben zwei Soll-Stände dieselben vier Werte (Betrag, Rhythmus,
-// Fälligkeitsmonat, Ansparen)? abMonat zählt dabei nicht.
+// Haben zwei Soll-Stände dieselben Werte (Betrag, Rhythmus,
+// Fälligkeitsmonat, Ansparen, Rest)? abMonat zählt dabei nicht.
+// Zwei Rest-Stände haben beide keinen Betrag und sind damit gleich.
 function sollWerteGleich(a, b) {
+  if (!a || !b) return false;
+  const rest = istRestStand(a);
+  if (rest !== istRestStand(b)) return false;
   return (
-    Boolean(a && b) &&
-    betraegeGleich(a.betrag, b.betrag) &&
+    (rest ? a.betrag === null && b.betrag === null : betraegeGleich(a.betrag, b.betrag)) &&
     a.zyklus === b.zyklus &&
     a.faelligkeitsmonat === b.faelligkeitsmonat &&
     a.ansparen === b.ansparen
@@ -174,8 +202,9 @@ function sollStandSetzen(sollStaende, stand) {
   );
 }
 
+// betrag ist bei einem Rest-Stand null und bleibt null (nicht {}).
 function kopiereSollStaende(sollStaende) {
-  return sollStaende.map((s) => ({ ...s, betrag: { ...s.betrag } }));
+  return sollStaende.map((s) => ({ ...s, betrag: s.betrag ? { ...s.betrag } : null }));
 }
 
 // Welcher Soll-Stand gilt in einem Monat? Der mit dem spätesten abMonat, der
@@ -224,17 +253,27 @@ function istFaelligkeitsmonat(stand, monat) {
 // - ansparen an: der Monatsanteil, in jedem Monat
 // - ansparen aus: der volle Betrag, aber nur im Fälligkeitsmonat, sonst null
 // null heisst: Der Posten erscheint in diesem Monat nicht.
+// Bekommt der Posten im Monat den Rest, hängt sein Soll von allen anderen
+// Posten und den Beiträgen ab; das rechnet src/rest.js. Wer hier trotzdem
+// fragt, hat einen Programmfehler: lieber laut abbrechen als falsch rechnen.
 function monatsSoll(posten, monat) {
   const stand = geltenderSollStand(posten, monat);
   if (stand === null) return null;
+  if (istRestStand(stand)) throw new RangeError('Das Soll des Restpostens rechnet src/rest.js');
   if (stand.zyklus === 'monatlich') return stand.betrag;
   if (stand.ansparen) return monatsanteil(stand.betrag, stand.zyklus);
   return istFaelligkeitsmonat(stand, monat) ? stand.betrag : null;
 }
 
-// Erscheint der Posten in diesem Monat?
+// Bekommt der Posten in diesem Monat den Rest?
+function bekommtRestIn(posten, monat) {
+  return istRestStand(geltenderSollStand(posten, monat));
+}
+
+// Erscheint der Posten in diesem Monat? Ein Restposten erscheint in jedem
+// Monat, in dem er den Rest bekommt.
 function erscheintIn(posten, monat) {
-  return monatsSoll(posten, monat) !== null;
+  return bekommtRestIn(posten, monat) || monatsSoll(posten, monat) !== null;
 }
 
 // Nächste Fälligkeit ab einem Monat (der Monat selbst zählt mit), als
@@ -279,6 +318,10 @@ module.exports = {
   postenAendern,
   sollStandSetzen,
   sollWerteGleich,
+  istRestStand,
+  hatRestStaende,
+  andererRestposten,
+  bekommtRestIn,
   geltenderSollStand,
   monatsanteil,
   istFaelligkeitsmonat,

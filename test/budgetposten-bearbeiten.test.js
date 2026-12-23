@@ -121,7 +121,7 @@ test('Umbenennen und Rhythmus ändern ersetzt den Soll-Stand im selben Monat', a
   const gespeichert = await speicher.postenFinden('miete-1');
   assert.equal(gespeichert.name, 'Wohnung');
   assert.deepEqual(gespeichert.sollStaende, [
-    stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 6, ansparen: false }),
+    stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 6, ansparen: false, rest: false }),
   ]);
 });
 
@@ -386,7 +386,7 @@ test('Spec 004, Kriterium 7: Rhythmus-Wechsel über das Formular ab April 2027, 
   });
   assert.equal(res.status, 303);
   const gespeichert = await speicher.postenFinden('miete-1');
-  assert.deepEqual(gespeichert.sollStaende, [stand('2026-12', 24000, jaehrlich), stand('2027-04', 2000)]);
+  assert.deepEqual(gespeichert.sollStaende, [stand('2026-12', 24000, jaehrlich), stand('2027-04', 2000, { rest: false })]);
   assert.deepEqual(monatsSoll(gespeichert, '2027-03'), CHF(2000));
 
   const liste = await (await fetch(`${baseUrl}/budgetposten`)).text();

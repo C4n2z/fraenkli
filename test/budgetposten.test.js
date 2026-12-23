@@ -177,9 +177,9 @@ test('neuerPosten: zufällige ID, alle vier Werte im ersten Soll-Stand', () => {
   const b = anlegen(rechtsschutzEingabe);
   assert.match(a.id, /^[0-9a-f-]{36}$/);
   assert.notEqual(a.id, b.id);
-  assert.deepEqual(a, { id: a.id, name: 'Miete', sollStaende: [stand('2026-12', 150000)] });
+  assert.deepEqual(a, { id: a.id, name: 'Miete', sollStaende: [stand('2026-12', 150000, { rest: false })] });
   assert.deepEqual(b.sollStaende, [
-    stand('2027-01', 24000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true }),
+    stand('2027-01', 24000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true, rest: false }),
   ]);
 });
 
@@ -399,7 +399,7 @@ test('Spec 002, Kriterium 14: neues Soll ab April 2027 lässt frühere Monate un
   assert.equal(sollRappen(geaendert, '2028-01'), 160000);
 
   // Für die Postenliste im Dezember 2026: geplante Änderung ab April 2027
-  assert.deepEqual(geplanteAenderungen(geaendert, '2026-12'), [stand('2027-04', 160000)]);
+  assert.deepEqual(geplanteAenderungen(geaendert, '2026-12'), [stand('2027-04', 160000, { rest: false })]);
   assert.deepEqual(geplanteAenderungen(geaendert, '2027-04'), []);
 
   // Der ursprüngliche Posten bleibt unverändert.
