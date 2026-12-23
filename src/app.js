@@ -181,9 +181,11 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     const posten = await speicher.postenFinden(req.params.id);
     if (!posten) return next();
     const eingabe = postenFormular(req.body);
+    const topf = await speicher.topfZuPosten(posten.id);
     const { werte, fehler } = postenEingabePruefen(eingabe, {
       andere: await speicher.postenAlle(),
       eigeneId: posten.id,
+      topfName: topf ? topf.name : null,
     });
     if (Object.keys(fehler).length > 0) {
       return res
@@ -202,7 +204,8 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     res.type('html').send(seitePostenLoeschen({ posten }));
   });
 
-  // Löschen ausführen: Posten und alle seine Ist-Einträge.
+  // Löschen ausführen: Posten, alle seine Ist-Einträge und ein allfälliger
+  // Topf mit seinen Bewegungen (Spec 006).
   app.post('/budgetposten/:id/loeschen', async (req, res, next) => {
     const geloescht = await speicher.postenLoeschen(req.params.id);
     if (!geloescht) return next();

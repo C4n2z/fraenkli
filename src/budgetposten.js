@@ -66,11 +66,16 @@ function nameVergleichswert(name) {
 //         darauf, dass nur ein Posten den Rest bekommt)
 // eigeneId: beim Ändern die ID des Postens selbst, damit er nicht mit sich
 //           selbst als «doppelt» gilt
+// topfName: beim Ändern der Name des Topfs, falls der Posten einen hat
+//           (Spec 006). Ein Posten mit Topf kann nicht den Rest bekommen.
 //
 // Rückgabe: { werte, fehler }
 //   fehler ist ein Objekt { feldname: 'Meldung' }; leer heisst alles gültig.
 //   werte enthält die bereinigten Werte (nur sinnvoll, wenn fehler leer ist).
-function postenEingabePruefen(eingabe, { andere = [], eigeneId = null } = {}) {
+function postenEingabePruefen(
+  eingabe,
+  { andere = [], eigeneId = null, topfName = null } = {},
+) {
   const fehler = {};
   const werte = {};
 
@@ -97,6 +102,8 @@ function postenEingabePruefen(eingabe, { andere = [], eigeneId = null } = {}) {
     const anderer = andererRestposten(andere, eigeneId);
     if (anderer) {
       fehler.zyklus = `Nur ein Posten kann den Rest bekommen. Das ist schon «${anderer.name}».`;
+    } else if (topfName !== null) {
+      fehler.zyklus = `Ein Posten mit Topf kann nicht den Rest bekommen. Zu diesem Posten gehört der Topf «${topfName}».`;
     }
   }
 

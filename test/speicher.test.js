@@ -190,3 +190,135 @@ test('personSpeichern lehnt Personen ohne ID oder ohne Beitragsstand ab', async 
   await assert.rejects(speicher.personSpeichern({ id: 'a1', name: 'Alex', beitragsStaende: [] }), TypeError);
   await assert.rejects(speicher.personSpeichern(null), TypeError);
 });
+
+// Töpfe und Bewegungen (Spec 006, Teil 1b).
+function topf(id, postenId, felder = {}) {
+  return {
+    id,
+    name: 'Kaution',
+    postenId,
+    startMonat: '2026-12',
+    startbetrag: chf(100000),
+    zielbetrag: null,
+    startschuld: chf(0),
+    startschuldText: '',
+    ...felder,
+  };
+}
+
+function bewegung(id, topfId, monat, art = 'auszahlung', rappen = 5000) {
+  return { id, topfId, monat, art, betrag: chf(rappen), text: '' };
+}
+
+test('Töpfe speichern, finden, nach Name sortieren, per Posten finden', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.postenSpeichern(posten('p2', 'Auto'));
+  assert.deepEqual(await speicher.toepfeAlle(), []);
+  await speicher.topfSpeichern(topf('t1', 'p1', { name: 'kaution' }));
+  await speicher.topfSpeichern(topf('t2', 'p2', { name: 'Auto' }));
+
+  assert.deepEqual((await speicher.toepfeAlle()).map((t) => t.name), ['Auto', 'kaution']);
+  assert.equal((await speicher.topfFinden('t1')).postenId, 'p1');
+  assert.equal(await speicher.topfFinden('gibt-es-nicht'), null);
+  assert.equal((await speicher.topfZuPosten('p2')).id, 't2');
+  assert.equal(await speicher.topfZuPosten('gibt-es-nicht'), null);
+
+  // Ersetzen mit gleicher ID.
+  await speicher.topfSpeichern(topf('t1', 'p1', { name: 'Reserve' }));
+  assert.equal((await speicher.topfFinden('t1')).name, 'Reserve');
+  assert.equal((await speicher.toepfeAlle()).length, 2);
+});
+
+test('topfSpeichern: Posten muss es geben und hat höchstens einen Topf (Kriterium 15)', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await assert.rejects(speicher.topfSpeichern(topf('', 'p1')), TypeError);
+  await assert.rejects(speicher.topfSpeichern(topf('t1', 'gibt-es-nicht')), RangeError);
+  await assert.rejects(speicher.topfSpeichern(topf('t1', 'p1', { startMonat: '2026-13' })), RangeError);
+  await speicher.topfSpeichern(topf('t1', 'p1'));
+  await assert.rejects(speicher.topfSpeichern(topf('t2', 'p1')), /schon einen Topf/);
+});
+
+test('Bewegungen speichern, nach Monat liefern, finden und löschen', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.topfSpeichern(topf('t1', 'p1'));
+  await speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-04'));
+  await speicher.bewegungSpeichern(bewegung('b2', 't1', '2027-01'));
+  await speicher.bewegungSpeichern(bewegung('b3', 't1', '2027-04', 'entnahme'));
+
+  assert.deepEqual((await speicher.bewegungenZuTopf('t1')).map((b) => b.id), ['b2', 'b1', 'b3']);
+  assert.deepEqual(await speicher.bewegungenZuTopf('anderer'), []);
+  assert.equal((await speicher.bewegungenAlle()).length, 3);
+  assert.equal((await speicher.bewegungFinden('b3')).art, 'entnahme');
+  assert.equal(await speicher.bewegungFinden('gibt-es-nicht'), null);
+
+  assert.equal(await speicher.bewegungLoeschen('b1'), true);
+  assert.equal(await speicher.bewegungLoeschen('b1'), false);
+  assert.deepEqual((await speicher.bewegungenZuTopf('t1')).map((b) => b.id), ['b2', 'b3']);
+});
+
+test('bewegungSpeichern: Topf muss es geben, Monat ab Start, Betrag > 0', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.topfSpeichern(topf('t1', 'p1'));
+  await assert.rejects(speicher.bewegungSpeichern(bewegung('', 't1', '2027-01')), TypeError);
+  await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 'gibt-es-nicht', '2027-01')), RangeError);
+  await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2026-11')), RangeError);
+  await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', 'entnahme', 0)), TypeError);
+  await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', 'entnahme', 1.5)), TypeError);
+  assert.deepEqual(await speicher.bewegungenAlle(), []);
+});
+
+test('Töpfe und Bewegungen: hinein und heraus gehen Kopien', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  const original = topf('t1', 'p1');
+  await speicher.topfSpeichern(original);
+  original.startbetrag.rappen = 1;
+  const b = bewegung('b1', 't1', '2027-01');
+  await speicher.bewegungSpeichern(b);
+  b.betrag.rappen = 1;
+
+  (await speicher.topfFinden('t1')).name = 'Verändert';
+  (await speicher.bewegungenZuTopf('t1'))[0].betrag.rappen = 2;
+  assert.equal((await speicher.topfFinden('t1')).startbetrag.rappen, 100000);
+  assert.equal((await speicher.topfFinden('t1')).name, 'Kaution');
+  assert.equal((await speicher.bewegungFinden('b1')).betrag.rappen, 5000);
+});
+
+test('istVerlauf: alle Ist-Einträge eines Postens, ältester Monat zuerst', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Rechtsschutz'));
+  await speicher.postenSpeichern(posten('p2', 'Miete'));
+  await speicher.istSetzen('p1', '2027-02', chf(2000));
+  await speicher.istSetzen('p1', '2026-12', chf(2000));
+  await speicher.istSetzen('p2', '2027-01', chf(150000));
+  await speicher.istSetzen('p1', '2027-01', chf(0));
+
+  const verlauf = await speicher.istVerlauf('p1');
+  assert.deepEqual([...verlauf.keys()], ['2026-12', '2027-01', '2027-02']);
+  assert.deepEqual(verlauf.get('2027-01'), chf(0));
+  assert.deepEqual([...(await speicher.istVerlauf('gibt-es-nicht')).keys()], []);
+
+  verlauf.get('2026-12').rappen = 1;
+  assert.deepEqual(await speicher.istFinden('p1', '2026-12'), chf(2000));
+});
+
+test('Posten löschen löscht auch seinen Topf und alle Bewegungen (Kriterium 17)', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.postenSpeichern(posten('p2', 'Auto'));
+  await speicher.topfSpeichern(topf('t1', 'p1'));
+  await speicher.topfSpeichern(topf('t2', 'p2', { name: 'Auto' }));
+  await speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01'));
+  await speicher.bewegungSpeichern(bewegung('b2', 't2', '2027-01'));
+
+  assert.equal(await speicher.postenLoeschen('p1'), true);
+  assert.equal(await speicher.topfFinden('t1'), null);
+  assert.equal(await speicher.bewegungFinden('b1'), null);
+  // Der andere Topf bleibt.
+  assert.equal((await speicher.topfFinden('t2')).name, 'Auto');
+  assert.deepEqual((await speicher.bewegungenAlle()).map((b) => b.id), ['b2']);
+});

@@ -1,5 +1,5 @@
-// Repository für Budgetposten, Ist-Einträge und Personen mit ihren
-// Beiträgen, im Arbeitsspeicher.
+// Repository für Budgetposten, Ist-Einträge, Personen mit ihren Beiträgen
+// und Töpfe mit ihren Bewegungen, im Arbeitsspeicher.
 //
 // Der Rest der App greift nur über diese Funktionen auf Daten zu. Später wird
 // nur diese Datei gegen eine Datenbank getauscht.
@@ -19,6 +19,8 @@ function erstelleSpeicher() {
   const posten = new Map(); // id → Posten
   const ist = new Map(); // 'postenId|JJJJ-MM' → Betrag
   const personen = new Map(); // id → Person (Spec 005)
+  const toepfe = new Map(); // id → Topf (Spec 006)
+  const bewegungen = new Map(); // id → Bewegung eines Topfs (Spec 006)
 
   const istSchluessel = (postenId, monat) => `${postenId}|${monat}`;
 
@@ -45,13 +47,20 @@ function erstelleSpeicher() {
       posten.set(neu.id, kopie(neu));
     },
 
-    // Löscht den Posten und alle seine Ist-Einträge.
-    // Rückgabe: true, wenn es den Posten gab.
+    // Löscht den Posten, alle seine Ist-Einträge und seinen Topf mit allen
+    // Bewegungen (Spec 006). Rückgabe: true, wenn es den Posten gab.
     async postenLoeschen(id) {
       if (!posten.has(id)) return false;
       posten.delete(id);
       for (const schluessel of [...ist.keys()]) {
         if (schluessel.startsWith(`${id}|`)) ist.delete(schluessel);
+      }
+      for (const topf of [...toepfe.values()]) {
+        if (topf.postenId !== id) continue;
+        toepfe.delete(topf.id);
+        for (const b of [...bewegungen.values()]) {
+          if (b.topfId === topf.id) bewegungen.delete(b.id);
+        }
       }
       return true;
     },
@@ -73,6 +82,17 @@ function erstelleSpeicher() {
     async istFinden(postenId, monat) {
       const betrag = ist.get(istSchluessel(postenId, monat));
       return betrag ? { ...betrag } : null;
+    },
+
+    // Alle Ist-Einträge eines Postens als Map 'JJJJ-MM' → Betrag, ältester
+    // Monat zuerst (für den Stand eines Topfs, Spec 006).
+    async istVerlauf(postenId) {
+      const verlauf = [];
+      for (const [schluessel, betrag] of ist) {
+        const [id, monat] = schluessel.split('|');
+        if (id === postenId) verlauf.push([monat, { ...betrag }]);
+      }
+      return new Map(verlauf.sort(([a], [b]) => (a < b ? -1 : 1)));
     },
 
     // Personen, die aufs gemeinsame Konto einzahlen (Spec 005).
@@ -99,6 +119,83 @@ function erstelleSpeicher() {
         throw new TypeError('Person braucht mindestens einen Beitragsstand');
       }
       personen.set(neu.id, kopie(neu));
+    },
+
+    // Töpfe (Spec 006). Alle Töpfe, alphabetisch nach Name (ohne
+    // Gross-/Kleinschreibung).
+    async toepfeAlle() {
+      return [...toepfe.values()]
+        .map(kopie)
+        .sort((a, b) =>
+          nameVergleichswert(a.name).localeCompare(nameVergleichswert(b.name), 'de-CH'),
+        );
+    },
+
+    // Ein Topf oder null, wenn es die ID nicht gibt.
+    async topfFinden(id) {
+      return toepfe.has(id) ? kopie(toepfe.get(id)) : null;
+    },
+
+    // Der Topf eines Postens oder null (ein Posten hat höchstens einen).
+    async topfZuPosten(postenId) {
+      const topf = [...toepfe.values()].find((t) => t.postenId === postenId);
+      return topf ? kopie(topf) : null;
+    },
+
+    // Legt einen Topf an oder ersetzt ihn (gleiche ID). Den Posten muss es
+    // geben, und er darf keinen anderen Topf haben.
+    async topfSpeichern(neu) {
+      if (!neu || typeof neu.id !== 'string' || neu.id === '') {
+        throw new TypeError('Topf braucht eine ID');
+      }
+      if (!posten.has(neu.postenId)) throw new RangeError('Unbekannter Posten');
+      if (!istGueltigerMonat(neu.startMonat)) throw new RangeError('Ungültiger Monat');
+      const anderer = [...toepfe.values()].find(
+        (t) => t.postenId === neu.postenId && t.id !== neu.id,
+      );
+      if (anderer) throw new RangeError('Der Posten hat schon einen Topf');
+      toepfe.set(neu.id, kopie(neu));
+    },
+
+    // Alle Bewegungen eines Topfs, nach Monat; im selben Monat in der
+    // Reihenfolge, in der sie erfasst wurden.
+    async bewegungenZuTopf(topfId) {
+      return [...bewegungen.values()]
+        .filter((b) => b.topfId === topfId)
+        .sort((a, b) => (a.monat < b.monat ? -1 : a.monat > b.monat ? 1 : 0))
+        .map(kopie);
+    },
+
+    // Die Bewegungen aller Töpfe (für die Ausgleiche eines Monats).
+    async bewegungenAlle() {
+      return [...bewegungen.values()].map(kopie);
+    },
+
+    // Eine Bewegung oder null, wenn es die ID nicht gibt.
+    async bewegungFinden(id) {
+      return bewegungen.has(id) ? kopie(bewegungen.get(id)) : null;
+    },
+
+    // Legt eine Bewegung an oder ersetzt sie (gleiche ID). Den Topf muss es
+    // geben, und der Monat darf nicht vor seinem Start liegen.
+    async bewegungSpeichern(neu) {
+      if (!neu || typeof neu.id !== 'string' || neu.id === '') {
+        throw new TypeError('Bewegung braucht eine ID');
+      }
+      const topf = toepfe.get(neu.topfId);
+      if (!topf) throw new RangeError('Unbekannter Topf');
+      if (!istGueltigerMonat(neu.monat) || neu.monat < topf.startMonat) {
+        throw new RangeError('Ungültiger Monat');
+      }
+      if (!istGueltigesIst(neu.betrag) || neu.betrag.rappen === 0) {
+        throw new TypeError('Ungültiger Betrag');
+      }
+      bewegungen.set(neu.id, kopie(neu));
+    },
+
+    // Löscht eine Bewegung. Rückgabe: true, wenn es sie gab.
+    async bewegungLoeschen(id) {
+      return bewegungen.delete(id);
     },
   };
 }
