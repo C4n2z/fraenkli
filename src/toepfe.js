@@ -291,6 +291,21 @@ function schuldenNachSchuldner(toepfeMitBewegungen) {
   return [...gruppen.values()].map(({ schuldner, rappen, an }) => ({ schuldner, summe: chf(rappen), an }));
 }
 
+// Löschsperre (Spec 006b, «Löschen»): Ist ein Topf oder eine Person noch
+// an einer offenen Schuld beteiligt? Ein Topf ist es, wenn ihm jemand etwas
+// schuldet oder wenn er selbst einem anderen Topf schuldet; eine Person,
+// wenn sie einem Topf schuldet. Schulden von CHF 0.00 zählen nicht.
+// beteiligter: { art: 'topf' | 'person', id }
+// toepfeMitBewegungen: [{ topf, bewegungen }]
+function inOffenerSchuld(beteiligter, toepfeMitBewegungen) {
+  const { art, id } = beteiligter;
+  return schuldenNachSchuldner(toepfeMitBewegungen).some(
+    ({ schuldner, an }) =>
+      (schuldner.art === art && schuldner.id === id) ||
+      (art === 'topf' && an.some(({ topf }) => topf.id === id)),
+  );
+}
+
 // Hat der Posten im Monat einen Rhythmus mit Fälligkeit (Spec 004)?
 function hatFaelligkeitIn(posten, monat) {
   const stand = geltenderSollStand(posten, monat);
@@ -470,6 +485,7 @@ module.exports = {
   interneSchuld,
   interneSchuldGesamt,
   schuldenNachSchuldner,
+  inOffenerSchuld,
   topfArt,
   reichtEs,
   sparzielProzent,

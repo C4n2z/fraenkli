@@ -13,7 +13,7 @@
 // - Nach einem Neustart ist alles leer. Das ist in dieser Version gewollt.
 
 const { nameVergleichswert, hatRestStaende } = require('../budgetposten');
-const { BEWEGUNGSARTEN } = require('../toepfe');
+const { BEWEGUNGSARTEN, inOffenerSchuld } = require('../toepfe');
 const { istGueltigerMonat } = require('../monat');
 const { SCHULDNER_TEXT_MIN, SCHULDNER_TEXT_MAX } = require('../toepfe-eingaben');
 
@@ -49,6 +49,14 @@ function erstelleSpeicher() {
     }
     if (!hatSchuld) throw new TypeError('Ohne Startschuld gibt es keinen Startschuldner');
     schuldnerGueltig(s, neu.id);
+  }
+
+  // Alle Töpfe mit ihren eigenen Bewegungen, für die Löschsperre.
+  function toepfeMitBewegungen() {
+    return [...toepfe.values()].map((topf) => ({
+      topf,
+      bewegungen: [...bewegungen.values()].filter((b) => b.topfId === topf.id),
+    }));
   }
 
   // Einen Topf als Schuldner muss es geben, und er ist nicht der Topf, dem
@@ -97,8 +105,14 @@ function erstelleSpeicher() {
 
     // Löscht den Posten, alle seine Ist-Einträge und seinen Topf mit allen
     // Bewegungen (Spec 006). Rückgabe: true, wenn es den Posten gab.
+    // Hat sein Topf noch offene Schulden oder schuldet er einem anderen
+    // Topf, wird nichts gelöscht (Spec 006b, «Löschen»).
     async postenLoeschen(id) {
       if (!posten.has(id)) return false;
+      const eigener = [...toepfe.values()].find((t) => t.postenId === id);
+      if (eigener && inOffenerSchuld({ art: 'topf', id: eigener.id }, toepfeMitBewegungen())) {
+        throw new RangeError('Der Topf hat noch offene Schulden');
+      }
       posten.delete(id);
       for (const schluessel of [...ist.keys()]) {
         if (schluessel.startsWith(`${id}|`)) ist.delete(schluessel);
@@ -167,6 +181,18 @@ function erstelleSpeicher() {
         throw new TypeError('Person braucht mindestens einen Beitragsstand');
       }
       personen.set(neu.id, kopie(neu));
+    },
+
+    // Löscht eine Person. Rückgabe: true, wenn es sie gab. Eine Person, die
+    // einem Topf noch etwas schuldet, wird nicht gelöscht (Spec 006b,
+    // «Löschen»). Die Oberfläche dafür kommt später.
+    async personLoeschen(id) {
+      if (!personen.has(id)) return false;
+      if (inOffenerSchuld({ art: 'person', id }, toepfeMitBewegungen())) {
+        throw new RangeError('Die Person hat noch offene Schulden');
+      }
+      personen.delete(id);
+      return true;
     },
 
     // Töpfe (Spec 006). Alle Töpfe, alphabetisch nach Name (ohne

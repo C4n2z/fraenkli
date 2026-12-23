@@ -343,7 +343,17 @@ function seitePostenBearbeiten({ posten, eingabe, fehler = {}, heute }) {
 // löscht nie etwas.
 // topf: der Topf des Postens oder null. Er wird mitgelöscht (Spec 006),
 //       darum nennt ihn die Seite in einem eigenen Absatz.
-function seitePostenLoeschen({ posten, topf = null }) {
+// gesperrt: true, wenn der Topf noch offene Schulden hat oder schuldet
+//       (Spec 006b, «Löschen»). Dann gibt es keinen Löschknopf, nur den
+//       Grund und den Weg zur Seite «Interne Schulden».
+function seitePostenLoeschen({ posten, topf = null, gesperrt = false }) {
+  if (gesperrt) {
+    const inhalt = `    <p>«${escapeHtml(posten.name)}» lässt sich noch nicht löschen.</p>
+    <p>Zuerst die offenen Schulden zurückzahlen oder löschen.</p>
+    <a class="knopf knopf-haupt" href="/toepfe/schulden">Interne Schulden ansehen</a>
+    <a class="link-zurueck" href="${postenAdresse(posten, '/bearbeiten')}">Zurück zum Posten</a>`;
+    return seite({ titel: 'Posten löschen?', aktiv: 'budgetposten', inhalt });
+  }
   const topfSatz = topf
     ? `\n    <p>Auch der Topf «${escapeHtml(topf.name)}» und alle seine Bewegungen werden gelöscht.</p>`
     : '';

@@ -185,6 +185,8 @@ test('Bewegung löschen: Topfname und ID werden escaped (Kriterium 18)', async (
 
 test('Posten mit Topf löschen: Bestätigung nennt den Topf, danach ist alles weg (Kriterium 17)', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
+  // Schuld ganz zurückgezahlt, sonst gilt die Löschsperre (Spec 006b).
+  await speicher.bewegungSpeichern(bewegung('b-aus2', 't-k', '2027-05', 'ausgleich', 15000));
   const { res, body } = await seite(baseUrl, '/budgetposten/p-kaution/loeschen');
   assert.equal(res.status, 200);
   assert.match(
@@ -208,4 +210,54 @@ test('Posten ohne Topf löschen: kein Satz zum Topf; Topfname wird escaped', asy
   await speicher.topfSpeichern(topf('t-m', '<i>Miete</i>', MIETE.id));
   const mit = (await seite(baseUrl, '/budgetposten/p-miete/loeschen')).body;
   assert.match(mit, /Auch der Topf «&lt;i&gt;Miete&lt;\/i&gt;» und alle seine Bewegungen werden gelöscht./);
+});
+
+// Löschsperre für Posten (Spec 006b, «Löschen», Kriterium 11).
+const gesperrtSatz = /<p>«Kaution» lässt sich noch nicht löschen.<\/p>\s*<p>Zuerst die offenen Schulden zurückzahlen oder löschen.<\/p>\s*<a class="knopf knopf-haupt" href="\/toepfe\/schulden">Interne Schulden ansehen<\/a>\s*<a class="link-zurueck" href="\/budgetposten\/p-kaution\/bearbeiten">Zurück zum Posten<\/a>/;
+
+test('Posten löschen gesperrt: Topf hat offene Schulden → Hinweis mit Link, POST 409 löscht nichts (Kriterium 11)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  const { res, body } = await seite(baseUrl, '/budgetposten/p-kaution/loeschen');
+  assert.equal(res.status, 200);
+  assert.match(body, /<h1>Posten löschen\?<\/h1>/);
+  assert.match(body, gesperrtSatz);
+  assert.doesNotMatch(body, /<form/);
+  assert.doesNotMatch(body, /knopf-loeschen/);
+
+  const loeschen = await absenden(baseUrl, '/budgetposten/p-kaution/loeschen');
+  assert.equal(loeschen.res.status, 409);
+  assert.match(loeschen.body, gesperrtSatz);
+  assert.equal((await speicher.postenFinden('p-kaution')).name, 'Kaution');
+  assert.equal((await speicher.topfFinden('t-k')).name, 'Kaution');
+  assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 2);
+  assert.deepEqual(await speicher.istFinden('p-kaution', '2027-04'), CHF(1000));
+});
+
+test('Posten löschen gesperrt: Topf schuldet einem anderen Topf; zurückgezahlt geht es wieder', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-m', 'Miete', MIETE.id));
+  const SCHULDNER_KAUTION = { art: 'topf', id: 't-k', text: '' };
+  // Kaution schuldet Miete CHF 100.00; ihre eigene Schuld beim Konto ist
+  // vorher zurückgezahlt.
+  await speicher.bewegungSpeichern(bewegung('b-aus2', 't-k', '2027-05', 'ausgleich', 15000));
+  await speicher.bewegungSpeichern({ ...bewegung('b-m', 't-m', '2027-05', 'entnahme', 10000, 'Umzug'), schuldner: SCHULDNER_KAUTION });
+
+  assert.match((await seite(baseUrl, '/budgetposten/p-kaution/loeschen')).body, gesperrtSatz);
+  assert.equal((await absenden(baseUrl, '/budgetposten/p-kaution/loeschen')).res.status, 409);
+  assert.equal((await speicher.topfFinden('t-k')).name, 'Kaution');
+
+  // Kaution zahlt Miete zurück: jetzt lässt sich Kaution löschen.
+  await speicher.bewegungSpeichern({ ...bewegung('b-m2', 't-m', '2027-05', 'ausgleich', 10000), schuldner: SCHULDNER_KAUTION });
+  const frei = (await seite(baseUrl, '/budgetposten/p-kaution/loeschen')).body;
+  assert.match(frei, /Ja, Posten löschen/);
+  assert.equal((await absenden(baseUrl, '/budgetposten/p-kaution/loeschen')).res.status, 303);
+  assert.equal(await speicher.topfFinden('t-k'), null);
+});
+
+test('Posten löschen gesperrt: Name wird escaped (Kriterium 16)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.postenSpeichern({ ...KAUTION, name: '<script>alert(1)</script>' });
+  const { body } = await seite(baseUrl, '/budgetposten/p-kaution/loeschen');
+  assert.match(body, /<p>«&lt;script&gt;alert\(1\)&lt;\/script&gt;» lässt sich noch nicht löschen.<\/p>/);
+  assert.doesNotMatch(body, /<script>alert/);
 });

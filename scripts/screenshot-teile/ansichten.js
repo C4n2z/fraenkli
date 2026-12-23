@@ -183,6 +183,9 @@ const ANSICHTEN = [
     status: 200,
   },
   { name: 'posten-loeschen-topf', pfad: `/budgetposten/${ID.rechtsschutz}/loeschen`, status: 200 },
+  // Spec 006b, Teil 3: Notgroschen hat noch offene Schulden, darum
+  // gesperrt mit Weg zu «Interne Schulden» (Kriterium 11).
+  { name: 'posten-loeschen-gesperrt', pfad: `/budgetposten/${ID.notgroschen}/loeschen`, status: 200 },
   // Monatsansicht (Teil 5a): Rechtsschutz im März 2027 fällig, Block «Diesen
   // Monat fällig» mit Link; das Formular mit vorgewähltem Monat. Strom zeigt
   // in «monat-rest» (Februar 2027) «Rechnung Februar 2027 bezahlt».

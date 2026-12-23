@@ -17,6 +17,7 @@ const {
   standVerlauf,
   schuldenNachSchuldner,
   interneSchuldGesamt,
+  inOffenerSchuld,
 } = require('../src/toepfe');
 
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
@@ -283,4 +284,50 @@ test('Interne Schulden (Kriterium 1): nach Schuldner über alle Töpfe, mit Summ
 test('Schulden nach Schuldner: ohne offene Schulden eine leere Liste', () => {
   assert.deepEqual(schuldenNachSchuldner([]), []);
   assert.deepEqual(schuldenNachSchuldner([{ topf: AUTO, bewegungen: [] }]), []);
+});
+
+test('Löschsperre: Gläubiger, Schuldner-Topf und Person sind in offener Schuld (Spec 006b, «Löschen»)', () => {
+  const kaution = topf('kaution');
+  const eintraege = [
+    { topf: AUTO, bewegungen: [] },
+    {
+      topf: kaution,
+      bewegungen: [
+        bewegung('kaution', '2026-12', 'entnahme', 5000, AN_AUTO),
+        bewegung('kaution', '2026-12', 'entnahme', 2000, ALEX),
+      ],
+    },
+    { topf: topf('leer'), bewegungen: [] },
+  ];
+  // Kaution ist Gläubiger, Auto schuldet, Alex schuldet.
+  assert.equal(inOffenerSchuld({ art: 'topf', id: 'kaution' }, eintraege), true);
+  assert.equal(inOffenerSchuld({ art: 'topf', id: 'auto' }, eintraege), true);
+  assert.equal(inOffenerSchuld({ art: 'person', id: 'alex' }, eintraege), true);
+  // Ohne Beteiligung: frei.
+  assert.equal(inOffenerSchuld({ art: 'topf', id: 'leer' }, eintraege), false);
+  assert.equal(inOffenerSchuld({ art: 'person', id: 'sam' }, eintraege), false);
+  // Eine Person mit gleicher ID wie ein Topf zählt nicht als dieser Topf.
+  assert.equal(inOffenerSchuld({ art: 'person', id: 'auto' }, eintraege), false);
+});
+
+test('Löschsperre: ganz zurückgezahlt ist frei, eine Startschuld zählt', () => {
+  const kaution = topf('kaution');
+  const zurueck = [
+    { topf: AUTO, bewegungen: [] },
+    {
+      topf: kaution,
+      bewegungen: [
+        bewegung('kaution', '2026-12', 'entnahme', 5000, AN_AUTO),
+        bewegung('kaution', '2027-01', 'ausgleich', 5000, AN_AUTO),
+      ],
+    },
+  ];
+  assert.equal(inOffenerSchuld({ art: 'topf', id: 'kaution' }, zurueck), false);
+  assert.equal(inOffenerSchuld({ art: 'topf', id: 'auto' }, zurueck), false);
+
+  const mitStart = [
+    { topf: topf('velo', { startschuld: CHF(10000), startschuldner: ALEX, startschuldText: 'Brille' }), bewegungen: [] },
+  ];
+  assert.equal(inOffenerSchuld({ art: 'topf', id: 'velo' }, mitStart), true);
+  assert.equal(inOffenerSchuld({ art: 'person', id: 'alex' }, mitStart), true);
 });
