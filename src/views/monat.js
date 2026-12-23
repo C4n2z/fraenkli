@@ -64,14 +64,22 @@ function balken(anteil) {
   return `<svg class="balken" width="100%" height="6" aria-hidden="true" focusable="false"><rect class="balken-leer" width="100%" height="6" rx="3"/><rect class="balken-voll" width="${prozent}%" height="6" rx="3"/></svg>`;
 }
 
+// Betrag oder «–», wenn es keinen gibt. Screenreader hören statt des
+// Strichs den Text vorlesen.
+function betragOderStrich(betrag, vorlesen) {
+  return betrag
+    ? escapeHtml(betragFormatieren(betrag))
+    : `<span aria-hidden="true">–</span><span class="nur-vorlesen">${vorlesen}</span>`;
+}
+
 // «CHF 645.00 von CHF 600.00». Ohne Ist steht laut Spec «–»; Screenreader
-// hören stattdessen «noch nichts eingetragen».
+// hören stattdessen «noch nichts eingetragen». Ein Restposten ohne Beiträge
+// hat kein Soll (Spec 005): auch dort «–».
 function nebenzeile(zeile) {
-  const ist = zeile.ist
-    ? escapeHtml(betragFormatieren(zeile.ist))
-    : `<span aria-hidden="true">–</span><span class="nur-vorlesen">noch nichts eingetragen</span>`;
+  const ist = betragOderStrich(zeile.ist, 'noch nichts eingetragen');
+  const soll = betragOderStrich(zeile.soll, 'kein Rest berechnet');
   const zusatz = zeile.ueberschritten ? ' · überschritten' : '';
-  return `<span class="nur-vorlesen">Ausgegeben: </span>${ist} von ${escapeHtml(betragFormatieren(zeile.soll))}${zusatz}`;
+  return `<span class="nur-vorlesen">Ausgegeben: </span>${ist} von ${soll}${zusatz}`;
 }
 
 // Zweite Nebenzeile, nur bei Posten mit Rhythmus (Spec 004):
@@ -101,7 +109,7 @@ function postenZeile(zeile, monat) {
   return `      <li class="${klasse}">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(zeile.posten.name))}</span>
         <span class="posten-text">
-          <span class="posten-kopf"><a class="posten-name posten-link" href="${istAdresse(monat, zeile.posten.id)}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, Ausgaben eintragen</span></a> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${escapeHtml(betragFormatieren(zeile.uebrig))}</span></span>
+          <span class="posten-kopf"><a class="posten-name posten-link" href="${istAdresse(monat, zeile.posten.id)}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, Ausgaben eintragen</span></a> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${betragOderStrich(zeile.uebrig, 'kein Rest berechnet')}</span></span>
           ${balken(zeile.anteil)}
           <span class="posten-neben">${nebenzeile(zeile)}</span>${rechnungZeile(zeile, monat)}
         </span>

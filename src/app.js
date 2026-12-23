@@ -17,6 +17,7 @@ const { aktuellerMonat, istGueltigerMonat } = require('./monat');
 const { monatsUebersicht } = require('./monatsansicht');
 const { nichtGefunden, fehlerBehandeln } = require('./fehlerbehandlung');
 const { beitraegeRouten } = require('./beitraege-routen');
+const { gemeinsamerBeitrag } = require('./beitraege');
 
 // Sicherheits-Header für jede Antwort.
 // - Content-Security-Policy: Der Browser lädt nur Dateien von Fränkli selbst,
@@ -89,7 +90,8 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
 
   // Monatsansicht. Ein ungültiger Monat (zum Beispiel 2026-13) geht mit
   // next() weiter bis zur 404-Seite.
-  // Soll, Ist und Übrig aller Posten eines Monats aus dem Speicher.
+  // Soll, Ist und Übrig aller Posten eines Monats aus dem Speicher. Der
+  // gemeinsame Beitrag aller Personen ergibt den Rest (Spec 005).
   async function uebersichtLaden(monat) {
     const posten = await speicher.postenAlle();
     const istJePosten = new Map();
@@ -97,7 +99,8 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
       const ist = await speicher.istFinden(p.id, monat);
       if (ist) istJePosten.set(p.id, ist);
     }
-    return monatsUebersicht(posten, istJePosten, monat);
+    const beitrag = gemeinsamerBeitrag(await speicher.personenAlle(), monat);
+    return monatsUebersicht(posten, istJePosten, monat, { beitrag });
   }
 
   app.get('/monat/:monat', async (req, res, next) => {
