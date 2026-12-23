@@ -13,6 +13,7 @@ const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen } = require('../monat');
 const { betragFuerEingabe, rechnungText } = require('./budgetposten');
 const { istFeldname } = require('../ist');
+const { topfTexte, teile } = require('./toepfe');
 
 // id des Eingabefelds eines Postens. Auch das Ziel der Sprunglinks aus der
 // Monatsansicht und aus der Fehlerbox.
@@ -67,14 +68,28 @@ function geplantText(zeile) {
   return `<span class="neben-teil">${escapeHtml(geplant)}</span> <span class="neben-teil">${escapeHtml(anteil)}</span>`;
 }
 
+// Topf-Zeile unter dem Hilfetext (Spec 006), nur bei Posten mit laufendem
+// Topf: «Im Topf: CHF 60.00 · Bis März 2027 fehlen CHF 160.00», gleiche
+// Texte wie in der Monatsansicht. Bewusst ohne Link (würde eingetippte Werte
+// verwerfen) und ohne Minus-Hinweis (steht in der Monatsansicht). Der Stand
+// zählt das gespeicherte Ist, nicht das gerade eingetippte.
+function topfZeile(zeile, topfId) {
+  if (!zeile.topf) return '';
+  return `\n        <p class="hilfe" id="${topfId}">${teile(topfTexte(zeile.topf.zusammenfassung))}</p>`;
+}
+
 function feldZeile(zeile, eingabe, fehler) {
   const id = zeile.posten.id;
   const feldId = escapeHtml(istFeldId(id));
   const hilfeId = escapeHtml(`hilfe-ist-${id}`);
+  const topfId = escapeHtml(`hilfe-topf-${id}`);
   const fehlerId = escapeHtml(`fehler-ist-${id}`);
   const meldung = fehler[id];
-  const beschrieben = meldung ? `${fehlerId} ${hilfeId}` : hilfeId;
+  const beschrieben = [meldung ? fehlerId : null, hilfeId, zeile.topf ? topfId : null]
+    .filter(Boolean)
+    .join(' ');
   const invalid = meldung ? ' aria-invalid="true"' : '';
+  // Die Fehlermeldung steht vor der Topf-Zeile, damit sie nah beim Feld bleibt.
   const meldungHtml = meldung
     ? `\n        <p class="feld-fehler" id="${fehlerId}">${escapeHtml(meldung)}</p>`
     : '';
@@ -86,7 +101,7 @@ function feldZeile(zeile, eingabe, fehler) {
             <input type="text" id="${feldId}" name="${escapeHtml(istFeldname(id))}" inputmode="decimal" autocomplete="off" value="${escapeHtml(feldWert(zeile, eingabe))}"${invalid} aria-describedby="${beschrieben}">
           </span>
         </div>
-        <p class="hilfe" id="${hilfeId}">${geplantText(zeile)}</p>${meldungHtml}
+        <p class="hilfe" id="${hilfeId}">${geplantText(zeile)}</p>${meldungHtml}${topfZeile(zeile, topfId)}
       </div>`;
 }
 
