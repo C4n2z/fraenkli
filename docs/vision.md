@@ -11,7 +11,8 @@ was auf uns zukommt, ohne von Hand nachzurechnen.
 
 ## Für wen
 - Can: Admin, legt an, ändert, bestätigt.
-- Seine Frau: Viewer, eigenes Login, sieht alles, ändert nichts. Nutzt
+- Seine Frau: Viewer, eigenes Login, sieht alles ausser dem Admin-Bereich
+  (Beiträge pro Person; die Summe darf sie sehen), ändert nichts. Nutzt
   vor allem das Handy.
 
 ## Leitplanken
