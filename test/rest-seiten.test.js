@@ -1,6 +1,6 @@
 // Tests für den Restposten auf den Seiten (Spec 005, Teil 2): Postenliste,
-// Monatsansicht, «Ausgaben eintragen» und Formular «bearbeiten». Formular
-// und Kopfzeile kommen mit Teil 3; hier zählt: Die Seiten zeigen den Rest
+// Monatsansicht (mit Kopfzeile «Beiträge …» und Fehlbetrag aus Teil 3b),
+// «Ausgaben eintragen» und Formular «bearbeiten». Die Seiten zeigen den Rest
 // und stürzen mit einem Restposten nie ab.
 // Jeder Test startet die App mit einem frischen, leeren Speicher und dem
 // festen Datum 10. Dezember 2026. Alle Daten sind erfunden.
@@ -97,14 +97,94 @@ test('Kriterium 2: Monatsansicht zeigt beim Restposten Übrig = Rest, Geplant = 
   assert.match(body, /Geplant<\/span>\s*<span class="kachel-betrag">CHF 5&#39;000\.00/);
 });
 
-test('Kriterium 7: ohne Beiträge zeigt der Restposten «–» statt Soll und Übrig', async (t) => {
+test('Kriterium 7: ohne Beiträge zeigt der Restposten «–» und «Noch keine Beiträge erfasst», keine Kopfzeile', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await datenAnlegen(speicher, { beitraege: false });
   const body = await text(baseUrl, '/monat/2026-12');
   const lebensmittel = zeile(body, 'Lebensmittel');
   assert.match(lebensmittel, /Übrig: <\/span><span aria-hidden="true">–<\/span><span class="nur-vorlesen">kein Rest berechnet<\/span>/);
-  assert.match(lebensmittel, / von <span aria-hidden="true">–<\/span>/);
+  assert.match(
+    lebensmittel,
+    /<span class="neben-teil">Noch keine Beiträge erfasst<\/span>&nbsp;· <span class="neben-teil neben-ziel">Beiträge erfassen<span aria-hidden="true"> ›<\/span><\/span>/,
+  );
+  assert.doesNotMatch(lebensmittel, / von /);
+  // Die ganze Zeile führt zur Seite «Beiträge», kein zweiter Link.
+  assert.match(lebensmittel, /href="\/beitraege">Lebensmittel<span class="nur-vorlesen">, Beiträge erfassen<\/span><\/a>/);
+  assert.equal(lebensmittel.match(/<a /g).length, 1);
+  assert.match(lebensmittel, /<rect class="balken-voll" width="0%"/);
+  assert.match(lebensmittel, /<span class="neben-teil">Bekommt den Rest<\/span>/);
+  // Andere Posten führen weiter zu «Ausgaben eintragen».
+  assert.match(zeile(body, 'Miete'), /, Ausgaben eintragen<\/span>/);
   assert.match(body, /Geplant<\/span>\s*<span class="kachel-betrag">CHF 2&#39;000\.00/);
+  assert.doesNotMatch(body, /kopf-budget/);
+  assert.doesNotMatch(body, /kopf-fehlbetrag/);
+});
+
+test('Restposten ohne Beiträge, aber mit Ist: das Ausgegebene bleibt sichtbar', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await datenAnlegen(speicher, { beitraege: false });
+  await speicher.istSetzen('leben', '2026-12', CHF(60000));
+  const lebensmittel = zeile(await text(baseUrl, '/monat/2026-12'), 'Lebensmittel');
+  assert.match(
+    lebensmittel,
+    /<span class="neben-teil">Ausgegeben CHF 600\.00<\/span>&nbsp;· <span class="neben-teil">Noch keine Beiträge erfasst<\/span>/,
+  );
+});
+
+test('Kriterium 2: Kopfzeile «Beiträge · verplant · Rest» ist ein Link zur Seite «Beiträge»', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await datenAnlegen(speicher);
+  const rhythmus = (zyklus, faelligkeitsmonat) => ({ zyklus, faelligkeitsmonat, ansparen: true });
+  await speicher.postenSpeichern({
+    id: 'recht',
+    name: 'Rechtsschutz',
+    sollStaende: [{ ...stand('2026-12', 24000), ...rhythmus('jaehrlich', 3) }],
+  });
+  await speicher.postenSpeichern({
+    id: 'strom',
+    name: 'Strom',
+    sollStaende: [{ ...stand('2026-12', 25500), ...rhythmus('quartal', 2) }],
+  });
+  const body = await text(baseUrl, '/monat/2026-12');
+  assert.match(
+    body,
+    /<\/div>\s*<p class="kopf-budget"><a class="kopf-budget-link" href="\/beitraege"><span class="neben-teil">Beiträge CHF 5&#39;000\.00<\/span>&nbsp;· <span class="neben-teil">verplant CHF 2&#39;105\.00<\/span>&nbsp;· <span class="neben-teil">Rest CHF 2&#39;895\.00<\/span><span aria-hidden="true"> ›<\/span><\/a><\/p>/,
+  );
+  assert.doesNotMatch(body, /kopf-fehlbetrag/);
+  const lebensmittel = zeile(body, 'Lebensmittel');
+  assert.match(lebensmittel, /Übrig: <\/span>CHF 2&#39;895\.00/);
+  assert.match(lebensmittel, / von CHF 2&#39;895\.00/);
+  assert.match(lebensmittel, /<span class="neben-teil">Bekommt den Rest<\/span>/);
+  assert.match(lebensmittel, /, Ausgaben eintragen<\/span>/);
+});
+
+test('Kopfzeile «Beiträge …» auch in einem Monat ohne Restposten', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await datenAnlegen(speicher, { lebensmittel: [stand('2026-12', 90000)] });
+  const body = await text(baseUrl, '/monat/2026-12');
+  assert.match(
+    body,
+    /Beiträge CHF 5&#39;000\.00<\/span>&nbsp;· <span class="neben-teil">verplant CHF 2&#39;900\.00<\/span>&nbsp;· <span class="neben-teil">Rest CHF 2&#39;100\.00/,
+  );
+  assert.doesNotMatch(zeile(body, 'Lebensmittel'), /Bekommt den Rest/);
+});
+
+test('Kriterium 5: Fehlbetrag genau einmal im Kopf, Restposten Soll CHF 0.00 und Übrig CHF -600.00', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  await datenAnlegen(speicher);
+  await speicher.postenSpeichern({ id: 'miete', name: 'Miete', sollStaende: [stand('2026-12', 560500)] });
+  await speicher.istSetzen('leben', '2026-12', CHF(60000));
+  const body = await text(baseUrl, '/monat/2026-12');
+  assert.equal(body.match(/mehr verplant als eingezahlt/g).length, 1);
+  assert.match(
+    body,
+    /<span class="neben-teil">Rest CHF 0\.00<\/span><span aria-hidden="true"> ›<\/span><\/a><\/p>\s*<p class="kopf-fehlbetrag">Ihr habt CHF 605\.00 mehr verplant als eingezahlt\.<\/p>/,
+  );
+  const lebensmittel = zeile(body, 'Lebensmittel');
+  assert.match(lebensmittel, /<li class="posten posten-ueberschritten">/);
+  assert.match(lebensmittel, /Übrig: <\/span>CHF -600\.00/);
+  assert.match(lebensmittel, /CHF 600\.00 von CHF 0\.00 · überschritten/);
+  assert.doesNotMatch(body, /CHF -605/);
 });
 
 test('Ist-Seite: Hilfetext «Geplant: … (Rest)», ohne Beiträge «noch kein Rest berechnet»', async (t) => {

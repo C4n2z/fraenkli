@@ -257,10 +257,14 @@ test('Zeilen sind antippbar: der Name führt direkt zum Feld des Postens', async
 // Spec 004: Nebeninfo zu Rechnung und Fälligkeit
 const RECHTSSCHUTZ_JAEHRLICH = { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true };
 
-// Die Nebenzeilen einer Postenzeile, ohne HTML.
+// Die Nebenzeilen einer Postenzeile, ohne HTML. Das geschützte Leerzeichen
+// vor dem «·» zählt als gewöhnliches Leerzeichen (so liest man es).
 function nebenzeilen(z) {
   return [...z.matchAll(/<span class="posten-neben">([\s\S]*?)<\/span>\n/g)].map((t) =>
-    t[1].replace(/<span class="nur-vorlesen">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ''),
+    t[1]
+      .replace(/<span class="nur-vorlesen">[^<]*<\/span>/g, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' '),
   );
 }
 
@@ -278,7 +282,7 @@ test('Spec 004, Kriterium 1: Nebeninfo «fällig im …» und im Fälligkeitsmon
   // Jeder Teil bleibt ganz; Screenreader hören, worum es geht.
   assert.match(
     januar,
-    /<span class="posten-neben"><span class="nur-vorlesen">Rechnung: <\/span><span class="neben-teil">CHF 240.00 jährlich<\/span> · <span class="neben-teil">fällig im März 2027<\/span><\/span>/,
+    /<span class="posten-neben"><span class="nur-vorlesen">Rechnung: <\/span><span class="neben-teil">CHF 240.00 jährlich<\/span>&nbsp;· <span class="neben-teil">fällig im März 2027<\/span><\/span>/,
   );
 
   const maerz = zeile(await seite(baseUrl, '2027-03'), 'Rechtsschutz');

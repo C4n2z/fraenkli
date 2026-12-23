@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und achtzehn
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und einundzwanzig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -15,7 +15,14 @@
 //             'postenzeile'  mit der Tab-Taste bis zur ersten Postenzeile
 // - status:   der HTTP-Status der Seite, die am Ende fotografiert wird
 
-const { MONAT, MONAT_OHNE_POSTEN, ID } = require('./testdaten');
+const {
+  MONAT,
+  MONAT_OHNE_POSTEN,
+  MONAT_REST,
+  MONAT_REST_OHNE_BEITRAEGE,
+  MONAT_FEHLBETRAG,
+  ID,
+} = require('./testdaten');
 const { istFeldname } = require('../../src/ist');
 
 const GROESSEN = [
@@ -28,6 +35,12 @@ const GROESSEN = [
 const ANSICHTEN = [
   { name: 'monat-mit-posten', pfad: `/monat/${MONAT}`, status: 200 },
   { name: 'monat-leer', pfad: `/monat/${MONAT_OHNE_POSTEN}`, status: 200 },
+  // Spec 005: Kopfzeile «Beiträge … · verplant … · Rest …» und Lebensmittel
+  // mit Rest; Restposten ohne Beiträge («Noch keine Beiträge erfasst»);
+  // Fehlbetrag zusammen mit «überschritten» im Kopf (Kriterium 5).
+  { name: 'monat-rest', pfad: `/monat/${MONAT_REST}`, status: 200 },
+  { name: 'monat-rest-ohne-beitraege', pfad: `/monat/${MONAT_REST_OHNE_BEITRAEGE}`, status: 200 },
+  { name: 'monat-fehlbetrag', pfad: `/monat/${MONAT_FEHLBETRAG}`, status: 200 },
   { name: 'ist-eintragen', pfad: `/monat/${MONAT}/ist`, status: 200 },
   { name: 'ist-eintragen-fokus', pfad: `/monat/${MONAT}/ist`, fokus: 'erstes-feld', status: 200 },
   {

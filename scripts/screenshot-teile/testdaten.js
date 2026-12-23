@@ -14,16 +14,24 @@
 // - Spec 005: Alex und Sam zahlen aufs gemeinsame Konto ein, Sam mit
 //   geplanter Änderung ab April 2027; Lebensmittel bekommt ab Februar 2027
 //   den Rest (geplanter Wechsel in der Postenliste)
+// - Spec 005, Monatsansicht: Februar 2027 mit Rest; Dezember 2025 mit
+//   Restposten, aber ohne Beiträge (Lebensmittel bekam dort schon den Rest,
+//   die Beiträge beginnen erst im Januar 2026); Dezember 2027 mit
+//   Fehlbetrag (Ferien ohne Ansparen sind fällig) und insgesamt
+//   überschritten
 // Die Summe «Übrig» im Dezember 2026 bleibt trotzdem positiv, damit die
 // Monatsansicht den normalen Kopf zeigt.
 //
-// Alle Soll-Stände beginnen im Januar 2026. Darum hat Dezember 2025 keine
-// Posten («Monat ohne Posten»).
+// Alle Soll-Stände beginnen im Januar 2026, nur Lebensmittel schon im
+// Oktober 2025. Darum hat September 2025 keine Posten («Monat ohne Posten»).
 
 // Das feste «Heute» der App für die Bilder.
 const HEUTE = new Date('2026-12-10T12:00:00Z');
 const MONAT = '2026-12';
-const MONAT_OHNE_POSTEN = '2025-12';
+const MONAT_OHNE_POSTEN = '2025-09';
+const MONAT_REST = '2027-02';
+const MONAT_REST_OHNE_BEITRAEGE = '2025-12';
+const MONAT_FEHLBETRAG = '2027-12';
 
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
 
@@ -73,7 +81,11 @@ function posten(id, name, sollStaende) {
 const POSTEN = [
   posten(ID.ferien, 'Ferien', [stand(1250000, jaehrlich(12))]),
   posten(ID.haftpflicht, 'Haftpflichtversicherungsprämie Familie und Hausrat', [stand(41230)]),
-  posten(ID.lebensmittel, 'Lebensmittel', [stand(80000), restStand('2027-02')]),
+  posten(ID.lebensmittel, 'Lebensmittel', [
+    restStand('2025-10'),
+    stand(80000),
+    restStand(MONAT_REST),
+  ]),
   posten(ID.miete, 'Miete', [stand(185000), stand(192000, { abMonat: '2027-04' })]),
   posten(ID.mobilitaet, 'Mobilität', [stand(15000)]),
   posten(ID.rechtsschutz, 'Rechtsschutz', [
@@ -98,6 +110,15 @@ const IST = [
   [ID.zahnarzt, 5000],
 ];
 
+// Ist-Beträge im Dezember 2027 (Fehlbetrag). Zusammen mehr als die Summe
+// Soll, damit der Kopf zugleich «überschritten» zeigt. Lebensmittel hat dort
+// ein Soll von CHF 0.00 und ist mit CHF 600.00 überschritten (Kriterium 5).
+const IST_FEHLBETRAG = [
+  [ID.ferien, 1400000],
+  [ID.miete, 192000],
+  [ID.lebensmittel, 60000],
+];
+
 // Personen mit Beiträgen (Spec 005). Gemeinsamer Beitrag im Dezember 2026:
 // CHF 5'000.00.
 const beitrag = (abMonat, rappen) => ({ abMonat, betrag: CHF(rappen) });
@@ -114,7 +135,21 @@ const PERSONEN = [
 async function testdatenEinfuellen(speicher) {
   for (const p of POSTEN) await speicher.postenSpeichern(p);
   for (const [postenId, rappen] of IST) await speicher.istSetzen(postenId, MONAT, CHF(rappen));
+  for (const [postenId, rappen] of IST_FEHLBETRAG) {
+    await speicher.istSetzen(postenId, MONAT_FEHLBETRAG, CHF(rappen));
+  }
   for (const p of PERSONEN) await speicher.personSpeichern(p);
 }
 
-module.exports = { HEUTE, MONAT, MONAT_OHNE_POSTEN, ID, POSTEN, PERSONEN, testdatenEinfuellen };
+module.exports = {
+  HEUTE,
+  MONAT,
+  MONAT_OHNE_POSTEN,
+  MONAT_REST,
+  MONAT_REST_OHNE_BEITRAEGE,
+  MONAT_FEHLBETRAG,
+  ID,
+  POSTEN,
+  PERSONEN,
+  testdatenEinfuellen,
+};

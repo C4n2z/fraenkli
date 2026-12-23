@@ -1,7 +1,10 @@
 // Seite «Monatsansicht»: Soll, Ist und Übrig aller Posten eines Monats.
 //
 // Kopfbereich: Monat mit Blättern, die Summe «Übrig» gross, darunter die
-// Kacheln «Geplant» (Summe Soll) und «Ausgegeben» (Summe Ist).
+// Kacheln «Geplant» (Summe Soll) und «Ausgegeben» (Summe Ist). Gibt es im
+// Monat Beiträge (Spec 005), folgt eine ruhige Zeile «Beiträge … · verplant
+// … · Rest …» als Link zur Seite «Beiträge» und, falls mehr verplant als
+// eingezahlt ist, der Hinweis zum Fehlbetrag.
 // Blatt: Hauptknopf «Ausgaben eintragen», danach eine Zeile pro Posten.
 //
 // Alles, was von aussen kommt (Namen), geht durch escapeHtml.
@@ -39,7 +42,34 @@ function kachel(titel, betrag) {
         </div>`;
 }
 
-function kopfbereich(monat, summe) {
+// Trenner zwischen den Teilen einer Zeile. Das geschützte Leerzeichen hält
+// das «·» am Ende der Zeile, eine neue Zeile beginnt nie mit «·».
+const TRENNER = '&nbsp;· ';
+
+// Teile einer Zeile mit «·»: Jeder bleibt ganz, umgebrochen wird nur nach
+// dem «·».
+function teile(texte) {
+  return texte.map((t) => `<span class="neben-teil">${escapeHtml(t)}</span>`).join(TRENNER);
+}
+
+// «Beiträge CHF 5'000.00 · verplant CHF 2'105.00 · Rest CHF 2'895.00 ›» als
+// Link zur Seite «Beiträge». Ohne Beiträge entfällt die Zeile. Bei einem
+// Fehlbetrag folgt genau einmal der Hinweis «Ihr habt … mehr verplant als
+// eingezahlt.» (ruhig wie «überschritten», ohne Farbe und Symbol).
+function budgetZeile(budget) {
+  if (!budget.beitrag) return '';
+  const text = teile([
+    `Beiträge ${betragFormatieren(budget.beitrag)}`,
+    `verplant ${betragFormatieren(budget.verplant)}`,
+    `Rest ${betragFormatieren(budget.rest)}`,
+  ]);
+  const fehlbetrag = budget.fehlbetrag
+    ? `\n      <p class="kopf-fehlbetrag">Ihr habt ${escapeHtml(betragFormatieren(budget.fehlbetrag))} mehr verplant als eingezahlt.</p>`
+    : '';
+  return `\n      <p class="kopf-budget"><a class="kopf-budget-link" href="/beitraege">${text}<span aria-hidden="true"> ›</span></a></p>${fehlbetrag}`;
+}
+
+function kopfbereich(monat, summe, budget) {
   const ueberschritten = summe.uebrig.rappen < 0
     ? `\n      <p class="kopf-hinweis">überschritten</p>`
     : '';
@@ -53,7 +83,7 @@ function kopfbereich(monat, summe) {
       <div class="kacheln">
         ${kachel('Geplant', summe.soll)}
         ${kachel('Ausgegeben', summe.ist)}
-      </div>`;
+      </div>${budgetZeile(budget)}`;
 }
 
 // Balken: Anteil Ist am Soll. Als SVG mit width-Attribut, weil die CSP
@@ -72,12 +102,26 @@ function betragOderStrich(betrag, vorlesen) {
     : `<span aria-hidden="true">–</span><span class="nur-vorlesen">${vorlesen}</span>`;
 }
 
+// Restposten, für den es mangels Beiträgen keinen Rest gibt (Spec 005).
+function ohneBeitraege(zeile) {
+  return zeile.rest && zeile.soll === null;
+}
+
+// Restposten ohne Beiträge: Es gibt kein Soll, darum statt «– von –» der
+// Hinweis «Noch keine Beiträge erfasst · Beiträge erfassen ›». Der zweite
+// Teil ist in Hauptblau, weil die ganze Zeile dann zur Seite «Beiträge»
+// führt. Ein schon eingetragenes Ist steht vorne, damit es nicht verschwindet.
+function nebenzeileOhneBeitraege(zeile) {
+  const ist = zeile.ist ? `${teile([`Ausgegeben ${betragFormatieren(zeile.ist)}`])}${TRENNER}` : '';
+  return `${ist}${teile(['Noch keine Beiträge erfasst'])}${TRENNER}<span class="neben-teil neben-ziel">Beiträge erfassen<span aria-hidden="true"> ›</span></span>`;
+}
+
 // «CHF 645.00 von CHF 600.00». Ohne Ist steht laut Spec «–»; Screenreader
-// hören stattdessen «noch nichts eingetragen». Ein Restposten ohne Beiträge
-// hat kein Soll (Spec 005): auch dort «–».
+// hören stattdessen «noch nichts eingetragen».
 function nebenzeile(zeile) {
+  if (ohneBeitraege(zeile)) return nebenzeileOhneBeitraege(zeile);
   const ist = betragOderStrich(zeile.ist, 'noch nichts eingetragen');
-  const soll = betragOderStrich(zeile.soll, 'kein Rest berechnet');
+  const soll = escapeHtml(betragFormatieren(zeile.soll));
   const zusatz = zeile.ueberschritten ? ' · überschritten' : '';
   return `<span class="nur-vorlesen">Ausgegeben: </span>${ist} von ${soll}${zusatz}`;
 }
@@ -87,29 +131,33 @@ function nebenzeile(zeile) {
 //   «CHF 240.00 jährlich · Rechnung diesen Monat fällig» (im Fälligkeitsmonat)
 // Ruhig wie die erste Nebenzeile, ohne Farbe und Symbol. Jeder Teil bleibt
 // ganz, umgebrochen wird nur am «·». Bei monatlichen Posten: leer.
+// Beim Restposten steht hier stattdessen «Bekommt den Rest» (Spec 005).
 function rechnungZeile(zeile, monat) {
+  if (zeile.rest) return `\n          <span class="posten-neben">${teile(['Bekommt den Rest'])}</span>`;
   if (zeile.stand.zyklus === 'monatlich') return '';
-  const teile = [rechnungText(zeile.stand)];
+  const texte = [rechnungText(zeile.stand)];
   if (zeile.naechsteFaelligkeit === monat) {
-    teile.push('Rechnung diesen Monat fällig');
+    texte.push('Rechnung diesen Monat fällig');
   } else if (zeile.naechsteFaelligkeit) {
-    teile.push(`fällig im ${monatAnzeigen(zeile.naechsteFaelligkeit)}`);
+    texte.push(`fällig im ${monatAnzeigen(zeile.naechsteFaelligkeit)}`);
   }
-  const text = teile
-    .map((t) => `<span class="neben-teil">${escapeHtml(t)}</span>`)
-    .join(' · ');
-  return `\n          <span class="posten-neben"><span class="nur-vorlesen">Rechnung: </span>${text}</span>`;
+  return `\n          <span class="posten-neben"><span class="nur-vorlesen">Rechnung: </span>${teile(texte)}</span>`;
 }
 
 // Eine Zeile pro Posten. Die ganze Zeile ist antippbar und führt direkt zum
 // Feld dieses Postens auf «Ausgaben eintragen». Sichtbar ist nur der Name;
-// Screenreader hören dazu das Ziel.
+// Screenreader hören dazu das Ziel. Ein Restposten ohne Beiträge führt
+// stattdessen zur Seite «Beiträge»: Ein zweiter Link in der Zeile hätte eine
+// zu kleine Tippfläche.
 function postenZeile(zeile, monat) {
   const klasse = zeile.ueberschritten ? 'posten posten-ueberschritten' : 'posten';
+  const [ziel, zielText] = ohneBeitraege(zeile)
+    ? ['/beitraege', 'Beiträge erfassen']
+    : [istAdresse(monat, zeile.posten.id), 'Ausgaben eintragen'];
   return `      <li class="${klasse}">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(zeile.posten.name))}</span>
         <span class="posten-text">
-          <span class="posten-kopf"><a class="posten-name posten-link" href="${istAdresse(monat, zeile.posten.id)}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, Ausgaben eintragen</span></a> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${betragOderStrich(zeile.uebrig, 'kein Rest berechnet')}</span></span>
+          <span class="posten-kopf"><a class="posten-name posten-link" href="${ziel}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, ${zielText}</span></a> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${betragOderStrich(zeile.uebrig, 'kein Rest berechnet')}</span></span>
           ${balken(zeile.anteil)}
           <span class="posten-neben">${nebenzeile(zeile)}</span>${rechnungZeile(zeile, monat)}
         </span>
@@ -133,7 +181,7 @@ ${uebersicht.zeilen.map((z) => postenZeile(z, monat)).join('\n')}
 
   return seite({
     titel: monatAnzeigen(monat),
-    kopf: kopfbereich(monat, uebersicht.summe),
+    kopf: kopfbereich(monat, uebersicht.summe, uebersicht.budget),
     aktiv: 'uebersicht',
     inhalt: `${hauptknopf}\n${liste}`,
   });
