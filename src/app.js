@@ -207,7 +207,7 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   });
 
   // Seite «Beiträge» mit allen Unterseiten (Spec 005), in eigener Datei.
-  app.use('/beitraege', beitraegeRouten({ speicher, jetzt }));
+  app.use('/beitraege', beitraegeRouten({ speicher, jetzt, formularGrenzen: FORMULAR_GRENZEN }));
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });

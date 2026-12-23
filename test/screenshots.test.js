@@ -96,14 +96,14 @@ test('Testdaten: Alex und Sam zahlen ein, Sam mit geplanter Änderung', () => {
   assert.ok(sam.beitragsStaende.some((s) => s.abMonat > MONAT));
 });
 
-test('Ansichten: 15 eindeutige Ansichten, 4 Grössen nach Spec, 60 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 15);
+test('Ansichten: 17 eindeutige Ansichten, 4 Grössen nach Spec, 68 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 17);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 60);
+  assert.equal(new Set(namen).size, 68);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });

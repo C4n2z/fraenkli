@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und fünfzehn
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und siebzehn
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -65,8 +65,11 @@ const ANSICHTEN = [
     status: 200,
   },
   { name: 'posten-loeschen', pfad: `/budgetposten/${ID.miete}/loeschen`, status: 200 },
-  // Spec 005: Seite «Beiträge». Sam hat eine geplante Änderung (Nebenzeile).
+  // Spec 005: Seite «Beiträge» und ihre Formulare. Sam hat eine geplante
+  // Änderung (Nebenzeile in der Liste, Hinweis im Formular).
   { name: 'beitraege', pfad: '/beitraege', status: 200 },
+  { name: 'person-neu', pfad: '/beitraege/neu', status: 200 },
+  { name: 'person-bearbeiten', pfad: `/beitraege/${ID.sam}/bearbeiten`, status: 200 },
   { name: 'nicht-gefunden', pfad: '/gibt-es-nicht', status: 404 },
   { name: 'tastatur-fokus', pfad: `/monat/${MONAT}`, fokus: 'postenzeile', status: 200 },
 ];
