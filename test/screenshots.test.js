@@ -171,14 +171,14 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
   assert.equal(z.Zahnarzt.stand, null);
 });
 
-test('Ansichten: 38 eindeutige Ansichten, 4 Grössen nach Spec, 152 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 38);
+test('Ansichten: 39 eindeutige Ansichten, 4 Grössen nach Spec, 156 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 39);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 152);
+  assert.equal(new Set(namen).size, 156);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });
@@ -251,4 +251,20 @@ test('istErlaubteAdresse: nur Fränkli auf 127.0.0.1 mit dem eigenen Port', () =
   assert.equal(istErlaubteAdresse('https://example.com/', 4321), false);
   assert.equal(istErlaubteAdresse('http://127.0.0.1.example.com:4321/', 4321), false);
   assert.equal(istErlaubteAdresse('kein url', 4321), false);
+});
+
+test('Ansicht «ausleihen-fehler»: Hilfe und Sperre nennen dieselbe Zahl (Spec 006b, Teil 2a)', async (t) => {
+  const baseUrl = await starteApp(t);
+  const ansicht = ANSICHTEN.find((a) => a.name === 'ausleihen-fehler');
+  const antwort = await fetch(baseUrl + ansicht.pfad.replace('/neu', ''), {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ monat: MONAT, ...ansicht.formular }).toString(),
+  });
+  const body = await antwort.text();
+  assert.equal(antwort.status, 400);
+  assert.match(body, /id="hilfe-betrag">Ab Dezember 2026 verfügbar: CHF 950.00.</);
+  assert.match(body, /id="fehler-betrag">Im Topf Notgroschen liegen Ende Dezember 2026 nur CHF 950.00. Fehlt ein Ist\?</);
+  assert.match(body, /id="fehler-schuldner">Bitte wählen, wer es zurückschuldet.</);
+  assert.match(body, /href="\/monat\/2026-12\/ist">Ist eintragen/);
 });

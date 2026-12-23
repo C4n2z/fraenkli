@@ -1,5 +1,5 @@
 // Tests für «Rechnung bezahlt erfassen», «Ausleihen» und «Zurückzahlen» (Spec 006,
-// Teil 4a; Wörter und Schuldner aus Spec 006b, Teil 2a).
+// Teil 4a; Wörter, Schuldner und Sperre gegen Minus aus Spec 006b, Teil 2a).
 // Jeder Test startet die App mit einem frischen Speicher und dem festen
 // Datum 10. Mai 2027, damit die Monate der Akzeptanzkriterien (April und
 // Mai 2027) im Kopf der Detailseite stehen. Die Nummern beziehen sich auf
@@ -77,6 +77,9 @@ test('Ausleihen: Formular mit Erklärung, Monat ab Start und Pflicht-Begründung
   assert.match(body, /<title>Ausleihen – Fränkli<\/title>/);
   assert.match(body, /<h1>Ausleihen<\/h1>\s*<p class="kopf-nebeninfo">Kaution<\/p>/);
   assert.match(body, /<p class="nebentext">Geld aus dem Topf für etwas anderes. Es muss später zurück in den Topf.<\/p>/);
+  // Hilfe am Betrag: was ab dem vorgewählten Monat verfügbar ist.
+  assert.match(body, /aria-describedby="hilfe-betrag"/);
+  assert.match(body, /<p class="hilfe" id="hilfe-betrag">Ab Mai 2027 verfügbar: CHF\u00a01&#39;000.00.<\/p>/);
   assert.match(body, /<form class="formular" method="post" action="\/toepfe\/t-k\/entnahme" novalidate>/);
   // Monat: erst ab dem Startmonat April 2027, Vorgabe Mai 2027.
   assert.match(body, /<select id="feld-monat" name="monat">\s*<option value="2027-04">April 2027<\/option>/);
@@ -221,6 +224,62 @@ test('Ausleihen ohne Schuldner, mit eigenem Topf oder «Sonstiges» ohne Text: M
   assert.deepEqual(await speicher.bewegungenZuTopf('t-k'), []);
 });
 
+test('Sperre gegen Minus: Ausleihen und Rechnung bezahlt über dem Stand → nichts gespeichert (Kriterien 7, 15)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  for (const art of ['entnahme', 'auszahlung']) {
+    const { res, body } = await senden(baseUrl, `/toepfe/t-k/${art}`, {
+      monat: '2027-04',
+      betrag: '1200',
+      text: 'Waschmaschine repariert',
+      ...KONTO,
+    });
+    assert.equal(res.status, 400, art);
+    const meldung = 'Im Topf Kaution liegen Ende April 2027 nur CHF\u00a01&#39;000.00. Fehlt ein Ist\\?';
+    assert.match(body, new RegExp(`<a href="#feld-betrag">Betrag in CHF: ${meldung}</a>`));
+    assert.match(body, new RegExp(`<p class="feld-fehler" id="fehler-betrag">${meldung}</p>`));
+    // Ausweg: Link zur Ist-Seite des genannten Monats.
+    assert.match(
+      body,
+      /<a class="link-neben" href="\/monat\/2027-04\/ist">Ist eintragen<span class="nur-vorlesen"> für April 2027<\/span><span aria-hidden="true">›<\/span><\/a>/,
+    );
+    // Die Hilfe richtet sich nach dem gewählten Monat.
+    assert.match(body, /<p class="hilfe" id="hilfe-betrag">Ab April 2027 verfügbar: CHF\u00a01&#39;000.00.<\/p>/);
+    assert.match(body, /value="1200"/);
+  }
+  assert.deepEqual(await speicher.bewegungenZuTopf('t-k'), []);
+  // Genau der Stand geht.
+  assert.equal((await senden(baseUrl, '/toepfe/t-k/auszahlung', { monat: '2027-04', betrag: '1000' })).res.status, 303);
+});
+
+test('Sperre: auch ein späterer Monat zählt; anderer Betrag-Fehler ohne «Ist eintragen ›»', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  // Im Juni ist schon eine Rechnung über CHF 900.00 erfasst.
+  await speicher.bewegungSpeichern({
+    id: 'b-juni',
+    topfId: 't-k',
+    monat: '2027-06',
+    art: 'auszahlung',
+    betrag: CHF(90000),
+    text: '',
+    schuldner: null,
+  });
+  const formular = (await seite(baseUrl, '/toepfe/t-k/entnahme/neu')).body;
+  assert.match(formular, /Ab Mai 2027 verfügbar: CHF\u00a0100.00./);
+  const { res, body } = await senden(baseUrl, '/toepfe/t-k/entnahme', {
+    monat: '2027-05',
+    betrag: '200',
+    text: 'Velo',
+    ...KONTO,
+  });
+  assert.equal(res.status, 400);
+  assert.match(body, /Im Topf Kaution liegen Ende Juni 2027 nur CHF\u00a0100.00. Fehlt ein Ist\?/);
+  assert.match(body, /href="\/monat\/2027-06\/ist"/);
+  const kaputt = await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-05', betrag: 'abc', text: 'Velo', ...KONTO });
+  assert.equal(kaputt.res.status, 400);
+  assert.doesNotMatch(kaputt.body, /Ist eintragen/);
+  assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 1);
+});
+
 test('Ausleihen ohne Begründung oder mit 2 Zeichen: Meldung am Feld, nichts gespeichert (Kriterium 10)', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
   const leer = await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: '', ...KONTO });
@@ -289,17 +348,24 @@ test('Ausgleich ohne offene Schuld: Hinweis statt Formular, POST abgelehnt', asy
   assert.deepEqual(await speicher.bewegungenZuTopf('t-k'), []);
 });
 
-test('Rechnung bezahlt höher als der Stand: gespeichert, danach Minus-Hinweis (Kriterium 5)', async (t) => {
+// Spec 006 Kriterium 5 (Auszahlung über dem Stand wird gespeichert) ist durch
+// Spec 006b Kriterium 7 ersetzt (Sperre, siehe oben). Der Minus-Hinweis
+// bleibt für spätere Korrekturen: hier ein Ist, das nachträglich gelöscht
+// wird (Spec 006b, Kriterium 8).
+test('Rechnung bezahlt erfassen: Texte; Ist danach gelöscht → Minus-Hinweis statt Sperre (Kriterium 8)', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
   const formular = (await seite(baseUrl, '/toepfe/t-k/auszahlung/neu')).body;
   assert.match(formular, /<title>Rechnung bezahlt erfassen – Fränkli<\/title>/);
   assert.match(formular, /<h1>Rechnung bezahlt erfassen<\/h1>/);
   assert.match(formular, /<p class="nebentext">Geld aus dem Topf für seine Rechnung.<\/p>/);
   assert.match(formular, /<label for="feld-text">Notiz \(optional\)<\/label>/);
+  assert.match(formular, /<p class="hilfe" id="hilfe-betrag">Ab Mai 2027 verfügbar: CHF\u00a01&#39;000.00.<\/p>/);
   assert.doesNotMatch(formular, /feld-schuldner/);
+  await speicher.istSetzen(KAUTION.id, '2027-04', CHF(20000));
   const { res } = await senden(baseUrl, '/toepfe/t-k/auszahlung', { monat: '2027-04', betrag: '1200', text: '' });
   assert.equal(res.status, 303);
   assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 1);
+  await speicher.istSetzen(KAUTION.id, '2027-04', null);
   const hinweis = /Ende April 2027 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?/;
   assert.match((await seite(baseUrl, '/toepfe/t-k')).body, hinweis);
   assert.match((await seite(baseUrl, '/toepfe')).body, hinweis);

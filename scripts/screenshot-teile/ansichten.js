@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und achtunddreissig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und neununddreissig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -131,6 +131,16 @@ const ANSICHTEN = [
     name: 'bewegung-fehler',
     pfad: `/toepfe/${ID.topfNotgroschen}/entnahme/neu`,
     formular: { betrag: 'abc', text: 'ab' },
+    fokus: 'fehlerfeld',
+    status: 400,
+  },
+  // Spec 006b, Teil 2a: Ausleihen über dem Stand und ohne Schuldner. Die
+  // Sperre meldet am Betrag «… nur CHF 950.00. Fehlt ein Ist?» mit dem Link
+  // «Ist eintragen ›»; die Hilfe nennt dieselbe Zahl.
+  {
+    name: 'ausleihen-fehler',
+    pfad: `/toepfe/${ID.topfNotgroschen}/entnahme/neu`,
+    formular: { betrag: '1200', text: 'Neue Brille' },
     fokus: 'fehlerfeld',
     status: 400,
   },
