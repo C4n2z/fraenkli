@@ -17,6 +17,9 @@ const { BEWEGUNGSARTEN, interneSchuld } = require('./toepfe');
 const TOPF_NAME_MAX = 30;
 const TEXT_MIN = 3;
 const TEXT_MAX = 200;
+// Text eines Schuldners «Sonstiges» (Spec 006b, «Datenmodell»).
+const SCHULDNER_TEXT_MIN = 3;
+const SCHULDNER_TEXT_MAX = 50;
 
 // Posten, die einen neuen Topf bekommen können: ohne Topf und nie der
 // Restposten (Spec 006, Kriterium 15). Reihenfolge wie geliefert.
@@ -149,10 +152,12 @@ function topfFelder(werte, postenId) {
 //
 // art:        'auszahlung', 'entnahme' oder 'ausgleich' (kommt aus der
 //             Route, nicht vom Benutzer; unbekannt ist ein Programmfehler)
-// eingabe:    { monat, betrag, text } als Texte
+// eingabe:    { monat, betrag, text, schuldner, schuldnerText } als Texte;
+//             schuldner und schuldnerText zählen nur bei einer Entnahme
 // topf:       der Topf
 // bewegungen: die schon erfassten Bewegungen des Topfs
-function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [] }) {
+// toepfe, personen: alle Töpfe und Personen, für «Wer schuldet es zurück?»
+function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = [], personen = [] }) {
   if (!BEWEGUNGSARTEN.includes(art)) throw new RangeError('Unbekannte Art der Bewegung');
   const fehler = {};
   const werte = { art };
@@ -190,10 +195,55 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [] }) {
   if (meldung) fehler.text = meldung;
   werte.text = text;
 
+  // Wer schuldet es zurück? Nur bei einer Entnahme, dort Pflicht.
+  werte.schuldner = null;
+  if (art === 'entnahme') {
+    const gelesen = schuldnerLesen(eingabe.schuldner, eingabe.schuldnerText, { topf, toepfe, personen });
+    Object.assign(fehler, gelesen.fehler);
+    werte.schuldner = gelesen.schuldner;
+  }
+
   return { werte, fehler };
 }
 
-// Legt eine neue Bewegung aus geprüften Werten an.
+// Liest die Auswahl «Wer schuldet es zurück?» (Spec 006b).
+//
+// auswahl: 'topf:<id>', 'person:<id>', 'konto' oder 'sonstiges'
+//          (die Werte der Auswahl im Formular)
+// text:    das Feld «Bei «Sonstiges»: wer?»; zählt nur bei «Sonstiges»
+// topf:    der Topf, aus dem das Geld kommt; er ist nie sein eigener
+//          Schuldner
+// toepfe, personen: was es gibt. Eine unbekannte ID gilt als nicht gewählt.
+//
+// Rückgabe: { schuldner, fehler } mit schuldner { art, id, text } oder null
+// und fehler { schuldner?, schuldnerText? }.
+function schuldnerLesen(auswahl, text, { topf, toepfe = [], personen = [] }) {
+  const nichtGewaehlt = { schuldner: null, fehler: { schuldner: 'Bitte wählen, wer es zurückschuldet.' } };
+  if (typeof auswahl !== 'string') return nichtGewaehlt;
+  if (auswahl === 'konto') return { schuldner: { art: 'konto', id: null, text: '' }, fehler: {} };
+  if (auswahl === 'sonstiges') {
+    const wer = textLesen(text);
+    let meldung = null;
+    if (wer === '') meldung = 'Bitte eintragen, wer es zurückschuldet.';
+    else if (wer.length < SCHULDNER_TEXT_MIN) meldung = `Bitte mindestens ${SCHULDNER_TEXT_MIN} Zeichen eingeben.`;
+    else if (wer.length > SCHULDNER_TEXT_MAX) meldung = `Bitte höchstens ${SCHULDNER_TEXT_MAX} Zeichen eingeben.`;
+    if (meldung) return { schuldner: null, fehler: { schuldnerText: meldung } };
+    return { schuldner: { art: 'sonstiges', id: null, text: wer }, fehler: {} };
+  }
+  const trenner = auswahl.indexOf(':');
+  const art = auswahl.slice(0, trenner);
+  const id = auswahl.slice(trenner + 1);
+  if (art === 'topf' && id !== topf.id && toepfe.some((t) => t.id === id)) {
+    return { schuldner: { art: 'topf', id, text: '' }, fehler: {} };
+  }
+  if (art === 'person' && personen.some((p) => p.id === id)) {
+    return { schuldner: { art: 'person', id, text: '' }, fehler: {} };
+  }
+  return nichtGewaehlt;
+}
+
+// Legt eine neue Bewegung aus geprüften Werten an. Einen Schuldner hat nur
+// eine Entnahme (Spec 006b); sonst ist er null.
 function neueBewegung(topfId, werte) {
   return {
     id: randomUUID(),
@@ -202,6 +252,7 @@ function neueBewegung(topfId, werte) {
     art: werte.art,
     betrag: { ...werte.betrag },
     text: werte.text,
+    schuldner: werte.schuldner ? { ...werte.schuldner } : null,
   };
 }
 
@@ -244,6 +295,9 @@ module.exports = {
   neuerTopf,
   topfAendern,
   bewegungEingabePruefen,
+  SCHULDNER_TEXT_MIN,
+  SCHULDNER_TEXT_MAX,
+  schuldnerLesen,
   neueBewegung,
   bewegungLoeschbar,
 };

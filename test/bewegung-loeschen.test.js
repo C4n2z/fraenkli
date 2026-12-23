@@ -38,6 +38,8 @@ const bewegung = (id, topfId, monat, art, rappen, text = '') => ({
   art,
   betrag: CHF(rappen),
   text,
+  // Eine Entnahme braucht einen Schuldner (Spec 006b), hier das gemeinsame Konto.
+  schuldner: art === 'entnahme' ? { art: 'konto', id: null, text: '' } : null,
 });
 
 // Topf «Kaution» mit Entnahme CHF 200.00 (April) und Ausgleich CHF 50.00
@@ -78,11 +80,11 @@ test('Detailseite: «Löschen ›» je Bewegung mit Vorlese-Text, die Startschul
   const { body } = await seite(baseUrl, '/toepfe/t-k');
   assert.match(
     body,
-    /Waschmaschine repariert<\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/b-ent\/loeschen"><span class="nur-vorlesen">Entnahme April 2027 <\/span>Löschen<span aria-hidden="true">›<\/span><\/a>/,
+    /Waschmaschine repariert<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/b-ent\/loeschen"><span class="nur-vorlesen">Ausgeliehen April 2027 <\/span>Löschen<span aria-hidden="true">›<\/span><\/a>/,
   );
   assert.match(
     body,
-    /href="\/toepfe\/t-k\/bewegungen\/b-aus\/loeschen"><span class="nur-vorlesen">Ausgleich Mai 2027 <\/span>Löschen/,
+    /href="\/toepfe\/t-k\/bewegungen\/b-aus\/loeschen"><span class="nur-vorlesen">Zurückgezahlt Mai 2027 <\/span>Löschen/,
   );
   // Nur die Bewegungen haben einen Link, die Zeile selbst ist keiner.
   assert.equal(body.match(/link-bewegung/g).length, 2);
@@ -101,7 +103,7 @@ test('Bewegung löschen: Bestätigung, erst POST löscht, Stand stimmt danach (K
   assert.match(body, /<h1>Bewegung löschen\?<\/h1>\s*<p class="kopf-nebeninfo">Kaution<\/p>/);
   assert.match(
     body,
-    /<p>Ausgleich Mai 2027 über <span class="neben-teil">CHF\u00a050.00<\/span> wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.<\/p>/,
+    /<p>Zurückgezahlt, Mai 2027, über <span class="neben-teil">CHF\u00a050.00<\/span> wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.<\/p>/,
   );
   assert.match(
     body,
@@ -132,15 +134,15 @@ test('Entnahme mit Ausgleich: kein Löschknopf, POST löscht nichts (Kriterium 7
   const { speicher, baseUrl } = await starteApp(t);
   const { res, body } = await seite(baseUrl, '/toepfe/t-k/bewegungen/b-ent/loeschen');
   assert.equal(res.status, 200);
-  assert.match(body, /<p class="nebentext">Entnahme April 2027 über <span class="neben-teil">CHF\u00a0200.00<\/span>.<\/p>/);
-  assert.match(body, /<p>Zuerst den Ausgleich löschen, sonst wäre die Schuld negativ.<\/p>/);
+  assert.match(body, /<p class="nebentext">Ausgeliehen, April 2027, über <span class="neben-teil">CHF\u00a0200.00<\/span>.<\/p>/);
+  assert.match(body, /<p>Zuerst die Rückzahlung löschen, sonst wäre die Schuld negativ.<\/p>/);
   assert.match(body, /<a class="knopf knopf-haupt" href="\/toepfe\/t-k">Zurück zum Topf<\/a>/);
   assert.doesNotMatch(body, /knopf-loeschen/);
   assert.doesNotMatch(body, /<form/);
 
   const versuch = await absenden(baseUrl, '/toepfe/t-k/bewegungen/b-ent/loeschen');
   assert.equal(versuch.res.status, 409);
-  assert.match(versuch.body, /Zuerst den Ausgleich löschen, sonst wäre die Schuld negativ./);
+  assert.match(versuch.body, /Zuerst die Rückzahlung löschen, sonst wäre die Schuld negativ./);
   assert.ok(await speicher.bewegungFinden('b-ent'));
 
   // Ist der Ausgleich gelöscht, lässt sich auch die Entnahme löschen.

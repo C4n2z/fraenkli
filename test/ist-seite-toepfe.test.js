@@ -82,7 +82,7 @@ test('Kriterium 2: «Im Topf» und «Bis März 2027 fehlen» unter dem Feld', as
   // Screenreader hören Plan und Topf.
   assert.match(rs, /aria-describedby="hilfe-ist-p-rs hilfe-topf-p-rs"/);
   // Kein Link im Formular.
-  assert.doesNotMatch(rs, /<a |Auszahlung erfassen/);
+  assert.doesNotMatch(rs, /<a |Rechnung bezahlt erfassen/);
 });
 
 test('Stand zählt das gespeicherte Ist; reicht es, steht nur «Im Topf»', async (t) => {

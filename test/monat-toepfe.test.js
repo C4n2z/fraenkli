@@ -44,6 +44,8 @@ const bewegung = (id, topfId, monat, art, rappen, text = '') => ({
   art,
   betrag: CHF(rappen),
   text,
+  // Eine Entnahme braucht einen Schuldner (Spec 006b), hier das gemeinsame Konto.
+  schuldner: art === 'entnahme' ? { art: 'konto', id: null, text: '' } : null,
 });
 
 async function starteApp(t, { rsName = 'Rechtsschutz' } = {}) {
@@ -116,7 +118,7 @@ test('Fälligkeitsmonat: Block «Diesen Monat fällig» mit Link zum Formular', 
   assert.match(maerz, /<h2 class="zwischentitel">Diesen Monat fällig<\/h2>/);
   assert.ok(
     maerz.includes(
-      '<li><a class="link-neben" href="/toepfe/t-rs/auszahlung/neu?monat=2027-03">Rechtsschutz: Auszahlung erfassen<span aria-hidden="true">&nbsp;›</span></a></li>',
+      '<li><a class="link-neben" href="/toepfe/t-rs/auszahlung/neu?monat=2027-03"><span>Rechtsschutz: Rechnung bezahlt erfassen<span aria-hidden="true">&nbsp;›</span></span></a></li>',
     ),
     maerz,
   );
@@ -182,6 +184,6 @@ test('Formular «Auszahlung erfassen»: ?monat= wählt den Monat vor, Ungültige
 test('Kriterium 18: Topfname mit Script wird im Block «Diesen Monat fällig» als Text gezeigt', async (t) => {
   const { baseUrl } = await starteApp(t, { rsName: '<script>x</script>' });
   const maerz = await seite(baseUrl, '/monat/2027-03');
-  assert.ok(maerz.includes('&lt;script&gt;x&lt;/script&gt;: Auszahlung erfassen'));
+  assert.ok(maerz.includes('&lt;script&gt;x&lt;/script&gt;: Rechnung bezahlt erfassen'));
   assert.doesNotMatch(maerz, /<script>x/);
 });

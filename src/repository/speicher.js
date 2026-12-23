@@ -15,6 +15,7 @@
 const { nameVergleichswert, hatRestStaende } = require('../budgetposten');
 const { BEWEGUNGSARTEN } = require('../toepfe');
 const { istGueltigerMonat } = require('../monat');
+const { SCHULDNER_TEXT_MIN, SCHULDNER_TEXT_MAX } = require('../toepfe-eingaben');
 
 function erstelleSpeicher() {
   const posten = new Map(); // id → Posten
@@ -24,6 +25,30 @@ function erstelleSpeicher() {
   const bewegungen = new Map(); // id → Bewegung eines Topfs (Spec 006)
 
   const istSchluessel = (postenId, monat) => `${postenId}|${monat}`;
+
+  // Schuldner einer Bewegung (Spec 006b): Pflicht bei einer Entnahme, nie
+  // bei einer Auszahlung. Beim Ausgleich vorerst freiwillig, bis das
+  // Formular «Zurückzahlen» ihn verlangt (Teil 2c). Einen Topf als
+  // Schuldner muss es geben, und er ist nicht der Topf der Bewegung; eine
+  // Person muss es geben; «Sonstiges» braucht einen Text.
+  function schuldnerPruefen(neu) {
+    const s = neu.schuldner ?? null;
+    if (s === null) {
+      if (neu.art === 'entnahme') throw new TypeError('Eine Entnahme braucht einen Schuldner');
+      return;
+    }
+    if (neu.art === 'auszahlung') throw new TypeError('Eine Auszahlung hat keinen Schuldner');
+    if (s.art === 'topf') {
+      if (!toepfe.has(s.id) || s.id === neu.topfId) throw new RangeError('Ungültiger Schuldner');
+    } else if (s.art === 'person') {
+      if (!personen.has(s.id)) throw new RangeError('Ungültiger Schuldner');
+    } else if (s.art === 'sonstiges') {
+      const text = typeof s.text === 'string' ? s.text.trim() : '';
+      if (text.length < SCHULDNER_TEXT_MIN || text.length > SCHULDNER_TEXT_MAX) throw new TypeError('Ungültiger Schuldner');
+    } else if (s.art !== 'konto') {
+      throw new TypeError('Ungültiger Schuldner');
+    }
+  }
 
   return {
     // Alle Posten, alphabetisch nach Name (ohne Gross-/Kleinschreibung).
@@ -213,6 +238,7 @@ function erstelleSpeicher() {
         throw new TypeError('Ungültiger Betrag');
       }
       if (!BEWEGUNGSARTEN.includes(neu.art)) throw new TypeError('Ungültige Art');
+      schuldnerPruefen(neu);
       bewegungen.set(neu.id, kopie(neu));
     },
 

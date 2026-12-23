@@ -10,6 +10,7 @@ const {
   bewegungEingabePruefen,
   neueBewegung,
   bewegungLoeschbar,
+  schuldnerLesen,
 } = require('../src/toepfe-eingaben');
 const { topfArt } = require('../src/toepfe');
 
@@ -49,6 +50,8 @@ function topf(felder = {}) {
     ...felder,
   };
 }
+
+const KONTO = { art: 'konto', id: null, text: '' };
 
 function bewegung(id, monat, art, rappen, text = '') {
   return { id, topfId: 't-ka', monat, art, betrag: CHF(rappen), text };
@@ -194,16 +197,51 @@ test('Topf bearbeiten: Die Schuld darf nicht negativ werden', () => {
   assert.equal(pruefen('100'), undefined);
 });
 
-test('Bewegung: gültige Entnahme wird angelegt (Kriterium 9)', () => {
+test('Bewegung: gültige Entnahme mit Schuldner wird angelegt (Kriterium 9)', () => {
   const { werte, fehler } = bewegungEingabePruefen(
     'entnahme',
-    { monat: '2027-04', betrag: '200', text: ' Waschmaschine repariert ' },
+    { monat: '2027-04', betrag: '200', text: ' Waschmaschine repariert ', schuldner: 'konto' },
     { topf: topf() },
   );
   assert.deepEqual(fehler, {});
   const neu = neueBewegung('t-ka', werte);
   assert.equal(typeof neu.id, 'string');
-  assert.deepEqual({ ...neu, id: 'b1' }, bewegung('b1', '2027-04', 'entnahme', 20000, 'Waschmaschine repariert'));
+  assert.deepEqual(
+    { ...neu, id: 'b1' },
+    { ...bewegung('b1', '2027-04', 'entnahme', 20000, 'Waschmaschine repariert'), schuldner: KONTO },
+  );
+});
+
+test('Bewegung: Auszahlung und Ausgleich haben keinen Schuldner, auch wenn einer mitkommt', () => {
+  for (const art of ['auszahlung', 'ausgleich']) {
+    const { werte, fehler } = bewegungEingabePruefen(
+      art,
+      { monat: '2027-04', betrag: '1', schuldner: 'konto' },
+      { topf: topf({ startschuld: CHF(100) }) },
+    );
+    assert.deepEqual(fehler, {}, art);
+    assert.equal(neueBewegung('t-ka', werte).schuldner, null, art);
+  }
+});
+
+test('schuldnerLesen: Topf, Person, Konto, Sonstiges; eigener Topf und Unbekanntes nicht (Kriterium 9)', () => {
+  const kontext = { topf: topf(), toepfe: [topf(), { id: 't-auto', name: 'Auto' }], personen: [{ id: 'p-alex', name: 'Alex' }] };
+  const lesen = (auswahl, text) => schuldnerLesen(auswahl, text, kontext);
+  assert.deepEqual(lesen('topf:t-auto', 'egal'), { schuldner: { art: 'topf', id: 't-auto', text: '' }, fehler: {} });
+  assert.deepEqual(lesen('person:p-alex'), { schuldner: { art: 'person', id: 'p-alex', text: '' }, fehler: {} });
+  assert.deepEqual(lesen('konto'), { schuldner: KONTO, fehler: {} });
+  assert.deepEqual(lesen('sonstiges', '  Velo-Reparatur '), {
+    schuldner: { art: 'sonstiges', id: null, text: 'Velo-Reparatur' },
+    fehler: {},
+  });
+  const nicht = { schuldner: null, fehler: { schuldner: 'Bitte wählen, wer es zurückschuldet.' } };
+  for (const auswahl of [undefined, '', ['konto', 'konto'], 'topf:t-ka', 'topf:gibt-es-nicht', 'person:', 'topf', 'nachbar']) {
+    assert.deepEqual(lesen(auswahl), nicht, String(auswahl));
+  }
+  assert.deepEqual(lesen('sonstiges', ' '), { schuldner: null, fehler: { schuldnerText: 'Bitte eintragen, wer es zurückschuldet.' } });
+  assert.equal(lesen('sonstiges', 'ab').fehler.schuldnerText, 'Bitte mindestens 3 Zeichen eingeben.');
+  assert.equal(lesen('sonstiges', 'x'.repeat(51)).fehler.schuldnerText, 'Bitte höchstens 50 Zeichen eingeben.');
+  assert.deepEqual(lesen('sonstiges', 'x'.repeat(50)).fehler, {});
 });
 
 test('Bewegung: Entnahme ohne Begründung oder mit 2 Zeichen → Meldung am Feld (Kriterium 10)', () => {

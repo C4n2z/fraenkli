@@ -165,9 +165,11 @@ function topfZeilen(zeile) {
 
 // Block «Diesen Monat fällig» unter der Liste: je Rechnungs-Topf, der in
 // diesem Monat fällig und noch nicht bezahlt ist, ein zurückhaltender Link
-// zum Formular «Auszahlung erfassen» mit vorgewähltem Monat. Die Postenzeile
+// zum Formular «Rechnung bezahlt erfassen» mit vorgewähltem Monat. Die Postenzeile
 // selbst bleibt ein einziger Link. Ohne solche Töpfe: kein Block.
-// Das geschützte Leerzeichen hält «›» beim Text.
+// Text und «›» stehen in einem gemeinsamen span: .link-neben ist ein
+// Flex-Container, sonst wäre «›» ein eigenes Element und stünde beim
+// Umbruch allein am Rand. Das geschützte Leerzeichen hält «›» beim Text.
 function faelligBlock(zeilen, monat) {
   const faellig = zeilen.filter(
     (z) => z.topf && z.topf.zusammenfassung.faelligJetzt && !z.topf.zusammenfassung.bezahlt,
@@ -175,7 +177,7 @@ function faelligBlock(zeilen, monat) {
   if (faellig.length === 0) return '';
   const links = faellig.map(({ topf: { topf } }) => {
     const ziel = escapeHtml(topfAdresse(topf, `/auszahlung/neu?monat=${monat}`));
-    return `      <li><a class="link-neben" href="${ziel}">${escapeHtml(topf.name)}: Auszahlung erfassen<span aria-hidden="true">&nbsp;›</span></a></li>`;
+    return `      <li><a class="link-neben" href="${ziel}"><span>${escapeHtml(topf.name)}: Rechnung bezahlt erfassen<span aria-hidden="true">&nbsp;›</span></span></a></li>`;
   });
   return `
     <h2 class="zwischentitel">Diesen Monat fällig</h2>

@@ -206,8 +206,10 @@ function topf(id, postenId, felder = {}) {
   };
 }
 
-function bewegung(id, topfId, monat, art = 'auszahlung', rappen = 5000) {
-  return { id, topfId, monat, art, betrag: chf(rappen), text: '' };
+function bewegung(id, topfId, monat, art = 'auszahlung', rappen = 5000, schuldner = undefined) {
+  // Eine Entnahme braucht einen Schuldner (Spec 006b), sonst keiner.
+  const standard = art === 'entnahme' ? { art: 'konto', id: null, text: '' } : null;
+  return { id, topfId, monat, art, betrag: chf(rappen), text: '', schuldner: schuldner === undefined ? standard : schuldner };
 }
 
 test('Töpfe speichern, finden, nach Name sortieren, per Posten finden', async () => {
@@ -271,6 +273,39 @@ test('bewegungSpeichern: Topf muss es geben, Monat ab Start, Betrag > 0', async 
   await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', 'Auszahlung')), /Ungültige Art/);
   await assert.rejects(speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', null)), /Ungültige Art/);
   assert.deepEqual(await speicher.bewegungenAlle(), []);
+});
+
+test('bewegungSpeichern: Schuldner Pflicht bei Entnahme, nie bei Auszahlung (Spec 006b)', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.postenSpeichern(posten('p2', 'Auto'));
+  await speicher.topfSpeichern(topf('t1', 'p1'));
+  await speicher.topfSpeichern(topf('t2', 'p2', { name: 'Auto' }));
+  await speicher.personSpeichern({ id: 'alex', name: 'Alex', beitragsStaende: [{ abMonat: '2026-12', betrag: chf(1000) }] });
+  const entnahme = (id, schuldner) => bewegung(id, 't1', '2027-01', 'entnahme', 5000, schuldner);
+
+  await assert.rejects(speicher.bewegungSpeichern(entnahme('b1', null)), /braucht einen Schuldner/);
+  await assert.rejects(speicher.bewegungSpeichern(entnahme('b1', { art: 'topf', id: 't1', text: '' })), RangeError);
+  await assert.rejects(speicher.bewegungSpeichern(entnahme('b1', { art: 'topf', id: 'gibt-es-nicht', text: '' })), RangeError);
+  await assert.rejects(speicher.bewegungSpeichern(entnahme('b1', { art: 'person', id: 'gibt-es-nicht', text: '' })), RangeError);
+  await assert.rejects(speicher.bewegungSpeichern(entnahme('b1', { art: 'sonstiges', id: null, text: ' ab ' })), TypeError);
+  await assert.rejects(speicher.bewegungSpeichern(entnahme('b1', { art: 'sonstiges', id: null, text: 'x'.repeat(51) })), TypeError);
+  await assert.rejects(speicher.bewegungSpeichern(entnahme('b1', { art: 'nachbar', id: null, text: '' })), TypeError);
+  const konto = { art: 'konto', id: null, text: '' };
+  await assert.rejects(
+    speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-01', 'auszahlung', 5000, konto)),
+    /keinen Schuldner/,
+  );
+  assert.deepEqual(await speicher.bewegungenAlle(), []);
+
+  await speicher.bewegungSpeichern(entnahme('b1', { art: 'topf', id: 't2', text: '' }));
+  await speicher.bewegungSpeichern(entnahme('b2', { art: 'person', id: 'alex', text: '' }));
+  await speicher.bewegungSpeichern(entnahme('b3', { art: 'sonstiges', id: null, text: 'Velo-Reparatur' }));
+  await speicher.bewegungSpeichern(entnahme('b4', konto));
+  // Beim Ausgleich ist der Schuldner vorerst freiwillig (Teil 2c).
+  await speicher.bewegungSpeichern(bewegung('b5', 't1', '2027-02', 'ausgleich', 1000, null));
+  assert.deepEqual((await speicher.bewegungFinden('b1')).schuldner, { art: 'topf', id: 't2', text: '' });
+  assert.equal((await speicher.bewegungenAlle()).length, 5);
 });
 
 // Ein Posten, der ab Dezember 2026 den Rest bekommt (Spec 005).

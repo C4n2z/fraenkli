@@ -39,6 +39,8 @@ const bewegung = (id, monat, art, rappen, text = '') => ({
   art,
   betrag: CHF(rappen),
   text,
+  // Eine Entnahme braucht einen Schuldner (Spec 006b), hier das gemeinsame Konto.
+  schuldner: art === 'entnahme' ? { art: 'konto', id: null, text: '' } : null,
 });
 
 async function starteApp(t) {
