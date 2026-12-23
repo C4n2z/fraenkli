@@ -7,7 +7,7 @@ const { escapeHtml } = require('./html');
 const { seite } = require('./layout');
 const { betragFormatieren } = require('../betrag');
 const { MONATSNAMEN, monatAnzeigen, monatVerschieben, istGueltigerMonat } = require('../monat');
-const { sollIn, geplanteAenderungen, NAME_MAX } = require('../budgetposten');
+const { geltenderSollStand, geplanteAenderungen, NAME_MAX } = require('../budgetposten');
 
 // Adresse eines Postens. Die ID wird für die Adresse kodiert und danach
 // escaped, weil die Adresse in einem HTML-Attribut steht.
@@ -25,12 +25,28 @@ function betragFuerEingabe(betrag) {
 const MONATE_ZURUECK = 12;
 const MONATE_VORAUS = 24;
 
-// Wie oft ein Posten anfällt, in Alltagssprache.
-function zyklusText(posten) {
-  if (posten.zyklus === 'jaehrlich') {
-    return `Einmal im Jahr, fällig im ${MONATSNAMEN[posten.faelligkeitsmonat - 1]}`;
+// Wie oft ein Soll-Stand anfällt, in Alltagssprache.
+function zyklusText(stand) {
+  if (stand.zyklus === 'jaehrlich') {
+    return `Einmal im Jahr, fällig im ${MONATSNAMEN[stand.faelligkeitsmonat - 1]}`;
   }
   return 'Jeden Monat';
+}
+
+// Betrag eines geplanten Soll-Stands. Ändert sich mit ihm auch der
+// Rhythmus oder der Fälligkeitsmonat, steht das dahinter in Klammern, damit
+// die Änderung erkennbar ist: «CHF 1'500.00 (Einmal im Jahr, fällig im März)».
+// vorher: der Soll-Stand davor
+function geplantText(stand, vorher) {
+  const betrag = betragFormatieren(stand.betrag);
+  const gleicherRhythmus =
+    stand.zyklus === vorher.zyklus && stand.faelligkeitsmonat === vorher.faelligkeitsmonat;
+  return gleicherRhythmus ? betrag : `${betrag} (${zyklusText(stand)})`;
+}
+
+// Geplante Soll-Stände mit ihrem Vorgänger, für geplantText.
+function mitVorgaenger(geplant, erster) {
+  return geplant.map((stand, i) => ({ stand, vorher: i === 0 ? erster : geplant[i - 1] }));
 }
 
 // Erstes Zeichen des Namens als Kreis-Buchstabe. Array.from, damit auch ein
@@ -43,19 +59,20 @@ function anfangsbuchstabe(name) {
 // monat: aktueller Monat ('JJJJ-MM'). Gilt der Posten noch nicht, zeigen wir
 // sein erstes Soll und «Startet im …».
 function postenZeile(posten, monat) {
-  const aktuell = sollIn(posten, monat);
-  const nebenzeilen = [zyklusText(posten)];
+  let stand = geltenderSollStand(posten, monat);
   let geplant = geplanteAenderungen(posten, monat);
-  let betrag = aktuell;
+  let start = null;
 
-  if (aktuell === null) {
-    const erster = geplant[0];
-    betrag = erster.betrag;
-    nebenzeilen.push(`Startet im ${monatAnzeigen(erster.abMonat)}`);
+  if (stand === null) {
+    stand = geplant[0];
+    start = `Startet im ${monatAnzeigen(stand.abMonat)}`;
     geplant = geplant.slice(1);
   }
-  for (const stand of geplant) {
-    nebenzeilen.push(`Ab ${monatAnzeigen(stand.abMonat)}: ${betragFormatieren(stand.betrag)}`);
+  const { betrag } = stand;
+  const nebenzeilen = [zyklusText(stand)];
+  if (start) nebenzeilen.push(start);
+  for (const { stand: s, vorher } of mitVorgaenger(geplant, stand)) {
+    nebenzeilen.push(`Ab ${monatAnzeigen(s.abMonat)}: ${geplantText(s, vorher)}`);
   }
 
   const neben = nebenzeilen
@@ -235,11 +252,13 @@ function bearbeitenAbMonat(posten, heute) {
 // Werte, mit denen das Formular «bearbeiten» beim ersten Aufruf gefüllt ist.
 function bearbeitenEingabe(posten, heute) {
   const abMonat = bearbeitenAbMonat(posten, heute);
+  // Ab dem Vorgabe-Monat gilt immer ein Soll-Stand (siehe bearbeitenAbMonat).
+  const stand = geltenderSollStand(posten, abMonat);
   return {
     name: posten.name,
-    betrag: betragFuerEingabe(sollIn(posten, abMonat)),
-    zyklus: posten.zyklus,
-    faelligkeitsmonat: posten.faelligkeitsmonat ? String(posten.faelligkeitsmonat) : '',
+    betrag: betragFuerEingabe(stand.betrag),
+    zyklus: stand.zyklus,
+    faelligkeitsmonat: stand.faelligkeitsmonat ? String(stand.faelligkeitsmonat) : '',
     abMonat,
   };
 }
@@ -248,10 +267,11 @@ function bearbeitenEingabe(posten, heute) {
 // Er hängt am gespeicherten Posten, nicht an der Eingabe, und erscheint
 // deshalb auch nach einem Fehler.
 function geplantHinweis(posten, heute) {
-  const geplant = geplanteAenderungen(posten, bearbeitenAbMonat(posten, heute));
+  const abMonat = bearbeitenAbMonat(posten, heute);
+  const geplant = geplanteAenderungen(posten, abMonat);
   if (geplant.length === 0) return '';
-  const teile = geplant
-    .map((s) => `ab ${monatAnzeigen(s.abMonat)} ${betragFormatieren(s.betrag)}`)
+  const teile = mitVorgaenger(geplant, geltenderSollStand(posten, abMonat))
+    .map(({ stand, vorher }) => `ab ${monatAnzeigen(stand.abMonat)} ${geplantText(stand, vorher)}`)
     .join(' · ');
   const schluss =
     geplant.length === 1 ? 'Diese Änderung bleibt bestehen.' : 'Diese Änderungen bleiben bestehen.';
