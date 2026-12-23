@@ -210,7 +210,8 @@ a.blaettern:hover {
   font-weight: 600;
 }
 
-.schuldner-liste {
+/* Zwei Klassen, damit die Regel vor .postenliste (weiter unten) gewinnt. */
+.postenliste.schuldner-liste {
   margin-top: 0.25rem;
   padding-left: 1rem;
 }
