@@ -70,7 +70,7 @@ test('seite enthält kein Inline-Script und keinen Inline-Style (wegen CSP)', ()
 });
 
 const { navigation, EINTRAEGE } = require('../src/views/navigation');
-const { sollStandText, rhythmusTeile, anfangsbuchstabe } = require('../src/views/budgetposten');
+const { sollStandText, rechnungText, rhythmusTeile, anfangsbuchstabe } = require('../src/views/budgetposten');
 
 test('Navigation hat höchstens 5 Einträge (Leitsatz 2)', () => {
   assert.ok(EINTRAEGE.length <= 5);
@@ -154,4 +154,11 @@ test('seite mit kopf: eigener Kopfbereich statt Titel, Titel nur im Browser-Tab'
   assert.match(html, /<title>Dezember 2026 – Fränkli<\/title>/);
   assert.match(html, /<h1 class="monat-titel">Dezember 2026<\/h1>/);
   assert.equal(html.match(/<h1/g).length, 1);
+});
+
+test('rechnungText: Rechnungsbetrag mit Rhythmus im Satz (Spec 004)', () => {
+  assert.equal(rechnungText(sollStand(24000, 'jaehrlich', 3, true)), 'CHF 240.00 jährlich');
+  assert.equal(rechnungText(sollStand(25500, 'quartal', 2, true)), 'CHF 255.00 alle 3 Monate');
+  assert.equal(rechnungText(sollStand(30000, 'halbjahr', 6, false)), 'CHF 300.00 alle 6 Monate');
+  assert.equal(rechnungText(sollStand(185000, 'monatlich')), "CHF 1'850.00 monatlich");
 });

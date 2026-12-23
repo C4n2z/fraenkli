@@ -47,13 +47,19 @@ function rhythmus(zyklus) {
   return gefunden;
 }
 
+// Rechnungsbetrag mit Rhythmus im Satz: «CHF 240.00 jährlich».
+// Gebraucht in der Postenliste, der Monatsansicht und auf der Ist-Seite.
+function rechnungText(stand) {
+  return `${betragFormatieren(stand.betrag)} ${rhythmus(stand.zyklus).text}`;
+}
+
 // Ein ganzer Soll-Stand als Satzteil, für «Ab April 2027: …» in der Liste
 // und «Schon geplant: …» im Formular. Beispiele:
 //   «CHF 20.00 monatlich»
 //   «CHF 240.00 jährlich, fällig im März, monatlich ansparen»
 //   «CHF 1'200.00 jährlich, fällig im März, ohne Ansparen»
 function sollStandText(stand) {
-  const teile = [`${betragFormatieren(stand.betrag)} ${rhythmus(stand.zyklus).text}`];
+  const teile = [rechnungText(stand)];
   if (stand.zyklus !== 'monatlich') {
     teile.push(`fällig im ${MONATSNAMEN[stand.faelligkeitsmonat - 1]}`);
     teile.push(stand.ansparen ? 'monatlich ansparen' : 'ohne Ansparen');
@@ -373,6 +379,7 @@ module.exports = {
   seitePostenBearbeiten,
   seitePostenLoeschen,
   sollStandText,
+  rechnungText,
   rhythmusTeile,
   anfangsbuchstabe,
   betragFuerEingabe,

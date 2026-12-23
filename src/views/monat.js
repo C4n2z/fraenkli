@@ -8,7 +8,7 @@
 
 const { escapeHtml } = require('./html');
 const { seite } = require('./layout');
-const { anfangsbuchstabe } = require('./budgetposten');
+const { anfangsbuchstabe, rechnungText } = require('./budgetposten');
 const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen, monatVerschieben } = require('../monat');
 const { istAdresse } = require('./ist');
@@ -74,6 +74,25 @@ function nebenzeile(zeile) {
   return `<span class="nur-vorlesen">Ausgegeben: </span>${ist} von ${escapeHtml(betragFormatieren(zeile.soll))}${zusatz}`;
 }
 
+// Zweite Nebenzeile, nur bei Posten mit Rhythmus (Spec 004):
+//   «CHF 240.00 jährlich · fällig im März 2027»
+//   «CHF 240.00 jährlich · Rechnung diesen Monat fällig» (im Fälligkeitsmonat)
+// Ruhig wie die erste Nebenzeile, ohne Farbe und Symbol. Jeder Teil bleibt
+// ganz, umgebrochen wird nur am «·». Bei monatlichen Posten: leer.
+function rechnungZeile(zeile, monat) {
+  if (zeile.stand.zyklus === 'monatlich') return '';
+  const teile = [rechnungText(zeile.stand)];
+  if (zeile.naechsteFaelligkeit === monat) {
+    teile.push('Rechnung diesen Monat fällig');
+  } else if (zeile.naechsteFaelligkeit) {
+    teile.push(`fällig im ${monatAnzeigen(zeile.naechsteFaelligkeit)}`);
+  }
+  const text = teile
+    .map((t) => `<span class="neben-teil">${escapeHtml(t)}</span>`)
+    .join(' · ');
+  return `\n          <span class="posten-neben"><span class="nur-vorlesen">Rechnung: </span>${text}</span>`;
+}
+
 // Eine Zeile pro Posten. Die ganze Zeile ist antippbar und führt direkt zum
 // Feld dieses Postens auf «Ausgaben eintragen». Sichtbar ist nur der Name;
 // Screenreader hören dazu das Ziel.
@@ -84,7 +103,7 @@ function postenZeile(zeile, monat) {
         <span class="posten-text">
           <span class="posten-kopf"><a class="posten-name posten-link" href="${istAdresse(monat, zeile.posten.id)}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, Ausgaben eintragen</span></a> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${escapeHtml(betragFormatieren(zeile.uebrig))}</span></span>
           ${balken(zeile.anteil)}
-          <span class="posten-neben">${nebenzeile(zeile)}</span>
+          <span class="posten-neben">${nebenzeile(zeile)}</span>${rechnungZeile(zeile, monat)}
         </span>
       </li>`;
 }
