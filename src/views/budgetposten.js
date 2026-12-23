@@ -26,11 +26,18 @@ const MONATE_ZURUECK = 12;
 const MONATE_VORAUS = 24;
 
 // Wie oft ein Soll-Stand anfällt, in Alltagssprache.
+// Die Texte für «Alle 3 Monate» und «Alle 6 Monate» sind vorläufig: Das
+// Formular bietet diese Rhythmen noch nicht an, und die Postenliste wird in
+// Spec 004, Teil 2, neu beschriftet.
+const ZYKLUS_TEXT = {
+  quartal: 'Alle 3 Monate',
+  halbjahr: 'Alle 6 Monate',
+  jaehrlich: 'Einmal im Jahr',
+};
+
 function zyklusText(stand) {
-  if (stand.zyklus === 'jaehrlich') {
-    return `Einmal im Jahr, fällig im ${MONATSNAMEN[stand.faelligkeitsmonat - 1]}`;
-  }
-  return 'Jeden Monat';
+  if (stand.zyklus === 'monatlich') return 'Jeden Monat';
+  return `${ZYKLUS_TEXT[stand.zyklus]}, fällig im ${MONATSNAMEN[stand.faelligkeitsmonat - 1]}`;
 }
 
 // Betrag eines geplanten Soll-Stands. Ändert sich mit ihm auch der

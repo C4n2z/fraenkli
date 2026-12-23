@@ -4,7 +4,7 @@
 // Wie src/budgetposten.js kennt diese Datei weder Express noch HTML noch den
 // Speicher. Sie arbeitet nur mit einfachen Objekten.
 
-const { sollIn, erscheintIn } = require('./budgetposten');
+const { monatsSoll } = require('./budgetposten');
 const { WAEHRUNG } = require('./betrag');
 
 // posten:       alle Posten, schon alphabetisch sortiert (siehe Speicher)
@@ -16,13 +16,15 @@ const { WAEHRUNG } = require('./betrag');
 //   zeilen: [{ posten, soll, ist, uebrig, ueberschritten, anteil }],
 //   summe:  { soll, ist, uebrig },
 // }
+// soll ist das Monats-Soll, bei «ansparen» also der Monatsanteil. Die Summen
+// rechnen mit diesen Monats-Solls.
 // ist ist null, wenn nichts eingetragen ist. Dann ist Übrig gleich dem Soll.
 // anteil ist der Anteil Ist am Soll für den Balken, von 0 bis höchstens 1.
 function monatsUebersicht(posten, istJePosten, monat) {
   const zeilen = posten
-    .filter((p) => erscheintIn(p, monat))
-    .map((p) => {
-      const soll = sollIn(p, monat);
+    .map((p) => ({ p, soll: monatsSoll(p, monat) }))
+    .filter(({ soll }) => soll !== null)
+    .map(({ p, soll }) => {
       const ist = istJePosten.get(p.id) ?? null;
       const istRappen = ist ? ist.rappen : 0;
       pruefeWaehrung(soll);

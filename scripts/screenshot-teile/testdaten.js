@@ -34,10 +34,18 @@ const ID = {
 
 // Ein Soll-Stand (Spec 004). Ohne Angaben: monatlich ab Januar 2026.
 function stand(rappen, felder = {}) {
-  return { abMonat: '2026-01', betrag: CHF(rappen), zyklus: 'monatlich', faelligkeitsmonat: null, ...felder };
+  return {
+    abMonat: '2026-01',
+    betrag: CHF(rappen),
+    zyklus: 'monatlich',
+    faelligkeitsmonat: null,
+    ansparen: null,
+    ...felder,
+  };
 }
 
-const jaehrlich = (faelligkeitsmonat) => ({ zyklus: 'jaehrlich', faelligkeitsmonat });
+// Jährlich ohne Ansparen: erscheint nur im Fälligkeitsmonat.
+const jaehrlich = (faelligkeitsmonat) => ({ zyklus: 'jaehrlich', faelligkeitsmonat, ansparen: false });
 
 function posten(id, name, sollStaende) {
   return { id, name, sollStaende };

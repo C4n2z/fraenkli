@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { erstelleApp } = require('../src/app');
 const { erstelleSpeicher } = require('../src/repository/speicher');
-const { sollIn } = require('../src/budgetposten');
+const { monatsSoll } = require('../src/budgetposten');
 const { betragFuerEingabe, bearbeitenAbMonat } = require('../src/views/budgetposten');
 
 const HEUTE = new Date('2026-12-10T12:00:00Z');
@@ -16,6 +16,7 @@ const stand = (abMonat, rappen, felder = {}) => ({
   betrag: CHF(rappen),
   zyklus: 'monatlich',
   faelligkeitsmonat: null,
+  ansparen: null,
   ...felder,
 });
 
@@ -72,7 +73,7 @@ test('Liste: Name führt zum Bearbeiten', async (t) => {
 test('Bearbeiten-Formular ist mit den Werten des Postens gefüllt', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(
-    posten({ name: 'Versicherung', sollStaende: [stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 })] }),
+    posten({ name: 'Versicherung', sollStaende: [stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: false })] }),
   );
   const res = await fetch(`${baseUrl}/budgetposten/miete-1/bearbeiten`);
   assert.equal(res.status, 200);
@@ -118,7 +119,7 @@ test('Umbenennen und Rhythmus ändern ersetzt den Soll-Stand im selben Monat', a
   const gespeichert = await speicher.postenFinden('miete-1');
   assert.equal(gespeichert.name, 'Wohnung');
   assert.deepEqual(gespeichert.sollStaende, [
-    stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 6 }),
+    stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 6, ansparen: false }),
   ]);
 });
 
@@ -133,9 +134,9 @@ test('Kriterium 14: Soll ab April 2027 auf CHF 1600.00 ändern', async (t) => {
   assert.equal(res.status, 303);
 
   const miete = await speicher.postenFinden('miete-1');
-  assert.deepEqual(sollIn(miete, '2026-12'), CHF(150000));
-  assert.deepEqual(sollIn(miete, '2027-03'), CHF(150000));
-  assert.deepEqual(sollIn(miete, '2027-04'), CHF(160000));
+  assert.deepEqual(monatsSoll(miete, '2026-12'), CHF(150000));
+  assert.deepEqual(monatsSoll(miete, '2027-03'), CHF(150000));
+  assert.deepEqual(monatsSoll(miete, '2027-04'), CHF(160000));
 
   const liste = await (await fetch(`${baseUrl}/budgetposten`)).text();
   assert.match(liste, /<span class="betrag">CHF 1&#39;500.00<\/span>/);
@@ -309,7 +310,7 @@ test('Geplanter Rhythmus-Wechsel: Liste zeigt den heutigen Rhythmus und den gepl
     posten({
       name: 'Versicherung',
       sollStaende: [
-        stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 }),
+        stand('2026-12', 150000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: false }),
         stand('2027-04', 150000),
         stand('2027-06', 160000),
       ],
@@ -335,8 +336,8 @@ test('Posten mit späterem Start: Liste zeigt den Rhythmus des ersten Soll-Stand
     posten({
       name: 'Versicherung',
       sollStaende: [
-        stand('2027-02', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 5 }),
-        stand('2027-08', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 9 }),
+        stand('2027-02', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 5, ansparen: false }),
+        stand('2027-08', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 9, ansparen: false }),
       ],
     }),
   );

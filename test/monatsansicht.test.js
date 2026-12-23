@@ -10,6 +10,7 @@ const stand = (abMonat, rappen, felder = {}) => ({
   betrag: CHF(rappen),
   zyklus: 'monatlich',
   faelligkeitsmonat: null,
+  ansparen: null,
   ...felder,
 });
 
@@ -25,7 +26,7 @@ function posten(id, name, felder = {}) {
 const LEBENSMITTEL = posten('l', 'Lebensmittel');
 const MIETE = posten('m', 'Miete', { sollStaende: [stand('2026-12', 150000)] });
 const VERSICHERUNG = posten('v', 'Versicherung', {
-  sollStaende: [stand('2027-01', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3 })],
+  sollStaende: [stand('2027-01', 60000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: false })],
 });
 
 test('Ohne Ist: Ist ist null, Übrig gleich Soll, Balken leer', () => {
@@ -123,4 +124,34 @@ test('Andere Währung führt zu einem Fehler statt zu einer falschen Summe', () 
     () => monatsUebersicht([LEBENSMITTEL], new Map([['l', { rappen: 100, waehrung: 'EUR' }]]), '2026-12'),
     RangeError,
   );
+});
+
+// Spec 004: Rhythmus und Ansparen
+const RECHTSSCHUTZ = posten('r', 'Rechtsschutz', {
+  sollStaende: [stand('2027-01', 24000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true })],
+});
+const STROM = posten('s', 'Strom', {
+  sollStaende: [stand('2027-01', 25500, { zyklus: 'quartal', faelligkeitsmonat: 2, ansparen: true })],
+});
+
+test('Spec 004, Kriterium 10: Summen im Kopf rechnen mit den Monatsanteilen', () => {
+  const miete = posten('m', 'Miete', { sollStaende: [stand('2027-01', 150000)] });
+  const ist = new Map([['r', CHF(2000)]]);
+  const { zeilen, summe } = monatsUebersicht([miete, RECHTSSCHUTZ, STROM], ist, '2027-01');
+  assert.deepEqual(zeilen.map((z) => z.soll.rappen), [150000, 2000, 8500]);
+  assert.deepEqual(summe.soll, CHF(160500));
+  assert.deepEqual(summe.ist, CHF(2000));
+  assert.deepEqual(summe.uebrig, CHF(158500));
+  // Übrig und Balken beziehen sich auf den Monatsanteil.
+  assert.deepEqual(zeilen[1].uebrig, CHF(0));
+  assert.equal(zeilen[1].anteil, 1);
+});
+
+test('Ohne Ansparen erscheint ein Rhythmus-Posten nur im Fälligkeitsmonat, mit vollem Betrag', () => {
+  const ohne = posten('s', 'Strom', {
+    sollStaende: [stand('2027-01', 25500, { zyklus: 'quartal', faelligkeitsmonat: 2, ansparen: false })],
+  });
+  assert.equal(monatsUebersicht([ohne], new Map(), '2027-01').zeilen.length, 0);
+  const [mai] = monatsUebersicht([ohne], new Map(), '2027-05').zeilen;
+  assert.deepEqual(mai.soll, CHF(25500));
 });
