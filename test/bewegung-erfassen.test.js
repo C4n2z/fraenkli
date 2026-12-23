@@ -74,7 +74,7 @@ const schuldIm = (body) => {
   const gruppe = body.match(/Diesem Topf schulden<\/h2>([\s\S]*?)<\/ul>/)?.[1];
   if (!gruppe) return undefined;
   const rappen = [...gruppe.matchAll(/<span class="betrag">CHF\u00a0([^<]*)<\/span>/g)]
-    .map((m) => Number(m[1].replace(/[^0-9]/g, '')))
+    .map((m) => Number(m[1].replace(/&#39;/g, '').replace(/[^0-9]/g, '')))
     .reduce((s, r) => s + r, 0);
   return betragFormatieren({ rappen, waehrung: 'CHF' });
 };
@@ -539,4 +539,12 @@ test('Schuldner-Namen mit Script werden als Text angezeigt (Spec 006b, Kriterium
   assert.match(detail, /an Privat &lt;script&gt;p\(\)&lt;\/script&gt;/);
   assert.match(detail, /an &lt;img src=x onerror=t\(\)&gt;/);
   assert.match(detail, /an &lt;i&gt;x&lt;\/i&gt; \(Sonstiges\)/);
+});
+
+test('Testhilfe schuldIm: summiert die Karte, auch Beträge ab CHF 1000.00', () => {
+  const karte = '<h2 class="karte-titel">Diesem Topf schulden</h2><ul>' +
+    '<li><span class="betrag">CHF\u00a01&#39;200.00</span></li>' +
+    '<li><span class="betrag">CHF\u00a050.00</span></li></ul>';
+  assert.equal(schuldIm(karte), betragFormatieren({ rappen: 125000, waehrung: 'CHF' }));
+  assert.equal(schuldIm('<p>keine Karte</p>'), undefined);
 });
