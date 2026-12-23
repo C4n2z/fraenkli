@@ -100,7 +100,7 @@ test('Bewegung löschen: Bestätigung, erst POST löscht, Stand stimmt danach (K
   assert.match(body, /<h1>Bewegung löschen\?<\/h1>\s*<p class="kopf-nebeninfo">Kaution<\/p>/);
   assert.match(
     body,
-    /<p>Ausgleich Mai 2027 über CHF 50.00 wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.<\/p>/,
+    /<p>Ausgleich Mai 2027 über <span class="neben-teil">CHF 50.00<\/span> wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.<\/p>/,
   );
   assert.match(
     body,
@@ -131,7 +131,7 @@ test('Entnahme mit Ausgleich: kein Löschknopf, POST löscht nichts (Kriterium 7
   const { speicher, baseUrl } = await starteApp(t);
   const { res, body } = await seite(baseUrl, '/toepfe/t-k/bewegungen/b-ent/loeschen');
   assert.equal(res.status, 200);
-  assert.match(body, /<p class="nebentext">Entnahme April 2027 über CHF 200.00.<\/p>/);
+  assert.match(body, /<p class="nebentext">Entnahme April 2027 über <span class="neben-teil">CHF 200.00<\/span>.<\/p>/);
   assert.match(body, /<p>Zuerst den Ausgleich löschen, sonst wäre die Schuld negativ.<\/p>/);
   assert.match(body, /<a class="knopf knopf-haupt" href="\/toepfe\/t-k">Zurück zum Topf<\/a>/);
   assert.doesNotMatch(body, /knopf-loeschen/);

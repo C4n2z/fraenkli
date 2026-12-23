@@ -389,14 +389,16 @@ function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null
 //            es keinen Löschknopf, nur einen ruhigen Satz und den Weg
 //            zurück zum Topf.
 function seiteBewegungLoeschen({ topf, bewegung, loeschbar }) {
-  const was = `${bewegungTitel(bewegung)} über ${betragFormatieren(bewegung.betrag)}`;
+  // Der Betrag bleibt ganz: kein Umbruch zwischen «CHF» und der Zahl
+  // (Leitsatz 11), auch auf schmalen Handys.
+  const was = `${escapeHtml(bewegungTitel(bewegung))} über <span class="neben-teil">${escapeHtml(betragFormatieren(bewegung.betrag))}</span>`;
   const inhalt = loeschbar
-    ? `    <p>${escapeHtml(was)} wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.</p>
+    ? `    <p>${was} wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.</p>
     <form method="post" action="${bewegungLoeschenAdresse(topf, bewegung)}">
       <button class="knopf knopf-loeschen" type="submit">Ja, Bewegung löschen</button>
     </form>
     <a class="link-zurueck" href="${topfAdresse(topf)}">Abbrechen</a>`
-    : `    <p class="nebentext">${escapeHtml(was)}.</p>
+    : `    <p class="nebentext">${was}.</p>
     <p>Zuerst den Ausgleich löschen, sonst wäre die Schuld negativ.</p>
     <a class="knopf knopf-haupt" href="${topfAdresse(topf)}">Zurück zum Topf</a>`;
   return seite({ titel: 'Bewegung löschen?', nebeninfo: topf.name, aktiv: 'toepfe', inhalt });
