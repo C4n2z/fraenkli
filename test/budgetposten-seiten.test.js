@@ -185,13 +185,14 @@ test('Jährlich ohne Fälligkeitsmonat und ungültiges «Gilt ab» zeigen Meldun
   assert.doesNotMatch(body, /2026-13/);
 });
 
-test('Fehlender Zyklus: Meldung am Feld, «Jeden Monat» als Vorgabe gewählt', async (t) => {
+test('Fehlender Rhythmus: Meldung am Feld, «Monatlich» als Vorgabe gewählt', async (t) => {
   const { baseUrl } = await starteApp(t);
   const res = await absenden(baseUrl, { name: 'Miete', betrag: '1500', abMonat: '2026-12' });
   assert.equal(res.status, 400);
   const body = await res.text();
   assert.match(body, /id="fehler-zyklus">Bitte wählen, wie oft/);
   assert.match(body, /<a href="#zyklus-monatlich">Wie oft\?: /);
+  assert.match(body, /id="zyklus-monatlich" value="monatlich" checked aria-invalid="true"/);
 });
 
 test('Ein gültiges «Gilt ab» ausserhalb der Auswahl bleibt nach einem Fehler erhalten', async (t) => {
