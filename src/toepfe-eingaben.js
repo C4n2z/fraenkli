@@ -34,6 +34,19 @@ function schuldnerName(schuldner, { toepfe = [], personen = [] } = {}) {
   return schuldner.art === 'person' ? `Privat ${gefunden.name}` : gefunden.name;
 }
 
+// Offene Schulden, die «Zurückzahlen» anbietet: ohne Schuldner, die es
+// nicht mehr gibt. Bis Teil 3 lässt sich ein Posten samt Topf löschen,
+// obwohl der Topf noch schuldet; der Speicher nähme eine Rückzahlung dieses
+// Topfs nicht an.
+// namen: { toepfe, personen } als Listen mit id
+function zahlbareSchulden(topf, bewegungen, { toepfe = [], personen = [] } = {}) {
+  return offeneSchulden(topf, bewegungen).filter(({ schuldner: s }) => {
+    if (s.art === 'topf') return toepfe.some((t) => t.id === s.id);
+    if (s.art === 'person') return personen.some((p) => p.id === s.id);
+    return true;
+  });
+}
+
 const TOPF_NAME_MAX = 30;
 const TEXT_MIN = 3;
 const TEXT_MAX = 200;
@@ -229,7 +242,7 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = 
   if (art === 'ausgleich') {
     const gefunden =
       typeof eingabe.schuldner === 'string'
-        ? offeneSchulden(topf, bewegungen).find((s) => schuldnerSchluessel(s.schuldner) === eingabe.schuldner)
+        ? zahlbareSchulden(topf, bewegungen, { toepfe, personen }).find((s) => schuldnerSchluessel(s.schuldner) === eingabe.schuldner)
         : undefined;
     if (!gefunden) {
       fehler.schuldner = 'Bitte wählen, wer zurückzahlt.';
@@ -393,4 +406,5 @@ module.exports = {
   neueBewegung,
   bewegungLoeschbar,
   schuldnerName,
+  zahlbareSchulden,
 };
