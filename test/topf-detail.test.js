@@ -77,9 +77,10 @@ test('Detailseite Rechnung: Kopf mit Art, Posten, Stand, «fehlen» und Vorschla
   assert.match(body, /<p class="kopf-zahl-titel">Stand Ende Dezember 2026<\/p>\s*<p class="kopf-zahl">CHF\u00a00.00<\/p>/);
   assert.match(
     body,
-    /<p class="kopf-hinweis">Bis März 2027 fehlen CHF\u00a0160.00. Zum Beispiel in den nächsten 4 Monaten je CHF\u00a040.00 mehr einzahlen.<\/p>/,
+    /<p class="zustand-chip"><span class="zustand-kreis zustand-fehlt" aria-hidden="true">◔<\/span><span>Bis März 2027 fehlen CHF\u00a0160.00<\/span><\/p>\s*<p class="kopf-hinweis">Zum Beispiel in den nächsten 4 Monaten je CHF\u00a040.00 mehr einzahlen.<\/p>/,
   );
-  // Hauptaktion «Auszahlung erfassen» (006-4a); die übrigen Aktionen treten
+  // Spec 006b, Teil 5a: Zustand als Chip (◔), der Vorschlag direkt darunter.
+  // Hauptaktion bei Art Rechnung «Rechnung bezahlt erfassen» (Leitsatz 14); die übrigen Aktionen treten
   // als Links zurück. Ohne Schuld kein «Ausgleich erfassen». «Töpfe» ist aktiv.
   assert.match(
     body,
@@ -90,8 +91,9 @@ test('Detailseite Rechnung: Kopf mit Art, Posten, Stand, «fehlen» und Vorschla
   assert.match(body, /<a class="link-neben" href="\/toepfe\/t-r\/bearbeiten">Topf bearbeiten<span aria-hidden="true">›<\/span><\/a>/);
   assert.doesNotMatch(body, /Zurückzahlen/);
   assert.match(body, /<a class="nav-link" href="\/toepfe" aria-current="page">/);
-  // Ohne Entnahme, Ausgleich oder Startschuld: keine Schuld, keine Bewegungen.
-  assert.doesNotMatch(body, /Interne Schuld/);
+  // Ohne Entnahme, Ausgleich oder Startschuld: keine Karte «Interne
+  // Schulden», keine Bewegungen.
+  assert.doesNotMatch(body, /schulden-karte|Interne Schuld/);
   assert.doesNotMatch(body, /<h2 class="zwischentitel">Bewegungen<\/h2>/);
   assert.match(
     body,
@@ -106,10 +108,24 @@ test('Detailseite: «Reicht bis» (Kriterium 3) und Sparziel-Fortschritt (Kriter
     topf('t-u', 'Urlaub', URLAUB.id, { startbetrag: CHF(80000), zielbetrag: CHF(300000) }),
   );
   await speicher.istSetzen(URLAUB.id, '2026-12', CHF(20000));
-  assert.match((await seite(baseUrl, '/toepfe/t-r')).body, /<p class="kopf-hinweis">Reicht bis März 2027<\/p>/);
+  assert.match(
+    (await seite(baseUrl, '/toepfe/t-r')).body,
+    /<p class="zustand-chip"><span class="zustand-kreis zustand-reicht" aria-hidden="true">●<\/span><span>Reicht bis März 2027<\/span><\/p>/,
+  );
   const { body } = await seite(baseUrl, '/toepfe/t-u');
   assert.match(body, /<span class="neben-teil">Sparziel<\/span>/);
-  assert.match(body, /<p class="kopf-hinweis">CHF\u00a01&#39;000.00 von CHF\u00a03&#39;000.00 \(33 %\)<\/p>/);
+  assert.match(
+    body,
+    /<p class="zustand-chip"><span class="zustand-kreis zustand-sparziel" aria-hidden="true">◎<\/span><span>CHF\u00a01&#39;000.00 von CHF\u00a03&#39;000.00 gespart \(33 %\)<\/span><\/p>/,
+  );
+  // Sparziel (Spec 006b, Leitsatz 14): Hauptknopf «Ausleihen», kein Link
+  // «Rechnung bezahlt».
+  assert.match(
+    body,
+    /<a class="knopf knopf-haupt" href="\/toepfe\/t-u\/entnahme\/neu"><span class="knopf-plus" aria-hidden="true">\+<\/span>Ausleihen<\/a>/,
+  );
+  assert.equal((body.match(/knopf-haupt/g) || []).length, 1);
+  assert.doesNotMatch(body, /auszahlung\/neu|Rechnung bezahlt erfassen/);
   assert.match(body, /<span class="neben-teil">Eingezahlt CHF\u00a0200.00<\/span>/);
 });
 
@@ -129,10 +145,26 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
   const { body } = await seite(baseUrl, '/toepfe/t-k');
   // Stand Ende November CHF -100.00, Ende Dezember CHF -50.00.
   assert.match(body, /<p class="kopf-zahl">CHF\u00a0-50.00<\/p>/);
-  assert.match(body, /<p class="kopf-hinweis">Ende November 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/p>/);
-  // Mit offener Schuld gibt es «Ausgleich erfassen».
-  assert.match(body, /<a class="link-neben" href="\/toepfe\/t-k\/ausgleich\/neu">Zurückzahlen<span aria-hidden="true">›<\/span><\/a>/);
-  assert.match(body, /<p class="summenzeile"><span>Interne Schuld<\/span> <span class="betrag">CHF\u00a0450.00<\/span><\/p>/);
+  assert.match(
+    body,
+    /<p class="zustand-chip"><span class="zustand-kreis zustand-minus" aria-hidden="true">–<\/span><span>Ende November 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span><\/p>/,
+  );
+  // Reserve (Spec 006b, Leitsatz 14): Hauptknopf «Ausleihen», mit offener
+  // Schuld «Zurückzahlen ›», kein «Rechnung bezahlt».
+  assert.match(
+    body,
+    /<a class="knopf knopf-haupt" href="\/toepfe\/t-k\/entnahme\/neu"><span class="knopf-plus" aria-hidden="true">\+<\/span>Ausleihen<\/a>\s*<ul class="aktionen-neben">\s*<li><a class="link-neben" href="\/toepfe\/t-k\/ausgleich\/neu">Zurückzahlen<span aria-hidden="true">›<\/span><\/a><\/li>\s*<li><a class="link-neben" href="\/toepfe\/t-k\/bearbeiten">Topf bearbeiten/,
+  );
+  assert.equal((body.match(/knopf-haupt/g) || []).length, 1);
+  assert.doesNotMatch(body, /auszahlung\/neu/);
+  // Karte «Interne Schulden» vor dem Hauptknopf (Spec 006b, Kriterium 2):
+  // Startschuld und Ausleihen desselben Schuldners in einer Zeile
+  // (300 + 200 − 50). Die alte Zeile «Interne Schuld» gibt es nicht mehr.
+  assert.match(
+    body,
+    /<section class="schulden-karte">\s*<h2 class="karte-titel">Diesem Topf schulden<\/h2>\s*<ul class="postenliste karte-liste">\s*<li class="posten"><span class="posten-text"><span class="posten-kopf"><span class="posten-name">Gemeinsames Konto<\/span> <span class="betrag">CHF\u00a0450.00<\/span><\/span><\/span><\/li>\s*<\/ul>\s*<a class="link-neben" href="\/toepfe\/schulden">Alle internen Schulden<span aria-hidden="true">›<\/span><\/a>\s*<\/section>\s*<a class="knopf knopf-haupt"/,
+  );
+  assert.doesNotMatch(body, /Dieser Topf schuldet|summenzeile/);
   assert.match(
     body,
     /<span class="posten-name">Schon offen beim Start<\/span> <span class="betrag">CHF\u00a0300.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Möbel vorgestreckt<\/span><\/span>/,
@@ -172,7 +204,12 @@ test('Detailseite: Topf startet später, ohne Stand und ohne Verlauf', async (t)
   await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startMonat: '2027-02' }));
   const { body } = await seite(baseUrl, '/toepfe/t-k');
   assert.match(body, /<p class="kopf-nebeninfo">Startet im Februar 2027<\/p>/);
-  assert.doesNotMatch(body, /kopf-zahl/);
+  assert.doesNotMatch(body, /kopf-zahl|zustand-chip/);
+  // Vor dem Start lässt sich nichts erfassen: einziger Knopf «Topf
+  // bearbeiten», keine weiteren Links (Spec 006b, Teil 5a).
+  assert.match(body, /<a class="knopf knopf-haupt" href="\/toepfe\/t-k\/bearbeiten">Topf bearbeiten<\/a>/);
+  assert.equal((body.match(/knopf-haupt/g) || []).length, 1);
+  assert.doesNotMatch(body, /aktionen-neben|entnahme\/neu|auszahlung\/neu/);
   assert.match(body, /<p class="nebentext">Der Verlauf beginnt im Februar 2027.<\/p>/);
   assert.doesNotMatch(body, /<h2 class="zwischentitel">Verlauf<\/h2>/);
 });
@@ -190,4 +227,32 @@ test('Detailseite: Name und Texte mit Script werden als Text angezeigt (Kriteriu
 test('Unbekannte Topf-ID: 404 für die Detailseite (Kriterium 18)', async (t) => {
   const { baseUrl } = await starteApp(t);
   assert.equal((await seite(baseUrl, '/toepfe/gibt-es-nicht')).res.status, 404);
+});
+
+test('Detailseite Rechnung mit Schuld: «Zurückzahlen ›», Karte mit Namen als Text (Spec 006b, Kriterien 2, 16)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-k', 'Rechtsschutz', RECHTSSCHUTZ.id, { startbetrag: CHF(30000) }));
+  await speicher.topfSpeichern(topf('t-a', '<b>Auto</b>', KAUTION.id));
+  await speicher.bewegungSpeichern({
+    ...bewegung('b1', '2026-12', 'entnahme', 20000, 'Bremsen'),
+    schuldner: { art: 'topf', id: 't-a', text: '' },
+  });
+  await speicher.bewegungSpeichern({
+    ...bewegung('b2', '2026-12', 'entnahme', 1000),
+    schuldner: { art: 'sonstiges', id: null, text: '<i>Verein</i>' },
+  });
+  const { body } = await seite(baseUrl, '/toepfe/t-k');
+  // Rechnung: Hauptknopf bleibt «Rechnung bezahlt erfassen», darunter
+  // «Ausleihen ›», «Zurückzahlen ›» und «Topf bearbeiten ›».
+  assert.equal((body.match(/knopf-haupt/g) || []).length, 1);
+  const links = [...body.matchAll(/<li><a class="link-neben" href="\/toepfe\/t-k\/([a-z/]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(links, ['entnahme/neu', 'ausgleich/neu', 'bearbeiten']);
+  // Karte beim Gläubiger: beide Schuldner, Namen escaped.
+  assert.doesNotMatch(body, /<b>Auto|<i>Verein/);
+  assert.match(body, /<span class="posten-name">&lt;b&gt;Auto&lt;\/b&gt;<\/span> <span class="betrag">CHF\u00a0200.00<\/span>/);
+  assert.match(body, /<span class="posten-name">&lt;i&gt;Verein&lt;\/i&gt; \(Sonstiges\)<\/span> <span class="betrag">CHF\u00a010.00<\/span>/);
+  // Beim Schuldner: «Dieser Topf schuldet Rechtsschutz CHF 200.00».
+  const auto = (await seite(baseUrl, '/toepfe/t-a')).body;
+  assert.match(auto, /Dieser Topf schuldet<\/h2>[\s\S]*?href="\/toepfe\/t-k">Rechtsschutz<\/a> <span class="betrag">CHF\u00a0200.00/);
+  assert.doesNotMatch(auto, /Diesem Topf schulden/);
 });

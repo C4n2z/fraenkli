@@ -6,6 +6,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { erstelleApp } = require('../src/app');
 const { erstelleSpeicher } = require('../src/repository/speicher');
+const { betragFormatieren } = require('../src/betrag');
 
 const HEUTE = new Date('2027-05-10T12:00:00Z');
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
@@ -72,7 +73,17 @@ async function absenden(baseUrl, pfad) {
 }
 
 const standIm = (body) => body.match(/<p class="kopf-zahl">([^<]*)<\/p>/)[1];
-const schuldIm = (body) => body.match(/<span>Interne Schuld<\/span> <span class="betrag">([^<]*)<\/span>/)?.[1];
+// Interne Schuld des Topfs laut Karte «Interne Schulden» (Spec 006b, Teil
+// 5a): Summe der Zeilen unter «Diesem Topf schulden», oder undefined, wenn
+// es diese Gruppe nicht gibt.
+const schuldIm = (body) => {
+  const gruppe = body.match(/Diesem Topf schulden<\/h2>([\s\S]*?)<\/ul>/)?.[1];
+  if (!gruppe) return undefined;
+  const rappen = [...gruppe.matchAll(/<span class="betrag">CHF\u00a0([^<]*)<\/span>/g)]
+    .map((m) => Number(m[1].replace(/[^0-9]/g, '')))
+    .reduce((s, r) => s + r, 0);
+  return betragFormatieren({ rappen, waehrung: 'CHF' });
+};
 
 test('Detailseite: «Löschen ›» je Bewegung mit Vorlese-Text, die Startschuld hat keinen', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);

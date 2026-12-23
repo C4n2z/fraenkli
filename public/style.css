@@ -192,6 +192,95 @@ a.blaettern:hover {
   text-underline-offset: 3px;
 }
 
+/* Zustand eines Topfs im Kopf der Detailseite (Spec 006b, Leitsatz 12):
+   Chip wie die Infokacheln (Weiss darauf mindestens 8.5:1), darin ein
+   Kreis mit Symbol und das Wort. Lange Texte brechen um, der Kreis bleibt
+   oben. */
+.zustand-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 14px;
+  background: rgb(30 58 138 / 0.55);
+  font-size: 14px;
+}
+
+.zustand-chip + .zustand-chip,
+.kopf-hinweis + .zustand-chip {
+  margin-top: 0.5rem;
+}
+
+.zustand-kreis {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Symbol auf Kreis: reicht 6.5:1, fehlt 6.4:1, bezahlt und Sparziel
+   7.2:1, Minus 6.4:1. */
+.zustand-reicht {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.zustand-fehlt {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.zustand-bezahlt,
+.zustand-sparziel {
+  background: var(--babyblau);
+  color: var(--hauptblau);
+}
+
+.zustand-minus {
+  background: var(--fehler-flaeche);
+  color: var(--fehler-text);
+}
+
+/* Karte «Interne Schulden» oben im Blatt der Detailseite: Teil des
+   Überblicks, durch Rand getrennt (Leitsatz 13). Danach Abstand zu den
+   Aktionen. */
+.schulden-karte {
+  margin: 0 0 1.5rem;
+  padding: 0.25rem 1rem 0.25rem;
+  border: 1px solid var(--linie);
+  border-radius: 16px;
+}
+
+.karte-titel {
+  margin: 0.75rem 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nebentext);
+}
+
+/* Zwei Klassen, damit die Regel vor .postenliste (weiter unten) gewinnt. */
+.postenliste.karte-liste {
+  margin-top: 0;
+}
+
+.karte-liste .posten {
+  min-height: 44px;
+  align-items: center;
+  padding: 0.5rem 0;
+}
+
+.karte-liste .betrag {
+  white-space: nowrap;
+}
+
 /* Seite «Interne Schulden»: je Schuldner ein eigener Bereich mit Abstand
    und Trennlinie (Leitsatz 13). Der Kopf nennt Schuldner und Summe, ein
    langer Name bricht um, der Betrag bleibt ganz. */
@@ -758,6 +847,14 @@ a.blaettern:hover {
 
 .link-zurueck:hover {
   text-decoration: underline;
+}
+
+/* Gleicher Abstand unter einem Link-Knopf wie unter dem Löschknopf
+   (.knopf-loeschen), zum Beispiel «Zurück zum Posten» auf der gesperrten
+   Seite «Posten löschen?». In Formularen folgt der Link auf einen button,
+   dort regelt gap den Abstand. */
+a.knopf + .link-zurueck {
+  margin-top: 0.25rem;
 }
 
 /* «Posten löschen» auf der Bearbeiten-Seite: abgetrennt und zurückhaltend

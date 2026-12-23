@@ -29,6 +29,7 @@ const {
   bewegungenFuerTopf,
   verfuegbarAb,
   schuldenNachSchuldner,
+  schuldetAn,
   offeneSchulden,
   BEWEGUNGSARTEN,
 } = require('./toepfe');
@@ -73,6 +74,16 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
   // und seine Rückzahlungen an andere Töpfe (Spec 006b), nach Monat.
   async function bewegungenDesTopfs(topf) {
     return bewegungenFuerTopf(topf.id, await speicher.bewegungenAlle());
+  }
+
+  // Alle Töpfe mit ihren eigenen Bewegungen, für die Schulden über alle
+  // Töpfe (alphabetisch wie der Speicher).
+  async function toepfeMitBewegungen() {
+    const eintraege = [];
+    for (const topf of await speicher.toepfeAlle()) {
+      eintraege.push({ topf, bewegungen: await speicher.bewegungenZuTopf(topf.id) });
+    }
+    return eintraege;
   }
 
   // Ein Topf mit Posten, Ist und Bewegungen.
@@ -137,10 +148,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
   // Seite «Interne Schulden» (Spec 006b): wer welchem Topf wie viel
   // schuldet. Steht vor /:id, sonst wäre «schulden» eine unbekannte ID.
   router.get('/schulden', async (req, res) => {
-    const eintraege = [];
-    for (const topf of await speicher.toepfeAlle()) {
-      eintraege.push({ topf, bewegungen: await speicher.bewegungenZuTopf(topf.id) });
-    }
+    const eintraege = await toepfeMitBewegungen();
     res.type('html').send(
       seiteInterneSchulden({ gruppen: schuldenNachSchuldner(eintraege), ...(await schuldnerNamen()) }),
     );
@@ -160,6 +168,8 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
         zusammenfassung: topfZusammenfassung(daten, monat),
         verlauf: letzterVerlauf(topf, daten.ist, daten.bewegungen, monat),
         monat,
+        offen: offeneSchulden(topf, daten.bewegungen),
+        schuldet: schuldetAn(topf.id, await toepfeMitBewegungen()),
         toepfe: await speicher.toepfeAlle(),
         personen: await speicher.personenAlle(),
       }),

@@ -155,7 +155,11 @@ test('Liste und Detailseite zeigen «bezahlt» statt «Reicht es?» im Fälligke
   assert.ok(liste.includes(`${TEIL('Rechnung')}&nbsp;· ${TEIL('März 2027 bezahlt')}`), liste);
   assert.doesNotMatch(liste, /Rechnung März 2027 bezahlt/);
   const detail = await seite(baseUrl, '/toepfe/t-rs');
-  assert.match(detail, /<p class="kopf-hinweis">Rechnung März 2027 bezahlt<\/p>/);
+  // Spec 006b, Teil 5a: Zustand als Chip mit Symbol ✓ (Leitsatz 12).
+  assert.match(
+    detail,
+    /<p class="zustand-chip"><span class="zustand-kreis zustand-bezahlt" aria-hidden="true">✓<\/span><span>Rechnung März 2027 bezahlt<\/span><\/p>/,
+  );
   assert.doesNotMatch(detail, /Reicht bis|fehlen/);
 });
 
