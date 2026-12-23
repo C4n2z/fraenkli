@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   standVerlauf,
-  letzterVerlauf,
+  verlaufFuerSeite,
   standEnde,
   ersterMinusMonat,
   interneSchuld,
@@ -300,23 +300,49 @@ test('standSumme: Summe der Stände, später startende Töpfe zählen nicht', ()
   assert.throws(() => standSumme([{ stand: { rappen: 1, waehrung: 'EUR' } }]), RangeError);
 });
 
-test('letzterVerlauf: neueste zuerst, höchstens 12 Monate bis heute', () => {
+test('verlaufFuerSeite: neueste zuerst, höchstens 12 Monate bis heute, dazu «ältere»', () => {
   const ist = istMap([['2026-12', 2000], ['2027-01', 3000]]);
   const lang = topf({ startMonat: '2025-06', startbetrag: CHF(10000) });
-  const verlauf = letzterVerlauf(lang, ist, [], '2027-01');
+  const { monate: verlauf, aeltere, ganz } = verlaufFuerSeite(lang, ist, [], '2027-01');
   assert.equal(verlauf.length, 12);
   assert.equal(verlauf[0].monat, '2027-01');
   assert.equal(verlauf.at(-1).monat, '2026-02');
   assert.deepEqual(verlauf[0].stand, CHF(15000));
   assert.deepEqual(verlauf[0].einzahlung, CHF(3000));
   assert.equal(verlauf[2].einzahlung, null);
+  assert.equal(aeltere, true);
+  assert.equal(ganz, false);
 });
 
-test('letzterVerlauf: beginnt im Startmonat, leer vor dem Start', () => {
+test('verlaufFuerSeite mit «alle»: bis zum Startmonat, nichts Älteres mehr', () => {
+  const lang = topf({ startMonat: '2025-06', startbetrag: CHF(10000) });
+  const { monate, aeltere, ganz } = verlaufFuerSeite(lang, OHNE_IST, [], '2027-01', true);
+  assert.equal(monate.length, 20);
+  assert.equal(monate.at(-1).monat, '2025-06');
+  assert.equal(aeltere, false);
+  assert.equal(ganz, true);
+  // Genau 12 Monate seit dem Start: alles sichtbar, auch ohne «alle».
+  const genau = verlaufFuerSeite(topf({ startMonat: '2026-02' }), OHNE_IST, [], '2027-01');
+  assert.equal(genau.monate.length, 12);
+  assert.equal(genau.aeltere, false);
+  assert.equal(genau.ganz, true);
+});
+
+test('verlaufFuerSeite: spätere Monate nur mit Bewegung oder Ist, leer vor dem Start', () => {
   const spaeter = [bewegung('2027-03', 'auszahlung', 500)];
-  const kurz = letzterVerlauf(topf({ startMonat: '2026-11' }), OHNE_IST, spaeter, '2026-12');
-  assert.deepEqual(kurz.map((z) => z.monat), ['2026-12', '2026-11']);
-  assert.deepEqual(letzterVerlauf(topf({ startMonat: '2027-01' }), OHNE_IST, [], '2026-12'), []);
+  const kurz = verlaufFuerSeite(topf({ startMonat: '2026-11' }), istMap([['2027-05', 100]]), spaeter, '2026-12');
+  // Januar, Februar und April 2027 sind leer und fehlen; März (Bewegung)
+  // und Mai (Ist) stehen oben.
+  assert.deepEqual(
+    kurz.monate.map((z) => z.monat),
+    ['2027-05', '2027-03', '2026-12', '2026-11'],
+  );
+  assert.equal(kurz.ganz, true);
+  assert.deepEqual(verlaufFuerSeite(topf({ startMonat: '2027-01' }), OHNE_IST, [], '2026-12'), {
+    monate: [],
+    aeltere: false,
+    ganz: true,
+  });
 });
 
 // Spec 006, Teil 5a: fällig und bezahlt (Ergänzung von Can, 23.12.2026).

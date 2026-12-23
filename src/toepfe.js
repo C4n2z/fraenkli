@@ -111,14 +111,24 @@ function standVerlauf(topf, ist, bewegungen, bisMonat) {
 // Wie viele Monate die Detailseite im Verlauf zeigt.
 const VERLAUF_MONATE = 12;
 
-// Verlauf für die Detailseite: die letzten höchstens 12 Monate bis und mit
-// heute, neueste zuerst. Er beginnt frühestens im Startmonat; startet der
-// Topf erst nach heute, ist er leer. Zeilen wie bei standVerlauf.
-function letzterVerlauf(topf, ist, bewegungen, heute) {
+// Verlauf für die Detailseite (Spec 006b, Teil 5b), neueste Monate zuerst:
+// { monate, aeltere, ganz }
+//   monate:  Zeilen wie bei standVerlauf, vom Startmonat bis zum späteren
+//            von heute, letzter Bewegung und letztem Ist (wie die
+//            Minus-Prüfung). Monate nach heute nur mit Ist oder Bewegung.
+//            Ohne alle nur die letzten 12 Monate bis heute (und spätere).
+//   aeltere: es gibt ältere Monate, die nicht gezeigt werden
+//   ganz:    der Startmonat ist sichtbar (oder der Topf startet erst)
+// Startet der Topf erst nach heute, ist monate leer.
+function verlaufFuerSeite(topf, ist, bewegungen, heute, alle = false) {
+  if (topf.startMonat > heute) return { monate: [], aeltere: false, ganz: true };
   const ab = monatVerschieben(heute, -(VERLAUF_MONATE - 1));
-  return standVerlauf(topf, ist, bewegungen, heute)
-    .filter((zeile) => zeile.monat >= ab)
+  const aeltere = !alle && topf.startMonat < ab;
+  const monate = standVerlauf(topf, ist, bewegungen, pruefenBis(topf, ist, bewegungen, heute))
+    .filter((z) => z.monat <= heute || z.einzahlung || z.bewegungen.length > 0)
+    .filter((z) => alle || z.monat >= ab)
     .reverse();
+  return { monate, aeltere, ganz: !aeltere };
 }
 
 // Stand Ende eines Monats, oder null vor dem Startmonat.
@@ -491,7 +501,7 @@ module.exports = {
   zuWenigImTopf,
   verfuegbarAb,
   standVerlauf,
-  letzterVerlauf,
+  verlaufFuerSeite,
   standEnde,
   ersterMinusMonat,
   interneSchuld,

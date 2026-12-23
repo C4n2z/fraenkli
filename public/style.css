@@ -621,6 +621,96 @@ a.blaettern:hover {
   margin-bottom: -0.5rem;
 }
 
+/* Verlauf der Detailseite nach Monat (Spec 006b, Teil 5b). Jeder Monat hat
+   einen ruhigen Kopf mit Linie darüber; die Zeilen darunter haben keine
+   eigene Linie, damit der Monat als Gruppe zusammenhält (Leitsatz 13). */
+.verlauf-monat {
+  margin: 1rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--linie);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nebentext);
+}
+
+.postenliste.verlauf-liste {
+  margin-top: 0.25rem;
+}
+
+.verlauf-liste .posten {
+  border-bottom: none;
+  padding: 0.5rem 0;
+}
+
+/* Kreis mit Symbol je Art (Leitsatz 12). 28 px statt 40 px wie bei den
+   Posten: Der Verlauf ist der ruhigste Bereich und hat viele Zeilen. Die
+   Textform verhindert bunte Emoji auf Handys. */
+.verlauf-kreis,
+.verlauf-punkt {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-emoji: text;
+}
+
+.verlauf-kreis {
+  border-radius: 50%;
+}
+
+/* Symbol auf Kreis: Eingezahlt und Zurückgezahlt 6.6:1 (beide Geld hinein,
+   verschieden durch Symbol und Wort), Rechnung bezahlt 7.2:1, Ausgeliehen
+   6.5:1, Zurückgezahlt an … 8.4:1. */
+.verlauf-eingezahlt,
+.verlauf-ausgleich {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.verlauf-auszahlung {
+  background: var(--babyblau);
+  color: var(--hauptblau);
+}
+
+.verlauf-entnahme {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.verlauf-rueckzahlung {
+  background: var(--linie);
+  color: #334155;
+}
+
+/* Ruhige Zeilen: «Kein Ist eingetragen» (eingerückt wie die Wörter) und
+   «Schon offen beim Start» (Punkt ohne Kreis, Wort und Betrag in
+   Nebentextfarbe 7.5:1; zählt nicht zum Stand). */
+.verlauf-leer {
+  padding: 0.5rem 0 0.5rem calc(28px + 0.75rem);
+  font-size: 13px;
+  color: var(--nebentext);
+}
+
+.verlauf-punkt,
+.verlauf-start .posten-kopf {
+  color: var(--nebentext);
+}
+
+.verlauf-ende {
+  border-top: 1px solid var(--linie);
+  padding-top: 0.5rem;
+}
+
+.verlauf-mehr {
+  margin-top: 0.5rem;
+  font-size: 15px;
+}
+
 /* Monatsansicht: Spaltenkopf, Balken und überschrittene Posten. */
 
 .spaltenkopf {

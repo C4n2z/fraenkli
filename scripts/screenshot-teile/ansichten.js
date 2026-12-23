@@ -116,8 +116,10 @@ const ANSICHTEN = [
   { name: 'topf-detail-schuld', pfad: `/toepfe/${ID.topfNotgroschen}`, status: 200 },
   { name: 'topf-detail-spaeter', pfad: `/toepfe/${ID.topfZahnarzt}`, status: 200 },
   // Kriterium 20: Topf im Minus (Strom). Hinweis im Kopf, Stand im Verlauf
-  // rötlich.
+  // rötlich; Spec 006b, Teil 5b: spätere Rechnung oben, unten «Ältere
+  // Monate zeigen ›». Dazu der ganze Verlauf bis zum Startmonat.
   { name: 'topf-detail-minus', pfad: `/toepfe/${ID.topfStrom}`, status: 200 },
+  { name: 'topf-detail-alle', pfad: `/toepfe/${ID.topfStrom}?verlauf=alle`, status: 200 },
   // Spec 006b, Teil 2b: Sparziel mit schon offener Schuld, der gespeicherte
   // Schuldner «Privat Alex» ist vorgewählt.
   { name: 'topf-bearbeiten', pfad: `/toepfe/${ID.topfVelo}/bearbeiten`, status: 200 },
@@ -144,7 +146,7 @@ const ANSICHTEN = [
     status: 400,
   },
   // Neues Velo hat an Notgroschen zurückgezahlt: Zeile «Zurückgezahlt an
-  // Notgroschen» in Bewegungen und Verlauf.
+  // Notgroschen» im Verlauf, zuletzt «Schon offen beim Start».
   { name: 'topf-detail-schuldner', pfad: `/toepfe/${ID.topfVelo}`, status: 200 },
   {
     name: 'bewegung-fehler',
@@ -175,6 +177,13 @@ const ANSICHTEN = [
   {
     name: 'bewegung-loeschen-rueckzahlung',
     pfad: `/toepfe/${ID.topfNotgroschen}/bewegungen/${ID.rueckzahlungVelo}/loeschen`,
+    status: 200,
+  },
+  // Teil 5b: dieselbe Rückzahlung von der Seite von Neues Velo aus (?von=):
+  // Der Satz nennt beide Töpfe, «Abbrechen» führt zu Neues Velo.
+  {
+    name: 'bewegung-loeschen-von',
+    pfad: `/toepfe/${ID.topfNotgroschen}/bewegungen/${ID.rueckzahlungVelo}/loeschen?von=${ID.topfVelo}`,
     status: 200,
   },
   {

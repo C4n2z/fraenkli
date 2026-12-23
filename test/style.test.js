@@ -71,6 +71,20 @@ test('CSS: Zustand-Chip mit Kreis, Farben je Zustand', () => {
   assert.match(regel('.zustand-minus'), /color: var\(--fehler-text\);/);
 });
 
+// Spec 006b, Teil 5b: Verlauf nach Monat.
+test('CSS: Verlauf mit Monatskopf, Kreisen je Art und ruhigen Zeilen', () => {
+  assert.match(regel('.verlauf-monat'), /border-top: 1px solid var\(--linie\);/);
+  assert.match(regel('.verlauf-monat'), /color: var\(--nebentext\);/);
+  assert.match(regel('.verlauf-kreis,\n.verlauf-punkt'), /width: 28px;/);
+  assert.match(regel('.verlauf-kreis,\n.verlauf-punkt'), /font-variant-emoji: text;/);
+  assert.match(regel('.verlauf-eingezahlt,\n.verlauf-ausgleich'), /background: #dcfce7;\n  color: #166534;/);
+  assert.match(regel('.verlauf-auszahlung'), /background: var\(--babyblau\);\n  color: var\(--hauptblau\);/);
+  assert.match(regel('.verlauf-entnahme'), /background: #ffedd5;\n  color: #9a3412;/);
+  assert.match(regel('.verlauf-rueckzahlung'), /background: var\(--linie\);\n  color: #334155;/);
+  assert.match(regel('.verlauf-punkt,\n.verlauf-start .posten-kopf'), /color: var\(--nebentext\);/);
+  assert.match(regel('.verlauf-leer'), /color: var\(--nebentext\);/);
+});
+
 test('CSS: Link unter einem Link-Knopf hat denselben Abstand wie unter dem Löschknopf', () => {
   assert.match(regel('a.knopf + .link-zurueck'), /margin-top: 0.25rem;/);
   assert.match(regel('.knopf-loeschen'), /margin-bottom: 0.25rem;/);

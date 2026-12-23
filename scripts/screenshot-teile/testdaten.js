@@ -159,7 +159,9 @@ const PERSONEN = [
 
 // Töpfe (Spec 006). Stand Ende Dezember 2026:
 // - Rechtsschutz CHF 20.00; bis März 2027 fehlen CHF 160.00
-// - Strom CHF -50.00 (Ende November CHF -135.00: Minus-Hinweis)
+// - Strom CHF -50.00 (Ende November CHF -135.00: Minus-Hinweis); startet
+//   im Oktober 2025, damit der Verlauf «Ältere Monate zeigen ›» hat (Spec
+//   006b, Teil 5b)
 // - Notgroschen CHF 860.00, Schuld CHF 240.00 bei drei Schuldnern
 //   (Spec 006b, Teil 2c): Gemeinsames Konto CHF 150.00, Neues Velo
 //   CHF 50.00 (CHF 80.00 ausgeliehen, CHF 30.00 zurückgezahlt) und
@@ -173,7 +175,7 @@ function topf(id, name, postenId, felder) {
 }
 const TOEPFE = [
   topf(ID.topfRechtsschutz, 'Rechtsschutz', ID.rechtsschutz, { startMonat: MONAT, startbetrag: CHF(0) }),
-  topf(ID.topfStrom, 'Strom', ID.strom, { startMonat: '2026-11', startbetrag: CHF(12000) }),
+  topf(ID.topfStrom, 'Strom', ID.strom, { startMonat: '2025-10', startbetrag: CHF(12000) }),
   topf(ID.topfNotgroschen, 'Notgroschen', ID.notgroschen, {
     startMonat: '2026-11',
     startbetrag: CHF(100000),
