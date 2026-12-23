@@ -190,19 +190,19 @@ function geltenderSollStand(posten, monat) {
 }
 
 // Monatsanteil: Rechnungsbetrag geteilt durch die Monate des Rhythmus,
-// aufgerundet auf ganze Franken. Aufrunden, damit im Space nie zu wenig
+// aufgerundet auf ganze Rappen. Aufrunden, damit im Space nie zu wenig
 // liegt. Das ist die einzige Stelle, an der Fränkli rundet.
-// Beispiele: CHF 240.00 jährlich → CHF 20.00, CHF 100.00 jährlich → CHF 9.00.
-// Bei 'monatlich' bleibt der Betrag genau, wie er ist (auch mit Rappen).
+// Beispiele: CHF 240.00 jährlich → CHF 20.00, CHF 380.00 jährlich → CHF 31.67,
+// CHF 100.00 jährlich → CHF 8.34.
+// Bei 'monatlich' bleibt der Betrag genau, wie er ist.
 function monatsanteil(betrag, zyklus) {
   const monate = monateDes(zyklus);
   if (monate === 1) return { ...betrag };
-  // Ganze Franken pro Monat, aufgerundet. Nur mit ganzen Zahlen gerechnet,
-  // damit keine Kommazahl-Fehler entstehen.
-  const rappenJeFranken = 100;
-  const teiler = monate * rappenJeFranken;
-  const franken = Math.floor((betrag.rappen + teiler - 1) / teiler);
-  return { rappen: franken * rappenJeFranken, waehrung: betrag.waehrung };
+  // Ganze Rappen pro Monat, aufgerundet. Nur mit ganzen Zahlen gerechnet,
+  // damit keine Kommazahl-Fehler entstehen: (a + b - 1) / b, abgerundet,
+  // ist a / b aufgerundet.
+  const rappen = Math.floor((betrag.rappen + monate - 1) / monate);
+  return { rappen, waehrung: betrag.waehrung };
 }
 
 // Ist der Monat ein Fälligkeitsmonat dieses Soll-Stands? Das ist er, wenn

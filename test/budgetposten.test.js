@@ -196,14 +196,20 @@ test('geltenderSollStand: spätester Stand bis zum Monat, sonst null; liefert ei
 // ---------------------------------------------------------------------------
 // Monatsanteil und Fälligkeitsmonate
 
-test('Monatsanteil: geteilt durch die Monate, aufgerundet auf ganze Franken', () => {
+test('Monatsanteil: geteilt durch die Monate, aufgerundet auf ganze Rappen', () => {
   assert.deepEqual(monatsanteil(chf(24000), 'jaehrlich'), chf(2000));
-  assert.deepEqual(monatsanteil(chf(10000), 'jaehrlich'), chf(900)); // 8.33 → 9
-  assert.deepEqual(monatsanteil(chf(12600), 'jaehrlich'), chf(1100)); // 10.50 → 11
+  assert.deepEqual(monatsanteil(chf(38000), 'jaehrlich'), chf(3167)); // 31.666… → 31.67
+  assert.deepEqual(monatsanteil(chf(10000), 'jaehrlich'), chf(834)); // 8.333… → 8.34
+  assert.deepEqual(monatsanteil(chf(12600), 'jaehrlich'), chf(1050)); // 10.50 bleibt
   assert.deepEqual(monatsanteil(chf(25500), 'quartal'), chf(8500));
-  assert.deepEqual(monatsanteil(chf(30001), 'halbjahr'), chf(5100)); // 50.0017 → 51
-  assert.deepEqual(monatsanteil(chf(1), 'jaehrlich'), chf(100));
-  assert.deepEqual(monatsanteil(chf(100000000), 'jaehrlich'), chf(8333400));
+  assert.deepEqual(monatsanteil(chf(25600), 'quartal'), chf(8534)); // 85.333… → 85.34
+  assert.deepEqual(monatsanteil(chf(30001), 'halbjahr'), chf(5001)); // 50.0017 → 50.01
+  assert.deepEqual(monatsanteil(chf(1), 'jaehrlich'), chf(1)); // 0.0008 → 0.01
+  assert.deepEqual(monatsanteil(chf(100000000), 'jaehrlich'), chf(8333334));
+  // Aufrunden heisst: die Monatsanteile decken die Rechnung immer.
+  for (const rappen of [1, 99, 10000, 12600, 38000, 100001]) {
+    assert.ok(monatsanteil(chf(rappen), 'jaehrlich').rappen * 12 >= rappen);
+  }
   // Monatlich bleibt der Betrag genau, auch mit Rappen.
   assert.deepEqual(monatsanteil(chf(2590), 'monatlich'), chf(2590));
   assert.throws(() => monatsanteil(chf(100), 'woechentlich'), RangeError);
@@ -284,11 +290,13 @@ test('Halbjahr mit Ansparen: Anteil durch 6', () => {
   assert.equal(naechsteFaelligkeit(posten, '2027-05'), '2027-10');
 });
 
-test('Spec 004, Kriterium 4: Haftpflicht CHF 100.00 → CHF 9.00, IPTV CHF 126.00 → CHF 11.00', () => {
+test('Spec 004, Kriterium 4: Haftpflicht → CHF 8.34, IPTV → CHF 10.50, Rechtsschutz CHF 380.00 → CHF 31.67', () => {
   const haftpflicht = anlegen({ ...rechtsschutzEingabe, name: 'Haftpflicht', betrag: '100' });
   const iptv = anlegen({ ...rechtsschutzEingabe, name: 'IPTV', betrag: '126' });
-  assert.deepEqual(monatsSoll(haftpflicht, '2027-05'), chf(900));
-  assert.deepEqual(monatsSoll(iptv, '2027-05'), chf(1100));
+  const rechtsschutz = anlegen({ ...rechtsschutzEingabe, betrag: '380' });
+  assert.deepEqual(monatsSoll(haftpflicht, '2027-05'), chf(834));
+  assert.deepEqual(monatsSoll(iptv, '2027-05'), chf(1050));
+  assert.deepEqual(monatsSoll(rechtsschutz, '2027-05'), chf(3167));
 });
 
 test('Monatlicher Posten hat keine nächste Fälligkeit', () => {

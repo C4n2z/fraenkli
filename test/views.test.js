@@ -131,9 +131,9 @@ test('rhythmusTeile: Rhythmus, Monatsanteil oder «ohne Ansparen», nächste Fä
     'CHF 20.00 pro Monat',
     'fällig im März 2027',
   ]);
-  // Monatsanteil wird aufgerundet (Kriterium 4): CHF 100.00 jährlich → CHF 9.00
+  // Monatsanteil wird aufgerundet (Kriterium 4): CHF 100.00 jährlich → CHF 8.34
   const haftpflicht = sollStand(10000, 'jaehrlich', 5, true);
-  assert.equal(rhythmusTeile(p(haftpflicht), haftpflicht, '2026-12')[1], 'CHF 9.00 pro Monat');
+  assert.equal(rhythmusTeile(p(haftpflicht), haftpflicht, '2026-12')[1], 'CHF 8.34 pro Monat');
 
   const ohne = sollStand(120000, 'jaehrlich', 3, false);
   assert.deepEqual(rhythmusTeile(p(ohne), ohne, '2027-04'), ['Jährlich', 'ohne Ansparen', 'fällig im März 2028']);
