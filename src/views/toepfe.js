@@ -1,5 +1,6 @@
 // Seiten für Töpfe (Spec 006): Liste «Töpfe», Detailseite und die Formulare
-// «Neuer Topf» und «Topf bearbeiten». Bewegungen folgen in einem eigenen Teil.
+// «Neuer Topf», «Topf bearbeiten» und «Bewegung erfassen». Bewegungen löschen
+// folgt in einem eigenen Teil.
 //
 // Alles, was von aussen kommt (Namen, Eingaben), geht durch escapeHtml.
 
@@ -241,22 +242,121 @@ ${verlauf.map((z) => zeile(monatAnzeigen(z.monat), betragSpan(z.stand, 'Stand: '
     </ul>`;
 }
 
+// Weitere Aktionen unter dem Hauptknopf, zurückhaltend als Links, je auf
+// einer eigenen Zeile. «Ausgleich erfassen» nur bei offener Schuld.
+function aktionenNeben(topf, schuld) {
+  const links = [['/entnahme/neu', 'Entnahme erfassen']];
+  if (schuld.rappen > 0) links.push(['/ausgleich/neu', 'Ausgleich erfassen']);
+  links.push(['/bearbeiten', 'Topf bearbeiten']);
+  const zeilen = links.map(
+    ([rest, text]) =>
+      `      <li><a class="link-neben" href="${topfAdresse(topf, rest)}">${text}<span aria-hidden="true">›</span></a></li>`,
+  );
+  return `
+    <ul class="aktionen-neben">
+${zeilen.join('\n')}
+    </ul>`;
+}
+
 // Detailseite eines Topfs.
 // topf, posten, bewegungen: aus dem Speicher (bewegungen nach Monat)
 // zusammenfassung:          topfZusammenfassung für monat
 // verlauf:                  letzterVerlauf bis monat
 // monat:                    aktueller Monat ('JJJJ-MM')
-// Bis die Bewegungen dazukommen, ist «Topf bearbeiten» die Hauptaktion.
-// Der Knopf hat kein «+», denn er legt nichts Neues an.
+// Hauptaktion ist bei jeder Art «Auszahlung erfassen»: Geld für den Zweck
+// des Topfs. Alles Weitere tritt als Link zurück.
 function seiteTopf({ topf, posten, bewegungen, zusammenfassung: z, verlauf, monat }) {
   const schuld = hatSchuldGeschichte(topf, bewegungen, z.schuld)
     ? `\n    <p class="summenzeile"><span>Interne Schuld</span> <span class="betrag">${escapeHtml(betragFormatieren(z.schuld))}</span></p>`
     : '';
+  const hauptknopf = `    <a class="knopf knopf-haupt" href="${topfAdresse(topf, '/auszahlung/neu')}"><span class="knopf-plus" aria-hidden="true">+</span>Auszahlung erfassen</a>`;
   return seite({
     titel: topf.name,
     kopf: kopfTopf(topf, posten, z, monat),
     aktiv: 'toepfe',
-    inhalt: `    <a class="knopf knopf-haupt" href="${topfAdresse(topf, '/bearbeiten')}">Topf bearbeiten</a>${schuld}${bewegungenHtml(topf, bewegungen)}${verlaufHtml(topf, verlauf)}`,
+    inhalt: `${hauptknopf}${aktionenNeben(topf, z.schuld)}${schuld}${bewegungenHtml(topf, bewegungen)}${verlaufHtml(topf, verlauf)}`,
+  });
+}
+
+// Was je Art einer Bewegung im Formular steht.
+const BEWEGUNG_FORMULAR = {
+  auszahlung: {
+    titel: 'Auszahlung erfassen',
+    erklaerung: 'Geld aus dem Topf für seinen Zweck, zum Beispiel die Jahresrechnung.',
+    textLabel: 'Notiz (optional)',
+  },
+  entnahme: {
+    titel: 'Entnahme erfassen',
+    erklaerung: 'Geld aus dem Topf für etwas anderes. Es entsteht eine interne Schuld.',
+    textLabel: 'Wofür?',
+    textHilfe: 'Wofür hast du das Geld gebraucht? Das hilft euch später beim Zurückzahlen.',
+  },
+  ausgleich: {
+    titel: 'Ausgleich erfassen',
+    erklaerung: 'Ein Ausgleich legt Geld zurück in den Topf und verkleinert die interne Schuld.',
+    textLabel: 'Notiz (optional)',
+  },
+};
+
+// Reihenfolge der Felder für die Fehlerbox einer Bewegung.
+function bewegungFelder(art) {
+  return [
+    { name: 'monat', ziel: 'feld-monat', text: 'Monat' },
+    { name: 'betrag', ziel: 'feld-betrag', text: 'Betrag in CHF' },
+    { name: 'text', ziel: 'feld-text', text: BEWEGUNG_FORMULAR[art].textLabel },
+  ];
+}
+
+// Formular «Auszahlung/Entnahme/Ausgleich erfassen».
+// topf:    der Topf (Titel, Adressen, Startmonat)
+// art:     'auszahlung', 'entnahme' oder 'ausgleich'
+// eingabe: die Texte aus dem Formular (beim ersten Aufruf leer)
+// heute:   aktueller Monat. Vorgabe für den Monat; startet der Topf
+//          später, ist es sein Startmonat.
+// offen:   beim Ausgleich die offene interne Schuld. Ist keine offen,
+//          steht statt des Formulars ein Hinweis.
+function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null }) {
+  const text = BEWEGUNG_FORMULAR[art];
+  if (art === 'ausgleich' && offen.rappen <= 0) {
+    return seite({
+      titel: text.titel,
+      nebeninfo: topf.name,
+      aktiv: 'toepfe',
+      inhalt: `    <p class="nebentext">Bei diesem Topf ist keine interne Schuld offen.</p>
+    <a class="knopf knopf-haupt" href="${topfAdresse(topf)}">Zurück zum Topf</a>`,
+    });
+  }
+  const werte = eingabe ?? { monat: heute < topf.startMonat ? topf.startMonat : heute };
+  const feld = (name) => escapeHtml(textWert(werte[name]));
+  const betragHilfe =
+    art === 'ausgleich'
+      ? `\n        <p class="hilfe" id="hilfe-betrag">Offen sind ${escapeHtml(betragFormatieren(offen))}.</p>`
+      : '';
+  const textHilfe = text.textHilfe ? `\n        <p class="hilfe" id="hilfe-text">${text.textHilfe}</p>` : '';
+  const inhalt = `${fehlerbox(bewegungFelder(art), fehler)}    <p class="nebentext">${text.erklaerung}</p>
+    <form class="formular" method="post" action="${topfAdresse(topf, `/${art}`)}" novalidate>
+      <div class="feld">
+        <label for="feld-monat">Monat</label>
+        <select id="feld-monat" name="monat"${ariaAttribute('monat', fehler)}>${monatsOptionen(textWert(werte.monat), heute, topf.startMonat)}
+        </select>${feldFehler('monat', fehler)}
+      </div>
+      <div class="feld">
+        <label for="feld-betrag">Betrag in CHF</label>
+        <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${feld('betrag')}"${ariaAttribute('betrag', fehler, betragHilfe ? 'hilfe-betrag' : null)}>${betragHilfe}${feldFehler('betrag', fehler)}
+      </div>
+      <div class="feld">
+        <label for="feld-text">${text.textLabel}</label>
+        <input type="text" id="feld-text" name="text" maxlength="${TEXT_MAX}" autocomplete="off" value="${feld('text')}"${ariaAttribute('text', fehler, textHilfe ? 'hilfe-text' : null)}>${textHilfe}${feldFehler('text', fehler)}
+      </div>
+      <button class="knopf knopf-haupt" type="submit">Speichern</button>
+      <a class="link-zurueck" href="${topfAdresse(topf)}">Abbrechen</a>
+    </form>`;
+  return seite({
+    titel: text.titel,
+    nebeninfo: topf.name,
+    aktiv: 'toepfe',
+    fehler: Object.keys(fehler).length > 0,
+    inhalt,
   });
 }
 
@@ -406,4 +506,4 @@ function seiteTopfBearbeiten({ topf, posten, eingabe, fehler = {}, heute }) {
   });
 }
 
-module.exports = { seiteToepfe, seiteTopf, seiteNeuerTopf, seiteTopfBearbeiten, ARTEN };
+module.exports = { seiteToepfe, seiteTopf, seiteNeuerTopf, seiteTopfBearbeiten, seiteBewegungNeu, ARTEN };

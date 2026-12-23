@@ -34,6 +34,20 @@ test('monatsOptionen: 37 Monate, gewählter Monat markiert, ungültig ergibt «B
   assert.match(monatsOptionen('2020-01', '2026-12'), /<option value="2020-01" selected>/);
 });
 
+test('monatsOptionen mit abMonat: erst ab diesem Monat wählbar', () => {
+  const html = monatsOptionen('2026-12', '2026-12', '2026-11');
+  // November 2026 bis Dezember 2028: 26 Monate
+  assert.equal((html.match(/<option /g) || []).length, 26);
+  assert.match(html, /<option value="2026-11">November 2026<\/option>/);
+  assert.doesNotMatch(html, /2026-10/);
+  // Startet später als heute: Auswahl beginnt beim Start
+  assert.match(monatsOptionen('2027-02', '2026-12', '2027-02'), /^\s*<option value="2027-02" selected>/);
+  // Ein mitgeschickter Monat vor dem Start kommt nicht dazu
+  const frueh = monatsOptionen('2026-01', '2026-12', '2026-11');
+  assert.doesNotMatch(frueh, /2026-01/);
+  assert.match(frueh, /<option value="" selected>Bitte wählen<\/option>/);
+});
+
 test('betragFuerEingabe: ohne Währung', () => {
   assert.equal(betragFuerEingabe({ rappen: 150000, waehrung: 'CHF' }), "1'500.00");
 });
