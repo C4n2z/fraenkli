@@ -227,3 +227,31 @@ test('Formulare «Person» haben die Sicherheits-Header', async (t) => {
     await res.text();
   }
 });
+
+test('Zu grosses Formular liefert 413 mit ruhiger Seite, nichts gespeichert (neu und bearbeiten)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.personSpeichern(ALEX);
+  for (const pfad of ['/beitraege', '/beitraege/alex-1']) {
+    const res = await absenden(baseUrl, pfad, { name: 'x'.repeat(20000), betrag: '1', abMonat: '2026-12' });
+    assert.equal(res.status, 413, pfad);
+    const body = await res.text();
+    assert.match(body, /<h1>Die Eingabe ist zu gross<\/h1>/, pfad);
+    assert.doesNotMatch(body, /too large|entity|Error/i, pfad);
+  }
+  assert.deepEqual(await speicher.personenAlle(), [ALEX]);
+});
+
+test('Formular mit zu vielen Feldern liefert 413 (neu und bearbeiten)', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const { baseUrl, speicher } = await starteApp(t);
+  await speicher.personSpeichern(ALEX);
+  const felder = {};
+  for (let i = 0; i < 25; i += 1) felder[`f${i}`] = '1';
+  for (const pfad of ['/beitraege', '/beitraege/alex-1']) {
+    const res = await absenden(baseUrl, pfad, felder);
+    assert.equal(res.status, 413, pfad);
+    await res.text();
+  }
+  assert.deepEqual(await speicher.personenAlle(), [ALEX]);
+});

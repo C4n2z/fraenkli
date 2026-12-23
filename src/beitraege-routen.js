@@ -9,7 +9,7 @@ const { personEingabePruefen, neuePerson, personAendern } = require('./beitraege
 const { aktuellerMonat } = require('./monat');
 
 // Nur diese Felder werden aus dem Formular übernommen.
-function personFormular(body) {
+function personEingabeAusBody(body) {
   const daten = body ?? {};
   return { name: daten.name, betrag: daten.betrag, abMonat: daten.abMonat };
 }
@@ -18,6 +18,9 @@ function personFormular(body) {
 // jetzt:           liefert das aktuelle Datum
 // formularGrenzen: Grenzen für Formulardaten, gleich wie bei den Budgetposten
 function beitraegeRouten({ speicher, jetzt, formularGrenzen }) {
+  // Ohne Grenzen würde express.urlencoded still seine viel grösseren
+  // Standardwerte nehmen. Darum lieber gleich beim Start abbrechen.
+  if (!formularGrenzen) throw new Error('beitraegeRouten braucht formularGrenzen');
   const router = express.Router();
   const heute = () => aktuellerMonat(jetzt());
 
@@ -33,7 +36,7 @@ function beitraegeRouten({ speicher, jetzt, formularGrenzen }) {
   // Neue Person. Bei Fehlern das Formular mit Eingaben und Meldungen nochmals
   // zeigen (400). Sonst speichern und zur Liste (Post/Redirect/Get).
   router.post('/', express.urlencoded(formularGrenzen), async (req, res) => {
-    const eingabe = personFormular(req.body);
+    const eingabe = personEingabeAusBody(req.body);
     const { werte, fehler } = personEingabePruefen(eingabe, { andere: await speicher.personenAlle() });
     if (Object.keys(fehler).length > 0) {
       return res.status(400).type('html').send(seitePersonNeu({ eingabe, fehler, heute: heute() }));
@@ -57,7 +60,7 @@ function beitraegeRouten({ speicher, jetzt, formularGrenzen }) {
   router.post('/:id', express.urlencoded(formularGrenzen), async (req, res, next) => {
     const person = await speicher.personFinden(req.params.id);
     if (!person) return next();
-    const eingabe = personFormular(req.body);
+    const eingabe = personEingabeAusBody(req.body);
     const { werte, fehler } = personEingabePruefen(eingabe, {
       andere: await speicher.personenAlle(),
       eigeneId: person.id,
