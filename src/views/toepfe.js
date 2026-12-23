@@ -53,6 +53,18 @@ function bezahltText(reicht) {
   return `Rechnung ${monatAnzeigen(reicht.faellig)} bezahlt`;
 }
 
+// Teile der Topf-Zeile in der Monatsansicht und auf «Ausgaben eintragen»:
+//   «Im Topf: CHF 60.00» · «Bis März 2027 fehlen CHF 160.00»
+//   «Im Topf: CHF 40.00» · «Rechnung März 2027 bezahlt»
+// «Reicht bis …» steht hier nicht (Spec: nur der Hinweis, wenn es nicht
+// reicht). z: Ergebnis von topfZusammenfassung.
+function topfTexte(z) {
+  const texte = [`Im Topf: ${betragFormatieren(z.stand)}`];
+  if (z.bezahlt) texte.push(bezahltText(z.reicht));
+  else if (z.reicht && !z.reicht.reicht) texte.push(reichtText(z.reicht));
+  return texte;
+}
+
 // «CHF 550.00 von CHF 2'000.00 (27 %)»
 function sparzielText(topf, z) {
   return `${betragFormatieren(z.stand)} von ${betragFormatieren(topf.zielbetrag)} (${z.prozent} %)`;
@@ -65,7 +77,8 @@ function nebenTeile(topf, z) {
   if (!z.gestartet) {
     texte.push(`Startet im ${monatAnzeigen(topf.startMonat)}`);
   } else if (z.bezahlt) {
-    texte.push(bezahltText(z.reicht));
+    // «Rechnung» steht schon davor (Entscheid von Can, 23.12.2026).
+    texte.push(`${monatAnzeigen(z.reicht.faellig)} bezahlt`);
   } else if (z.reicht) {
     texte.push(reichtText(z.reicht));
   } else if (z.prozent !== null) {
@@ -571,5 +584,7 @@ module.exports = {
   minusHinweis,
   reichtText,
   bezahltText,
+  topfTexte,
+  teile,
   topfAdresse,
 };

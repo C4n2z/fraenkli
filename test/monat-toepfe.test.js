@@ -148,7 +148,9 @@ test('Liste und Detailseite zeigen «bezahlt» statt «Reicht es?» im Fälligke
   const baseUrl = `http://localhost:${server.address().port}`;
 
   const liste = await seite(baseUrl, '/toepfe');
-  assert.ok(liste.includes(`${TEIL('Rechnung')}&nbsp;· ${TEIL('Rechnung März 2027 bezahlt')}`), liste);
+  // Liste gekürzt, weil «Rechnung» schon davor steht (Entscheid von Can, 23.12.2026).
+  assert.ok(liste.includes(`${TEIL('Rechnung')}&nbsp;· ${TEIL('März 2027 bezahlt')}`), liste);
+  assert.doesNotMatch(liste, /Rechnung März 2027 bezahlt/);
   const detail = await seite(baseUrl, '/toepfe/t-rs');
   assert.match(detail, /<p class="kopf-hinweis">Rechnung März 2027 bezahlt<\/p>/);
   assert.doesNotMatch(detail, /Reicht bis|fehlen/);

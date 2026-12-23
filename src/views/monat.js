@@ -15,7 +15,7 @@ const { anfangsbuchstabe, rechnungText } = require('./budgetposten');
 const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen, monatVerschieben } = require('../monat');
 const { istAdresse } = require('./ist');
-const { minusHinweis, reichtText, bezahltText, topfAdresse } = require('./toepfe');
+const { minusHinweis, topfTexte, topfAdresse } = require('./toepfe');
 
 // Nachbarmonat oder null, wenn es keinen mehr gibt (nach 9999-12 oder vor
 // 1000-01). So stürzt die Seite am Rand nicht ab.
@@ -151,15 +151,12 @@ function rechnungZeile(zeile, monat) {
 // Topf-Nebenzeilen (Spec 006), nur bei Posten mit laufendem Topf:
 //   «Im Topf: CHF 60.00 · Bis März 2027 fehlen CHF 160.00»
 //   «Im Topf: CHF 40.00 · Rechnung März 2027 bezahlt»
-// «Reicht bis …» steht hier nicht (Spec: nur der Hinweis, wenn es nicht
-// reicht). Ein allfälliger Minus-Hinweis folgt als eigene Nebenzeile.
+// (Texte aus topfTexte in src/views/toepfe.js). Ein allfälliger Minus-Hinweis folgt als eigene Nebenzeile.
 // Ruhig wie die anderen Nebenzeilen, ohne Farbe und Symbol.
 function topfZeilen(zeile) {
   if (!zeile.topf) return '';
   const z = zeile.topf.zusammenfassung;
-  const texte = [`Im Topf: ${betragFormatieren(z.stand)}`];
-  if (z.bezahlt) texte.push(bezahltText(z.reicht));
-  else if (z.reicht && !z.reicht.reicht) texte.push(reichtText(z.reicht));
+  const texte = topfTexte(z);
   const minus = z.minusMonat
     ? `\n          <span class="posten-neben">${escapeHtml(minusHinweis(z.minusMonat))}</span>`
     : '';
