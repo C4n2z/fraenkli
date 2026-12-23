@@ -125,12 +125,12 @@ test('Liste: Art, Nebeninfo nach Art, Schuld, Minus-Hinweis, Summe und interne S
   // Kaution: negativer Stand rötlich, Reserve und Schuld, Minus-Hinweis
   assert.match(
     body,
-    /<span class="posten-name">Kaution<\/span> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF 1&#39;200.00<\/span><\/span>\s*<span class="posten-neben">Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-k\/bearbeiten">Kaution<\/a> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF 1&#39;200.00<\/span><\/span>\s*<span class="posten-neben">Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span>/,
   );
   // Rechtsschutz: Rechnung, «Bis März 2027 fehlen CHF 160.00»
   assert.match(
     body,
-    /<span class="posten-name">Rechtsschutz<\/span> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span>&nbsp;· <span class="neben-teil">Bis März 2027 fehlen CHF 160.00<\/span><\/span>\s*<\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-r\/bearbeiten">Rechtsschutz<\/a> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span>&nbsp;· <span class="neben-teil">Bis März 2027 fehlen CHF 160.00<\/span><\/span>\s*<\/span>/,
   );
   // Urlaub: Sparziel mit Fortschritt
   assert.match(
@@ -161,7 +161,7 @@ test('Liste: Topf, der erst später startet, ohne Stand und nicht in der Summe',
   const { body } = await seite(baseUrl);
   assert.match(
     body,
-    /<span class="posten-name">Kaution<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Startet im Februar 2027<\/span><\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-k\/bearbeiten">Kaution<\/a><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Startet im Februar 2027<\/span><\/span>/,
   );
   assert.match(body, /<p class="kopf-zahl">CHF 0.00<\/p>/);
 });
@@ -194,7 +194,7 @@ test('«Neuer Topf»: Felder, Vorgaben, Hilfetexte, nur freie Posten ohne Restpo
   // Startmonat: Vorgabe aktueller Monat
   assert.match(body, /<select id="feld-startMonat" name="startMonat">[\s\S]*?<option value="2026-12" selected>Dezember 2026<\/option>/);
   // Hilfetexte und Schuld-Block
-  assert.match(body, /aria-describedby="hilfe-startbetrag">\s*<p class="hilfe" id="hilfe-startbetrag">Startbetrag: was heute schon im Space liegt.<\/p>/);
+  assert.match(body, /aria-describedby="hilfe-startbetrag">\s*<p class="hilfe" id="hilfe-startbetrag">Was heute schon im Space liegt.<\/p>/);
   assert.match(body, /<label for="feld-zielbetrag">Zielbetrag in CHF \(optional\)<\/label>/);
   assert.match(body, /Nur für ein Sparziel, zum Beispiel Urlaub. Sonst leer lassen./);
   assert.match(body, /<fieldset class="feld feld-gruppe">\s*<legend>Schon offene interne Schuld \(optional\)<\/legend>/);

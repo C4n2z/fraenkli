@@ -428,6 +428,13 @@ a.blaettern:hover {
   font-weight: 600;
 }
 
+/* Fester Wert im Formular, der sich nicht ändern lässt, zum Beispiel
+   «Posten: Rechtsschutz» bei «Topf bearbeiten». */
+.feld-fest {
+  margin: 0;
+  font-weight: 600;
+}
+
 /* Zurückhaltender Link im Nebentext, zum Beispiel «Beiträge ›» auf der
    Seite «Budgetposten». Die Tippfläche ist trotz kleiner Schrift 44 px hoch. */
 .nebentext-link {

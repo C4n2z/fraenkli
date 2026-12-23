@@ -1,11 +1,11 @@
 // Routen der Seite «Töpfe» (Spec 006), alle unter /toepfe.
 //
-// In diesem Teil: Liste und «Neuer Topf». Detailseite, «Topf bearbeiten»
+// In diesem Teil: Liste, «Neuer Topf» und «Topf bearbeiten». Detailseite
 // und Bewegungen folgen in eigenen Teilen.
 
 const express = require('express');
-const { seiteToepfe, seiteNeuerTopf } = require('./views/toepfe');
-const { waehlbarePosten, topfEingabePruefen, neuerTopf } = require('./toepfe-eingaben');
+const { seiteToepfe, seiteNeuerTopf, seiteTopfBearbeiten } = require('./views/toepfe');
+const { waehlbarePosten, topfEingabePruefen, neuerTopf, topfAendern } = require('./toepfe-eingaben');
 const { topfZusammenfassung } = require('./toepfe');
 const { aktuellerMonat } = require('./monat');
 
@@ -77,6 +77,39 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
         .send(seiteNeuerTopf({ waehlbar, eingabe, fehler, heute: heute() }));
     }
     await speicher.topfSpeichern(neuerTopf(werte));
+    res.redirect(303, '/toepfe');
+  });
+
+  // Die folgenden Routen brauchen einen bestehenden Topf. Gibt es die ID
+  // nicht, geht es mit next() weiter bis zur 404-Seite.
+
+  router.get('/:id/bearbeiten', async (req, res, next) => {
+    const topf = await speicher.topfFinden(req.params.id);
+    if (!topf) return next();
+    const posten = await speicher.postenFinden(topf.postenId);
+    res.type('html').send(seiteTopfBearbeiten({ topf, posten, heute: heute() }));
+  });
+
+  // Änderung speichern. Der Posten bleibt, auch wenn das Formular einen
+  // anderen mitschickt. Bei Fehlern das Formular nochmals zeigen (400),
+  // sonst speichern und zur Liste.
+  router.post('/:id', express.urlencoded(formularGrenzen), async (req, res, next) => {
+    const topf = await speicher.topfFinden(req.params.id);
+    if (!topf) return next();
+    const eingabe = topfEingabeAusBody(req.body);
+    const { werte, fehler } = topfEingabePruefen(eingabe, {
+      andere: await speicher.toepfeAlle(),
+      topf,
+      bewegungen: await speicher.bewegungenZuTopf(topf.id),
+    });
+    if (Object.keys(fehler).length > 0) {
+      const posten = await speicher.postenFinden(topf.postenId);
+      return res
+        .status(400)
+        .type('html')
+        .send(seiteTopfBearbeiten({ topf, posten, eingabe, fehler, heute: heute() }));
+    }
+    await speicher.topfSpeichern(topfAendern(topf, werte));
     res.redirect(303, '/toepfe');
   });
 
