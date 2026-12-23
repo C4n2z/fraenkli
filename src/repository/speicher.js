@@ -1,4 +1,5 @@
-// Repository für Budgetposten und Ist-Einträge, im Arbeitsspeicher.
+// Repository für Budgetposten, Ist-Einträge und Personen mit ihren
+// Beiträgen, im Arbeitsspeicher.
 //
 // Der Rest der App greift nur über diese Funktionen auf Daten zu. Später wird
 // nur diese Datei gegen eine Datenbank getauscht.
@@ -17,6 +18,7 @@ const { istGueltigerMonat } = require('../monat');
 function erstelleSpeicher() {
   const posten = new Map(); // id → Posten
   const ist = new Map(); // 'postenId|JJJJ-MM' → Betrag
+  const personen = new Map(); // id → Person (Spec 005)
 
   const istSchluessel = (postenId, monat) => `${postenId}|${monat}`;
 
@@ -71,6 +73,32 @@ function erstelleSpeicher() {
     async istFinden(postenId, monat) {
       const betrag = ist.get(istSchluessel(postenId, monat));
       return betrag ? { ...betrag } : null;
+    },
+
+    // Personen, die aufs gemeinsame Konto einzahlen (Spec 005).
+    // Alle Personen, alphabetisch nach Name (ohne Gross-/Kleinschreibung).
+    async personenAlle() {
+      return [...personen.values()]
+        .map(kopie)
+        .sort((a, b) =>
+          nameVergleichswert(a.name).localeCompare(nameVergleichswert(b.name), 'de-CH'),
+        );
+    },
+
+    // Eine Person oder null, wenn es die ID nicht gibt.
+    async personFinden(id) {
+      return personen.has(id) ? kopie(personen.get(id)) : null;
+    },
+
+    // Legt eine Person an oder ersetzt sie (gleiche ID).
+    async personSpeichern(neu) {
+      if (!neu || typeof neu.id !== 'string' || neu.id === '') {
+        throw new TypeError('Person braucht eine ID');
+      }
+      if (!Array.isArray(neu.beitragsStaende) || neu.beitragsStaende.length === 0) {
+        throw new TypeError('Person braucht mindestens einen Beitragsstand');
+      }
+      personen.set(neu.id, kopie(neu));
     },
   };
 }
