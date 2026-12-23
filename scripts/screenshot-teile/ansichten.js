@@ -114,7 +114,9 @@ const ANSICHTEN = [
   // Kriterium 20: Topf im Minus (Strom). Hinweis im Kopf, Stand im Verlauf
   // rötlich.
   { name: 'topf-detail-minus', pfad: `/toepfe/${ID.topfStrom}`, status: 200 },
-  { name: 'topf-bearbeiten', pfad: `/toepfe/${ID.topfNotgroschen}/bearbeiten`, status: 200 },
+  // Spec 006b, Teil 2b: Sparziel mit schon offener Schuld, der gespeicherte
+  // Schuldner «Privat Alex» ist vorgewählt.
+  { name: 'topf-bearbeiten', pfad: `/toepfe/${ID.topfVelo}/bearbeiten`, status: 200 },
   {
     // Kriterium 8: Startmonat hinter die Entnahme vom November 2026.
     name: 'topf-bearbeiten-fehler',

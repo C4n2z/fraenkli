@@ -119,6 +119,7 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
       startMonat: '2026-11',
       startbetrag: CHF(10000),
       startschuld: CHF(30000),
+      startschuldner: { art: 'konto', id: null, text: '' },
       startschuldText: 'Möbel vorgestreckt',
     }),
   );
@@ -133,7 +134,7 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
   assert.match(body, /<p class="summenzeile"><span>Interne Schuld<\/span> <span class="betrag">CHF\u00a0450.00<\/span><\/p>/);
   assert.match(
     body,
-    /<span class="posten-name">Schon offen beim Start<\/span> <span class="betrag">CHF\u00a0300.00<\/span><\/span>\s*<span class="posten-neben">Möbel vorgestreckt<\/span>/,
+    /<span class="posten-name">Schon offen beim Start<\/span> <span class="betrag">CHF\u00a0300.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Möbel vorgestreckt<\/span><\/span>/,
   );
   assert.match(
     body,

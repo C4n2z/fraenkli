@@ -75,6 +75,7 @@ const KAUTION_FORMULAR = {
   startbetrag: '1000',
   zielbetrag: '',
   startschuld: '300',
+  startschuldner: 'konto',
   startschuldText: 'Möbel vorgestreckt',
 };
 
@@ -91,6 +92,7 @@ test('«Topf bearbeiten»: Felder vorbelegt, Posten als Text', async (t) => {
       startbetrag: CHF(100000),
       zielbetrag: CHF(300000),
       startschuld: CHF(30000),
+      startschuldner: { art: 'konto', id: null, text: '' },
       startschuldText: 'Möbel vorgestreckt',
     }),
   );
@@ -107,6 +109,9 @@ test('«Topf bearbeiten»: Felder vorbelegt, Posten als Text', async (t) => {
   assert.match(body, /name="zielbetrag"[^>]*value="3&#39;000.00"/);
   assert.match(body, /name="startschuld"[^>]*value="300.00"/);
   assert.match(body, /name="startschuldText"[^>]*value="Möbel vorgestreckt"/);
+  // Spec 006b: Der gespeicherte Startschuldner ist vorgewählt.
+  assert.match(body, /<select id="feld-startschuldner" name="startschuldner" aria-describedby="hilfe-startschuldner">/);
+  assert.match(body, /<option value="konto" selected>Gemeinsames Konto<\/option>/);
   assert.match(body, /<a class="link-zurueck" href="\/toepfe\/t-k">Abbrechen<\/a>/);
   // Beim Bearbeiten zählt der Betrag zu Beginn des Startmonats, nicht heute.
   assert.match(body, /<p class="hilfe" id="hilfe-startbetrag">Was zu Beginn des Startmonats im Space lag.<\/p>/);
@@ -130,6 +135,7 @@ test('«Topf bearbeiten»: speichern führt zur Detailseite, der Posten bleibt',
   assert.equal(gespeichert.startMonat, '2026-11');
   assert.deepEqual(gespeichert.startbetrag, CHF(100000));
   assert.deepEqual(gespeichert.startschuld, CHF(30000));
+  assert.deepEqual(gespeichert.startschuldner, { art: 'konto', id: null, text: '' });
   // Kriterium 8: Zielbetrag entfernt → Art wird Reserve.
   assert.equal(gespeichert.zielbetrag, null);
   assert.match(
@@ -152,12 +158,44 @@ test('«Topf bearbeiten»: Startmonat hinter eine Bewegung → Meldung, nichts g
   assert.equal((await speicher.topfFinden('t-k')).name, 'Kaution');
 });
 
+test('«Topf bearbeiten»: Startschuldner ändern; der Topf selbst ist nicht wählbar (Spec 006b, Kriterium 9)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-u', 'Urlaub', URLAUB.id));
+  await speicher.topfSpeichern(
+    topf('t-k', 'Kaution', KAUTION.id, {
+      startschuld: CHF(30000),
+      startschuldner: { art: 'sonstiges', id: null, text: 'Velo-Reparatur' },
+      startschuldText: 'Möbel vorgestreckt',
+    }),
+  );
+  const { body } = await seite(baseUrl, '/toepfe/t-k/bearbeiten');
+  assert.match(body, /<option value="sonstiges" selected>Sonstiges<\/option>/);
+  assert.match(body, /name="startschuldnerText"[^>]*value="Velo-Reparatur"/);
+  assert.match(body, /<option value="topf:t-u">Urlaub<\/option>/);
+  assert.doesNotMatch(body, /value="topf:t-k"/);
+
+  // Selbst mitgeschickt: Meldung, nichts geändert.
+  const selbst = await senden(baseUrl, '/toepfe/t-k', { ...KAUTION_FORMULAR, startschuldner: 'topf:t-k' });
+  assert.equal(selbst.status, 400);
+  assert.match(await selbst.text(), /<p class="feld-fehler" id="fehler-startschuldner">Bitte wählen, wer es zurückschuldet.<\/p>/);
+  assert.equal((await speicher.topfFinden('t-k')).startschuldner.art, 'sonstiges');
+
+  const ok = await senden(baseUrl, '/toepfe/t-k', { ...KAUTION_FORMULAR, startschuldner: 'topf:t-u' });
+  assert.equal(ok.status, 303);
+  assert.deepEqual((await speicher.topfFinden('t-k')).startschuldner, { art: 'topf', id: 't-u', text: '' });
+
+  // Schuld auf 0: der Schuldner fällt weg.
+  await senden(baseUrl, '/toepfe/t-k', { ...KAUTION_FORMULAR, startschuld: '0', startschuldner: 'topf:t-u' });
+  assert.equal((await speicher.topfFinden('t-k')).startschuldner, null);
+});
+
 test('«Topf bearbeiten»: Schuld darf nicht negativ werden', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
   await speicher.topfSpeichern(
     topf('t-k', 'Kaution', KAUTION.id, {
       startMonat: '2026-11',
       startschuld: CHF(30000),
+      startschuldner: { art: 'konto', id: null, text: '' },
       startschuldText: 'Möbel vorgestreckt',
     }),
   );

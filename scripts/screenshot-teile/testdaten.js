@@ -158,10 +158,11 @@ const PERSONEN = [
 // - Rechtsschutz CHF 20.00; bis März 2027 fehlen CHF 160.00
 // - Strom CHF -50.00 (Ende November CHF -135.00: Minus-Hinweis)
 // - Notgroschen CHF 950.00, Schuld CHF 150.00
-// - Neues Velo CHF 550.00 von CHF 2'000.00 (27 %)
+// - Neues Velo CHF 550.00 von CHF 2'000.00 (27 %), Schuld CHF 100.00 schon
+//   beim Start, Schuldner «Privat Alex» (Spec 006b)
 // - Zahnarzt startet erst im Februar 2027 (kein Stand, kein Verlauf)
 function topf(id, name, postenId, felder) {
-  return { id, name, postenId, startschuld: CHF(0), startschuldText: '', zielbetrag: null, ...felder };
+  return { id, name, postenId, startschuld: CHF(0), startschuldner: null, startschuldText: '', zielbetrag: null, ...felder };
 }
 const TOEPFE = [
   topf(ID.topfRechtsschutz, 'Rechtsschutz', ID.rechtsschutz, { startMonat: MONAT, startbetrag: CHF(0) }),
@@ -174,6 +175,9 @@ const TOEPFE = [
     startMonat: '2026-06',
     startbetrag: CHF(40000),
     zielbetrag: CHF(200000),
+    startschuld: CHF(10000),
+    startschuldner: { art: 'person', id: ID.alex, text: '' },
+    startschuldText: 'Brille',
   }),
   topf(ID.topfZahnarzt, 'Zahnarzt', ID.zahnarzt, { startMonat: '2027-02', startbetrag: CHF(5000) }),
 ];

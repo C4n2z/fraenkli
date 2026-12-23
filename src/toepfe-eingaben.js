@@ -31,13 +31,16 @@ function waehlbarePosten(posten, toepfe) {
 // Prüft die Eingaben aus «Neuer Topf» oder «Topf bearbeiten».
 //
 // eingabe:    { name, postenId, startMonat, startbetrag, zielbetrag,
-//               startschuld, startschuldText } als Texte
-// andere:     alle bestehenden Töpfe (für doppelte Namen)
+//               startschuld, startschuldner, startschuldnerText,
+//               startschuldText } als Texte
+// andere:     alle bestehenden Töpfe (für doppelte Namen und als Auswahl
+//             bei «Wer schuldet es zurück?»)
+// personen:   alle Personen, für «Wer schuldet es zurück?»
 // waehlbar:   beim Anlegen die Posten aus waehlbarePosten
 // topf:       beim Ändern der Topf selbst. Dann zählt postenId aus der
 //             Eingabe nicht: Der Posten lässt sich nicht ändern.
 // bewegungen: beim Ändern die Bewegungen des Topfs
-function topfEingabePruefen(eingabe, { andere = [], waehlbar = [], topf = null, bewegungen = [] } = {}) {
+function topfEingabePruefen(eingabe, { andere = [], personen = [], waehlbar = [], topf = null, bewegungen = [] } = {}) {
   const fehler = {};
   const werte = {};
 
@@ -102,11 +105,18 @@ function topfEingabePruefen(eingabe, { andere = [], waehlbar = [], topf = null, 
     werte.startschuld = schuld.betrag;
   }
 
-  // Begründung: nötig, wenn eine Schuld eingetragen ist. Ohne Schuld wird
-  // ein mitgeschickter Text nicht gespeichert.
+  // Schuldner und Begründung: nötig, wenn eine Schuld eingetragen ist
+  // (Spec 006b, Kriterium 13). Ohne Schuld werden mitgeschickte Werte nicht
+  // gespeichert. Beim Anlegen gibt es den Topf noch nicht, dann sind alle
+  // Töpfe wählbar; beim Ändern alle ausser ihm selbst.
   const text = textLesen(eingabe.startschuldText);
+  werte.startschuldner = null;
   werte.startschuldText = '';
   if (werte.startschuld && werte.startschuld.rappen > 0) {
+    const gelesen = schuldnerLesen(eingabe.startschuldner, eingabe.startschuldnerText, { topf, toepfe: andere, personen });
+    if (gelesen.fehler.schuldner) fehler.startschuldner = gelesen.fehler.schuldner;
+    if (gelesen.fehler.schuldnerText) fehler.startschuldnerText = gelesen.fehler.schuldnerText;
+    werte.startschuldner = gelesen.schuldner;
     const meldung = textPruefen(text, { pflicht: true, leerMeldung: 'Bitte eintragen, wofür das Geld genommen wurde.' });
     if (meldung) fehler.startschuldText = meldung;
     werte.startschuldText = text;
@@ -144,6 +154,7 @@ function topfFelder(werte, postenId) {
     startbetrag: { ...werte.startbetrag },
     zielbetrag: werte.zielbetrag ? { ...werte.zielbetrag } : null,
     startschuld: { ...werte.startschuld },
+    startschuldner: werte.startschuldner ? { ...werte.startschuldner } : null,
     startschuldText: werte.startschuldText,
   };
 }
@@ -214,7 +225,7 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = 
 //          (die Werte der Auswahl im Formular)
 // text:    das Feld «Bei «Sonstiges»: wer?»; zählt nur bei «Sonstiges»
 // topf:    der Topf, aus dem das Geld kommt; er ist nie sein eigener
-//          Schuldner
+//          Schuldner. null beim Anlegen eines Topfs (es gibt ihn noch nicht).
 // toepfe, personen: was es gibt. Eine unbekannte ID gilt als nicht gewählt.
 //
 // Rückgabe: { schuldner, fehler } mit schuldner { art, id, text } oder null
@@ -235,7 +246,7 @@ function schuldnerLesen(auswahl, text, { topf, toepfe = [], personen = [] }) {
   const trenner = auswahl.indexOf(':');
   const art = auswahl.slice(0, trenner);
   const id = auswahl.slice(trenner + 1);
-  if (art === 'topf' && id !== topf.id && toepfe.some((t) => t.id === id)) {
+  if (art === 'topf' && id !== topf?.id && toepfe.some((t) => t.id === id)) {
     return { schuldner: { art: 'topf', id, text: '' }, fehler: {} };
   }
   if (art === 'person' && personen.some((p) => p.id === id)) {

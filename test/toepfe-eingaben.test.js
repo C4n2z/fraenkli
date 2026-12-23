@@ -47,6 +47,7 @@ function topf(felder = {}) {
     startbetrag: CHF(100000),
     zielbetrag: null,
     startschuld: CHF(0),
+    startschuldner: null,
     startschuldText: '',
     ...felder,
   };
@@ -161,7 +162,7 @@ test('Schon offene Schuld: Vorgabe CHF 0.00, mit Betrag ist die Begründung Pfli
   assert.equal(ohne.werte.startschuldText, '');
 
   const pruefen = (startschuldText) =>
-    topfEingabePruefen({ ...TOPF_EINGABE, startschuld: '300', startschuldText }, { waehlbar: [kaution] });
+    topfEingabePruefen({ ...TOPF_EINGABE, startschuld: '300', startschuldner: 'konto', startschuldText }, { waehlbar: [kaution] });
   assert.equal(pruefen('').fehler.startschuldText, 'Bitte eintragen, wofür das Geld genommen wurde.');
   assert.equal(pruefen('ab').fehler.startschuldText, 'Bitte mindestens 3 Zeichen eingeben.');
   assert.equal(pruefen('x'.repeat(201)).fehler.startschuldText, 'Bitte höchstens 200 Zeichen eingeben.');
@@ -170,6 +171,7 @@ test('Schon offene Schuld: Vorgabe CHF 0.00, mit Betrag ist die Begründung Pfli
   assert.deepEqual(gut.fehler, {});
   assert.deepEqual(gut.werte.startschuld, CHF(30000));
   assert.equal(gut.werte.startschuldText, 'Möbel vorgestreckt');
+  assert.deepEqual(gut.werte.startschuldner, KONTO);
 
   // Ohne Schuld wird ein mitgeschickter Text nicht gespeichert.
   const nurText = topfEingabePruefen({ ...TOPF_EINGABE, startschuldText: 'egal' }, { waehlbar: [kaution] });
@@ -182,15 +184,70 @@ test('Schon offene Schuld: Vorgabe CHF 0.00, mit Betrag ist die Begründung Pfli
   );
 });
 
+test('Schon offene Schuld: Wer schuldet es zurück? ist Pflicht (Spec 006b, Kriterium 13)', () => {
+  const auto = { ...topf({ id: 't-au', name: 'Auto' }) };
+  const alex = { id: 'pe-alex', name: 'Alex' };
+  const optionen = { waehlbar: [kaution], andere: [auto], personen: [alex] };
+  const pruefen = (startschuldner, startschuldnerText = '') =>
+    topfEingabePruefen(
+      { ...TOPF_EINGABE, name: 'Rücklagen', startschuld: '300', startschuldner, startschuldnerText, startschuldText: 'Bremsen' },
+      optionen,
+    );
+
+  // Ohne Auswahl, unbekannt oder unsinnig: Meldung am Feld.
+  for (const wert of [undefined, '', 'topf:t-unbekannt', 'person:pe-unbekannt', 'egal']) {
+    const r = pruefen(wert);
+    assert.equal(r.fehler.startschuldner, 'Bitte wählen, wer es zurückschuldet.');
+    assert.equal(r.werte.startschuldner, null);
+  }
+
+  // Beim Anlegen sind alle Töpfe wählbar, dazu Personen, Konto und Sonstiges.
+  assert.deepEqual(pruefen('topf:t-au').werte.startschuldner, { art: 'topf', id: 't-au', text: '' });
+  assert.deepEqual(pruefen('person:pe-alex').werte.startschuldner, { art: 'person', id: 'pe-alex', text: '' });
+  assert.deepEqual(pruefen('konto').fehler, {});
+
+  // «Sonstiges» braucht einen Text mit 3 bis 50 Zeichen.
+  assert.equal(pruefen('sonstiges').fehler.startschuldnerText, 'Bitte eintragen, wer es zurückschuldet.');
+  assert.equal(pruefen('sonstiges', 'ab').fehler.startschuldnerText, 'Bitte mindestens 3 Zeichen eingeben.');
+  assert.equal(pruefen('sonstiges', 'x'.repeat(51)).fehler.startschuldnerText, 'Bitte höchstens 50 Zeichen eingeben.');
+  assert.deepEqual(pruefen('sonstiges', ' Velo-Reparatur ').werte.startschuldner, {
+    art: 'sonstiges',
+    id: null,
+    text: 'Velo-Reparatur',
+  });
+  // Ein Text bei anderer Auswahl zählt nicht.
+  assert.deepEqual(pruefen('konto', 'egal').werte.startschuldner, KONTO);
+
+  // Ohne Schuld wird eine Auswahl nicht gespeichert, ohne Meldung.
+  const ohne = topfEingabePruefen({ ...TOPF_EINGABE, startschuldner: 'konto' }, optionen);
+  assert.deepEqual(ohne.fehler, {});
+  assert.equal(ohne.werte.startschuldner, null);
+  assert.equal(neuerTopf(ohne.werte).startschuldner, null);
+});
+
+test('Topf bearbeiten: Der Topf ist nicht sein eigener Schuldner (Kriterium 9)', () => {
+  const kautionTopf = topf();
+  const auto = topf({ id: 't-au', name: 'Auto' });
+  const pruefen = (startschuldner) =>
+    topfEingabePruefen(
+      { ...TOPF_EINGABE, startschuld: '300', startschuldner, startschuldText: 'Bremsen' },
+      { andere: [kautionTopf, auto], topf: kautionTopf },
+    );
+  assert.equal(pruefen('topf:t-ka').fehler.startschuldner, 'Bitte wählen, wer es zurückschuldet.');
+  const gut = pruefen('topf:t-au');
+  assert.deepEqual(gut.fehler, {});
+  assert.deepEqual(topfAendern(kautionTopf, gut.werte).startschuldner, { art: 'topf', id: 't-au', text: '' });
+});
+
 test('Topf bearbeiten: Die Schuld darf nicht negativ werden', () => {
-  const mitSchuld = topf({ startschuld: CHF(30000), startschuldText: 'Möbel vorgestreckt' });
+  const mitSchuld = topf({ startschuld: CHF(30000), startschuldner: KONTO, startschuldText: 'Möbel vorgestreckt' });
   const bewegungen = [
     bewegung('b1', '2027-04', 'entnahme', 5000, 'Velo'),
     bewegung('b2', '2027-05', 'ausgleich', 15000),
   ];
   const pruefen = (startschuld) =>
     topfEingabePruefen(
-      { ...TOPF_EINGABE, startschuld, startschuldText: 'Möbel vorgestreckt' },
+      { ...TOPF_EINGABE, startschuld, startschuldner: 'konto', startschuldText: 'Möbel vorgestreckt' },
       { andere: [mitSchuld], topf: mitSchuld, bewegungen },
     ).fehler.startschuld;
   // Ausgleich 150 − Entnahme 50: Von der Startschuld sind 100 zurückgezahlt.

@@ -311,6 +311,44 @@ test('bewegungSpeichern: Schuldner Pflicht bei Entnahme, nie bei Auszahlung (Spe
 // Ein Posten, der ab Dezember 2026 den Rest bekommt (Spec 005).
 const restStand = () => stand('2026-12', 0, { betrag: null, rest: true });
 
+test('topfSpeichern: Startschuldner Pflicht bei Startschuld, sonst keiner (Spec 006b)', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.postenSpeichern(posten('p1', 'Kaution'));
+  await speicher.postenSpeichern(posten('p2', 'Auto'));
+  await speicher.personSpeichern({ id: 'a1', name: 'Alex', beitragsStaende: [{ abMonat: '2026-01', betrag: chf(100) }] });
+  await speicher.topfSpeichern(topf('t2', 'p2', { name: 'Auto' }));
+  const mitSchuld = (startschuldner) =>
+    topf('t1', 'p1', { startschuld: chf(30000), startschuldText: 'Bremsen', startschuldner });
+
+  // Mit Startschuld braucht es einen gültigen Schuldner.
+  await assert.rejects(speicher.topfSpeichern(mitSchuld(null)), TypeError);
+  await assert.rejects(speicher.topfSpeichern(mitSchuld(undefined)), TypeError);
+  await assert.rejects(speicher.topfSpeichern(mitSchuld({ art: 'topf', id: 't1', text: '' })), RangeError);
+  await assert.rejects(speicher.topfSpeichern(mitSchuld({ art: 'topf', id: 'gibt-es-nicht', text: '' })), RangeError);
+  await assert.rejects(speicher.topfSpeichern(mitSchuld({ art: 'person', id: 'gibt-es-nicht', text: '' })), RangeError);
+  await assert.rejects(speicher.topfSpeichern(mitSchuld({ art: 'sonstiges', id: null, text: 'ab' })), TypeError);
+  await assert.rejects(speicher.topfSpeichern(mitSchuld({ art: 'unbekannt', id: null, text: '' })), TypeError);
+  assert.equal(await speicher.topfFinden('t1'), null);
+
+  for (const s of [
+    { art: 'topf', id: 't2', text: '' },
+    { art: 'person', id: 'a1', text: '' },
+    { art: 'konto', id: null, text: '' },
+    { art: 'sonstiges', id: null, text: 'Velo-Reparatur' },
+  ]) {
+    await speicher.topfSpeichern(mitSchuld(s));
+    assert.deepEqual((await speicher.topfFinden('t1')).startschuldner, s);
+  }
+
+  // Ohne Startschuld gibt es keinen Startschuldner.
+  await assert.rejects(
+    speicher.topfSpeichern(topf('t1', 'p1', { startschuldner: { art: 'konto', id: null, text: '' } })),
+    TypeError,
+  );
+  await speicher.topfSpeichern(topf('t1', 'p1', { startschuldner: null }));
+  assert.equal((await speicher.topfFinden('t1')).startschuldner, null);
+});
+
 test('topfSpeichern: kein Topf beim Restposten, Posten bleibt gleich, Start nicht nach erster Bewegung', async () => {
   const speicher = erstelleSpeicher();
   await speicher.postenSpeichern({ ...posten('p-rest', 'Sparen'), sollStaende: [restStand()] });

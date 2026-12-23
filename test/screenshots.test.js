@@ -167,6 +167,8 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
   assert.deepEqual(z.Notgroschen.arten, ['entnahme', 'ausgleich']);
   assert.ok(z.Notgroschen.schuld.rappen > 0);
   assert.equal(z['Neues Velo'].prozent, 27);
+  // Spec 006b, Teil 2b: schon offene Schuld mit Schuldner «Privat Alex».
+  assert.deepEqual(z['Neues Velo'].schuld, { rappen: 10000, waehrung: 'CHF' });
   assert.equal(z.Zahnarzt.gestartet, false);
   assert.equal(z.Zahnarzt.stand, null);
 });
