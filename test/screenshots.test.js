@@ -12,6 +12,7 @@ const { erstelleSpeicher } = require('../src/repository/speicher');
 const { monatsUebersicht } = require('../src/monatsansicht');
 const { NAME_MAX } = require('../src/budgetposten');
 const { gemeinsamerBeitrag } = require('../src/beitraege');
+const { topfZusammenfassung } = require('../src/toepfe');
 const {
   HEUTE,
   MONAT,
@@ -136,14 +137,45 @@ test('Testdaten: Dezember 2027 hat einen Fehlbetrag und ist überschritten', asy
   assert.equal(lebensmittel.ueberschritten, true);
 });
 
-test('Ansichten: 21 eindeutige Ansichten, 4 Grössen nach Spec, 84 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 21);
+// Spec 006, Kriterium 20 (Teil Liste): je ein Topf pro Art, eine
+// Anlauf-Lücke, ein Minus-Hinweis, eine Entnahme mit Schuld und ein Ausgleich.
+test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', async () => {
+  const speicher = await gefuellterSpeicher();
+  const z = {};
+  for (const topf of await speicher.toepfeAlle()) {
+    const bewegungen = await speicher.bewegungenZuTopf(topf.id);
+    z[topf.name] = topfZusammenfassung(
+      {
+        topf,
+        posten: await speicher.postenFinden(topf.postenId),
+        ist: await speicher.istVerlauf(topf.postenId),
+        bewegungen,
+      },
+      MONAT,
+    );
+    z[topf.name].arten = bewegungen.map((b) => b.art);
+  }
+  assert.deepEqual(Object.keys(z), ['Neues Velo', 'Notgroschen', 'Rechtsschutz', 'Strom']);
+  assert.deepEqual(
+    Object.values(z).map((t) => t.art),
+    ['sparziel', 'reserve', 'rechnung', 'rechnung'],
+  );
+  assert.equal(z.Rechtsschutz.reicht.reicht, false);
+  assert.equal(z.Rechtsschutz.minusMonat, null);
+  assert.equal(z.Strom.minusMonat, '2026-11');
+  assert.deepEqual(z.Notgroschen.arten, ['entnahme', 'ausgleich']);
+  assert.ok(z.Notgroschen.schuld.rappen > 0);
+  assert.equal(z['Neues Velo'].prozent, 27);
+});
+
+test('Ansichten: 22 eindeutige Ansichten, 4 Grössen nach Spec, 88 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 22);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 84);
+  assert.equal(new Set(namen).size, 88);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });

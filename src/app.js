@@ -17,6 +17,7 @@ const { aktuellerMonat, istGueltigerMonat } = require('./monat');
 const { monatsUebersicht } = require('./monatsansicht');
 const { nichtGefunden, fehlerBehandeln } = require('./fehlerbehandlung');
 const { beitraegeRouten } = require('./beitraege-routen');
+const { toepfeRouten } = require('./toepfe-routen');
 const { gemeinsamerBeitrag } = require('./beitraege');
 
 // Sicherheits-Header für jede Antwort.
@@ -214,6 +215,9 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
 
   // Seite «Beiträge» mit allen Unterseiten (Spec 005), in eigener Datei.
   app.use('/beitraege', beitraegeRouten({ speicher, jetzt, formularGrenzen: FORMULAR_GRENZEN }));
+
+  // Seite «Töpfe» (Spec 006), in eigener Datei.
+  app.use('/toepfe', toepfeRouten({ speicher, jetzt }));
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });

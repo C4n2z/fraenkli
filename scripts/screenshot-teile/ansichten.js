@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und einundzwanzig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und zweiundzwanzig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -92,6 +92,9 @@ const ANSICHTEN = [
   { name: 'beitraege', pfad: '/beitraege', status: 200 },
   { name: 'person-neu', pfad: '/beitraege/neu', status: 200 },
   { name: 'person-bearbeiten', pfad: `/beitraege/${ID.sam}/bearbeiten`, status: 200 },
+  // Spec 006: Seite «Töpfe» mit je einem Topf pro Art, Anlauf-Lücke,
+  // Minus-Hinweis und Schuld.
+  { name: 'toepfe', pfad: '/toepfe', status: 200 },
   { name: 'nicht-gefunden', pfad: '/gibt-es-nicht', status: 404 },
   { name: 'tastatur-fokus', pfad: `/monat/${MONAT}`, fokus: 'postenzeile', status: 200 },
 ];

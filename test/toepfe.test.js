@@ -13,6 +13,8 @@ const {
   reichtEs,
   sparzielProzent,
   ausgleicheIn,
+  topfZusammenfassung,
+  standSumme,
 } = require('../src/toepfe');
 const { aufMonateVerteilen, monatsanteil } = require('../src/budgetposten');
 
@@ -215,4 +217,71 @@ test('Nur CHF: eine andere Währung bricht laut ab', () => {
   const euro = { ...bewegung('2026-12', 'entnahme', 100, 'Test'), betrag: { rappen: 100, waehrung: 'EUR' } };
   assert.throws(() => interneSchuld(topf(), [euro]), RangeError);
   assert.throws(() => standEnde(topf(), OHNE_IST, [euro], '2026-12'), RangeError);
+});
+
+// Spec 006, Teil 2: was die Liste «Töpfe» über einen Topf zeigt.
+test('topfZusammenfassung: Rechnung mit Anlauf-Lücke (Kriterium 2)', () => {
+  const z = topfZusammenfassung(
+    { topf: topf(), posten: RECHTSSCHUTZ, ist: OHNE_IST, bewegungen: [] },
+    '2026-12',
+  );
+  assert.equal(z.gestartet, true);
+  assert.equal(z.art, 'rechnung');
+  assert.deepEqual(z.stand, CHF(0));
+  assert.equal(z.reicht.faellig, '2027-03');
+  assert.deepEqual(z.reicht.fehlt, CHF(16000));
+  assert.equal(z.prozent, null);
+  assert.deepEqual(z.schuld, CHF(0));
+  assert.equal(z.minusMonat, null);
+});
+
+test('topfZusammenfassung: Sparziel mit Fortschritt, Reserve mit Schuld und Minus', () => {
+  const urlaub = { id: 'p', name: 'Urlaub', sollStaende: [stand('2026-12', 20000)] };
+  const sparziel = topfZusammenfassung(
+    {
+      topf: topf({ startbetrag: CHF(80000), zielbetrag: CHF(300000) }),
+      posten: urlaub,
+      ist: istMap([['2026-12', 20000]]),
+      bewegungen: [],
+    },
+    '2026-12',
+  );
+  assert.equal(sparziel.art, 'sparziel');
+  assert.equal(sparziel.prozent, 33);
+  assert.equal(sparziel.reicht, null);
+
+  const reserve = topfZusammenfassung(
+    {
+      topf: topf({ startbetrag: CHF(10000) }),
+      posten: urlaub,
+      ist: OHNE_IST,
+      bewegungen: [bewegung('2026-12', 'entnahme', 30000, 'Waschmaschine')],
+    },
+    '2026-12',
+  );
+  assert.equal(reserve.art, 'reserve');
+  assert.deepEqual(reserve.stand, CHF(-20000));
+  assert.deepEqual(reserve.schuld, CHF(30000));
+  assert.equal(reserve.minusMonat, '2026-12');
+  assert.equal(reserve.prozent, null);
+});
+
+test('topfZusammenfassung: Topf startet später, kein Stand, Art im Startmonat', () => {
+  const z = topfZusammenfassung(
+    { topf: topf({ startMonat: '2027-02' }), posten: RECHTSSCHUTZ, ist: OHNE_IST, bewegungen: [] },
+    '2026-12',
+  );
+  assert.equal(z.gestartet, false);
+  assert.equal(z.stand, null);
+  assert.equal(z.art, 'rechnung');
+  assert.equal(z.reicht, null);
+});
+
+test('standSumme: Summe der Stände, später startende Töpfe zählen nicht', () => {
+  assert.deepEqual(standSumme([]), CHF(0));
+  assert.deepEqual(
+    standSumme([{ stand: CHF(6000) }, { stand: null }, { stand: CHF(-4000) }]),
+    CHF(2000),
+  );
+  assert.throws(() => standSumme([{ stand: { rappen: 1, waehrung: 'EUR' } }]), RangeError);
 });

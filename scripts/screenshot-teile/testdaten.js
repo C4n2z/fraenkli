@@ -19,6 +19,10 @@
 //   die Beiträge beginnen erst im Januar 2026); Dezember 2027 mit
 //   Fehlbetrag (Ferien ohne Ansparen sind fällig) und insgesamt
 //   überschritten
+// - Spec 006, Töpfe: je einer pro Art. Rechtsschutz (Rechnung mit
+//   Anlauf-Lücke), Strom (Rechnung, Auszahlung im November ohne Ist im
+//   November: Minus-Hinweis), Notgroschen (Reserve mit Entnahme und
+//   Ausgleich, also offener Schuld), Neues Velo (Sparziel)
 // Die Summe «Übrig» im Dezember 2026 bleibt trotzdem positiv, damit die
 // Monatsansicht den normalen Kopf zeigt.
 //
@@ -49,6 +53,15 @@ const ID = {
   zahnarzt: '00000000-0000-4000-8000-000000000010',
   alex: '00000000-0000-4000-8000-000000000011',
   sam: '00000000-0000-4000-8000-000000000012',
+  notgroschen: '00000000-0000-4000-8000-000000000013',
+  velo: '00000000-0000-4000-8000-000000000014',
+  topfRechtsschutz: '00000000-0000-4000-8000-000000000021',
+  topfStrom: '00000000-0000-4000-8000-000000000022',
+  topfNotgroschen: '00000000-0000-4000-8000-000000000023',
+  topfVelo: '00000000-0000-4000-8000-000000000024',
+  entnahme: '00000000-0000-4000-8000-000000000031',
+  ausgleich: '00000000-0000-4000-8000-000000000032',
+  auszahlung: '00000000-0000-4000-8000-000000000033',
 };
 
 // Ein Soll-Stand (Spec 004). Ohne Angaben: monatlich ab Januar 2026.
@@ -88,6 +101,8 @@ const POSTEN = [
   ]),
   posten(ID.miete, 'Miete', [stand(185000), stand(192000, { abMonat: '2027-04' })]),
   posten(ID.mobilitaet, 'Mobilität', [stand(15000)]),
+  posten(ID.velo, 'Neues Velo', [stand(15000)]),
+  posten(ID.notgroschen, 'Notgroschen', [stand(10000)]),
   posten(ID.rechtsschutz, 'Rechtsschutz', [
     stand(24000, ansparen('jaehrlich', 3)),
     stand(2000, { abMonat: '2027-04' }),
@@ -105,6 +120,8 @@ const IST = [
   [ID.lebensmittel, 84520],
   [ID.miete, 185000],
   [ID.mobilitaet, 9860],
+  [ID.velo, 15000],
+  [ID.notgroschen, 10000],
   [ID.rechtsschutz, 2000],
   [ID.strom, 8500],
   [ID.zahnarzt, 5000],
@@ -131,6 +148,34 @@ const PERSONEN = [
   },
 ];
 
+// Töpfe (Spec 006). Stand Ende Dezember 2026:
+// - Rechtsschutz CHF 20.00; bis März 2027 fehlen CHF 160.00
+// - Strom CHF -50.00 (Ende November CHF -135.00: Minus-Hinweis)
+// - Notgroschen CHF 950.00, Schuld CHF 150.00
+// - Neues Velo CHF 550.00 von CHF 2'000.00 (27 %)
+function topf(id, name, postenId, felder) {
+  return { id, name, postenId, startschuld: CHF(0), startschuldText: '', zielbetrag: null, ...felder };
+}
+const TOEPFE = [
+  topf(ID.topfRechtsschutz, 'Rechtsschutz', ID.rechtsschutz, { startMonat: MONAT, startbetrag: CHF(0) }),
+  topf(ID.topfStrom, 'Strom', ID.strom, { startMonat: '2026-11', startbetrag: CHF(12000) }),
+  topf(ID.topfNotgroschen, 'Notgroschen', ID.notgroschen, {
+    startMonat: '2026-11',
+    startbetrag: CHF(100000),
+  }),
+  topf(ID.topfVelo, 'Neues Velo', ID.velo, {
+    startMonat: '2026-06',
+    startbetrag: CHF(40000),
+    zielbetrag: CHF(200000),
+  }),
+];
+const bewegung = (id, topfId, monat, art, rappen, text) => ({ id, topfId, monat, art, betrag: CHF(rappen), text });
+const BEWEGUNGEN = [
+  bewegung(ID.auszahlung, ID.topfStrom, '2026-11', 'auszahlung', 25500, 'Rechnung November'),
+  bewegung(ID.entnahme, ID.topfNotgroschen, '2026-11', 'entnahme', 20000, 'Waschmaschine repariert'),
+  bewegung(ID.ausgleich, ID.topfNotgroschen, MONAT, 'ausgleich', 5000, ''),
+];
+
 // Füllt einen frischen Speicher (siehe src/repository/speicher.js).
 async function testdatenEinfuellen(speicher) {
   for (const p of POSTEN) await speicher.postenSpeichern(p);
@@ -139,6 +184,8 @@ async function testdatenEinfuellen(speicher) {
     await speicher.istSetzen(postenId, MONAT_FEHLBETRAG, CHF(rappen));
   }
   for (const p of PERSONEN) await speicher.personSpeichern(p);
+  for (const t of TOEPFE) await speicher.topfSpeichern(t);
+  for (const b of BEWEGUNGEN) await speicher.bewegungSpeichern(b);
 }
 
 module.exports = {
@@ -151,5 +198,6 @@ module.exports = {
   ID,
   POSTEN,
   PERSONEN,
+  TOEPFE,
   testdatenEinfuellen,
 };
