@@ -184,10 +184,11 @@ test('neuerPosten: zufällige ID, alle vier Werte im ersten Soll-Stand', () => {
 });
 
 test('geltenderSollStand: spätester Stand bis zum Monat, sonst null; liefert eine Kopie', () => {
-  const posten = { id: 'x', name: 'X', sollStaende: [stand('2027-01', 100), stand('2027-04', 200)] };
+  const mitRhythmus = stand('2027-04', 200, { zyklus: 'quartal', faelligkeitsmonat: 2, ansparen: true });
+  const posten = { id: 'x', name: 'X', sollStaende: [stand('2027-01', 100), mitRhythmus] };
   assert.equal(geltenderSollStand(posten, '2026-12'), null);
-  assert.equal(geltenderSollStand(posten, '2027-03').betrag.rappen, 100);
-  assert.equal(geltenderSollStand(posten, '2027-04').betrag.rappen, 200);
+  assert.deepEqual(geltenderSollStand(posten, '2027-03'), stand('2027-01', 100));
+  assert.deepEqual(geltenderSollStand(posten, '2027-04'), mitRhythmus);
   geltenderSollStand(posten, '2027-04').betrag.rappen = 1;
   assert.equal(posten.sollStaende[1].betrag.rappen, 200);
 });
