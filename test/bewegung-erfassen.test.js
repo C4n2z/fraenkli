@@ -371,7 +371,7 @@ test('Zur\u00fcckzahlen durch einen anderen Topf: Gl\u00e4ubiger steigt, Zahler 
   // Beim Zahler: Zeile mit Ziel, \u00abL\u00f6schen \u203a\u00bb f\u00fchrt zum Gl\u00e4ubiger; keine
   // eigene Schuld-Zeile.
   assert.match(ruecklagen, /Mai 2027 \u00b7 Zur\u00fcckgezahlt an Kaution/);
-  assert.match(ruecklagen, /Zur\u00fcckgezahlt an Kaution CHF\u00a0150.00/);
+  assert.match(ruecklagen, /Zur\u00fcckgezahlt an Kaution <span class="neben-teil">CHF\u00a0150.00/);
   const [ausgleich] = (await speicher.bewegungenZuTopf('t-k')).filter((b) => b.art === 'ausgleich');
   assert.match(ruecklagen, new RegExp(`href="/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen"`));
   assert.equal(schuldIm(ruecklagen), undefined);

@@ -317,7 +317,9 @@ function verlaufNeben(topf, { einzahlung, bewegungen }, namen) {
       : '<span class="neben-teil"><span aria-hidden="true">Eingezahlt –</span><span class="nur-vorlesen">nichts eingezahlt</span></span>',
     ...bewegungen.map(
       (b) =>
-        `<span class="neben-teil">${escapeHtml(verlaufWort(topf, b, namen))} ${escapeHtml(betragFormatieren(b.betrag))}</span>`,
+        // Der Name darf umbrechen (lange «Sonstiges»), nur der Betrag
+        // bleibt ganz (Leitsätze 4 und 11).
+        `<span>${escapeHtml(verlaufWort(topf, b, namen))} <span class="neben-teil">${escapeHtml(betragFormatieren(b.betrag))}</span></span>`,
     ),
   ];
   return teileHtml.join(TRENNER);
