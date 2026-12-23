@@ -9,12 +9,19 @@
 // Speicher. Sie arbeitet nur mit einfachen Objekten:
 //
 // topf:       { id, name, postenId, startMonat, startbetrag, zielbetrag,
-//               startschuld, startschuldText } (siehe Spec 006, «Datenmodell»)
+//               startschuld, startschuldText, startschuldner } (siehe
+//               Spec 006 und 006b, «Datenmodell»)
 // posten:     der verknüpfte Budgetposten
 // ist:        Map 'JJJJ-MM' → Ist-Betrag des Postens (fehlt = kein Ist)
-// bewegungen: alle Bewegungen des Topfs, je { id, topfId, monat, art,
-//             betrag, text }; art ist 'auszahlung', 'entnahme' oder
-//             'ausgleich'
+// bewegungen: alle Bewegungen, die den Topf betreffen (siehe
+//             bewegungenFuerTopf), je { id, topfId, monat, art, betrag,
+//             text, schuldner }; art ist 'auszahlung', 'entnahme' oder
+//             'ausgleich'. Das sind die eigenen Bewegungen (topfId ist
+//             dieser Topf) und die Rückzahlungen dieses Topfs an andere
+//             Töpfe (Spec 006b).
+// schuldner:  wer eine Entnahme zurückschuldet oder einen Ausgleich zahlt,
+//             { art, id, text }; art ist 'topf', 'person', 'konto' oder
+//             'sonstiges' (Spec 006b, «Datenmodell»)
 
 const {
   geltenderSollStand,
@@ -22,19 +29,44 @@ const {
   monatsSoll,
   naechsteFaelligkeit,
   aufMonateVerteilen,
+  nameVergleichswert,
 } = require('./budgetposten');
 const { WAEHRUNG } = require('./betrag');
 const { monatVerschieben } = require('./monat');
 
 const BEWEGUNGSARTEN = ['auszahlung', 'entnahme', 'ausgleich'];
+const SCHULDNER_ARTEN = ['topf', 'person', 'konto', 'sonstiges'];
 
-// Wie eine Bewegung den Stand verändert, in Rappen: Auszahlung und Entnahme
-// nehmen Geld heraus, ein Ausgleich legt Geld zurück.
-function wirkungAufStand(bewegung) {
+// Ist die Bewegung ein Ausgleich in einem anderen Topf, den der Topf mit
+// topfId bezahlt hat? Dann sinkt sein Stand. Gespeichert ist dafür keine
+// zweite Bewegung (Spec 006b).
+function istRueckzahlungVon(bewegung, topfId) {
+  return (
+    bewegung.art === 'ausgleich' &&
+    bewegung.topfId !== topfId &&
+    bewegung.schuldner?.art === 'topf' &&
+    bewegung.schuldner.id === topfId
+  );
+}
+
+// Aus den Bewegungen aller Töpfe die, die einen Topf betreffen: seine
+// eigenen und seine Rückzahlungen an andere Töpfe. Reihenfolge wie
+// geliefert.
+function bewegungenFuerTopf(topfId, alle) {
+  return alle.filter((b) => b.topfId === topfId || istRueckzahlungVon(b, topfId));
+}
+
+// Wie eine Bewegung den Stand des Topfs topfId verändert, in Rappen:
+// Auszahlung und Entnahme nehmen Geld heraus, ein Ausgleich legt Geld
+// zurück. Zahlt der Topf einem anderen Topf zurück, nimmt das Geld heraus.
+// Eine Bewegung, die den Topf gar nicht betrifft, ist ein Programmfehler.
+function wirkungAufStand(bewegung, topfId) {
   pruefeWaehrung(bewegung.betrag);
+  if (!BEWEGUNGSARTEN.includes(bewegung.art)) throw new RangeError('Unbekannte Art der Bewegung');
+  if (istRueckzahlungVon(bewegung, topfId)) return -bewegung.betrag.rappen;
+  if (bewegung.topfId !== topfId) throw new RangeError('Die Bewegung betrifft den Topf nicht');
   if (bewegung.art === 'ausgleich') return bewegung.betrag.rappen;
-  if (bewegung.art === 'auszahlung' || bewegung.art === 'entnahme') return -bewegung.betrag.rappen;
-  throw new RangeError('Unbekannte Art der Bewegung');
+  return -bewegung.betrag.rappen;
 }
 
 // Der Monat, bis zu dem Fränkli den Stand prüft: der spätere von heute, der
@@ -64,7 +96,7 @@ function standVerlauf(topf, ist, bewegungen, bisMonat) {
       rappen += einzahlung.rappen;
     }
     const imMonat = bewegungen.filter((b) => b.monat === monat);
-    for (const b of imMonat) rappen += wirkungAufStand(b);
+    for (const b of imMonat) rappen += wirkungAufStand(b, topf.id);
     verlauf.push({
       monat,
       einzahlung: einzahlung ? { ...einzahlung } : null,
@@ -103,16 +135,127 @@ function ersterMinusMonat(topf, ist, bewegungen, heute) {
 }
 
 // Interne Schuld eines Topfs: schon offene Schuld beim Start plus alle
-// Entnahmen minus alle Ausgleiche. Es zählen alle erfassten Bewegungen.
+// Entnahmen minus alle Ausgleiche. Es zählen alle erfassten eigenen
+// Bewegungen, nicht die Rückzahlungen dieses Topfs an andere Töpfe.
 function interneSchuld(topf, bewegungen) {
   pruefeWaehrung(topf.startschuld);
   let rappen = topf.startschuld.rappen;
   for (const b of bewegungen) {
+    if (b.topfId !== topf.id) continue;
     pruefeWaehrung(b.betrag);
     if (b.art === 'entnahme') rappen += b.betrag.rappen;
     if (b.art === 'ausgleich') rappen -= b.betrag.rappen;
   }
   return chf(rappen);
+}
+
+// Schlüssel, an dem man denselben Schuldner erkennt: 'topf:<id>',
+// 'person:<id>', 'konto' oder 'sonstiges:<text>'. Bei «Sonstiges» zählt
+// der Text ohne Gross-/Kleinschreibung und ohne Leerzeichen am Rand.
+// Ein fehlender oder ungültiger Schuldner ist ein Programmfehler.
+function schuldnerSchluessel(schuldner) {
+  if (!schuldner || !SCHULDNER_ARTEN.includes(schuldner.art)) {
+    throw new TypeError('Ungültiger Schuldner');
+  }
+  if (schuldner.art === 'konto') return 'konto';
+  const wert = schuldner.art === 'sonstiges' ? schuldner.text : schuldner.id;
+  if (typeof wert !== 'string' || wert.trim() === '') throw new TypeError('Ungültiger Schuldner');
+  if (schuldner.art === 'sonstiges') return `sonstiges:${nameVergleichswert(wert)}`;
+  return `${schuldner.art}:${wert}`;
+}
+
+// Ist es derselbe Schuldner?
+function gleicherSchuldner(a, b) {
+  return schuldnerSchluessel(a) === schuldnerSchluessel(b);
+}
+
+// Schuld je Schuldner gegenüber einem Topf (Spec 006b, «Schuld pro
+// Schuldner»): die Startschuld, falls der Schuldner sie hat, plus seine
+// Entnahmen minus seine Ausgleiche. Nur eigene Bewegungen zählen.
+//
+// Rückgabe: [{ schuldner, betrag }] in der Reihenfolge, in der ein
+// Schuldner zuerst vorkommt (Startschuld zuerst). Auch Summen von CHF 0.00
+// oder darunter stehen drin (für die Prüfung beim Löschen); nur die
+// offenen liefert offeneSchulden.
+function schuldJeSchuldner(topf, bewegungen) {
+  pruefeWaehrung(topf.startschuld);
+  const summen = new Map(); // Schlüssel → { schuldner, rappen }
+  const dazu = (schuldner, rappen) => {
+    const schluessel = schuldnerSchluessel(schuldner);
+    const bisher = summen.get(schluessel);
+    if (bisher) bisher.rappen += rappen;
+    else summen.set(schluessel, { schuldner, rappen });
+  };
+  if (topf.startschuld.rappen > 0) dazu(topf.startschuldner, topf.startschuld.rappen);
+  for (const b of bewegungen) {
+    if (b.topfId !== topf.id || b.art === 'auszahlung') continue;
+    pruefeWaehrung(b.betrag);
+    dazu(b.schuldner, b.art === 'entnahme' ? b.betrag.rappen : -b.betrag.rappen);
+  }
+  return [...summen.values()].map(({ schuldner, rappen }) => ({
+    schuldner: { ...schuldner },
+    betrag: chf(rappen),
+  }));
+}
+
+// Nur die Schuldner, die noch etwas schulden (mehr als CHF 0.00).
+function offeneSchulden(topf, bewegungen) {
+  return schuldJeSchuldner(topf, bewegungen).filter((s) => s.betrag.rappen > 0);
+}
+
+// Schuld eines Schuldners gegenüber dem Topf; CHF 0.00, wenn er nichts
+// schuldet.
+function schuldVon(topf, bewegungen, schuldner) {
+  const schluessel = schuldnerSchluessel(schuldner);
+  const gefunden = schuldJeSchuldner(topf, bewegungen).find(
+    (s) => schuldnerSchluessel(s.schuldner) === schluessel,
+  );
+  return gefunden ? gefunden.betrag : chf(0);
+}
+
+// Sperre gegen Minus (Spec 006b): Fiele der Topf mit der neuen Bewegung ab
+// ihrem Monat an einem Monatsende unter CHF 0.00? Rechnet nur mit den
+// übergebenen Daten und speichert nichts. Ob gesperrt wird, entscheidet,
+// wer die Funktion aufruft (beim Import in Etappe C nur ein Hinweis).
+//
+// daten: { topf, ist, bewegungen } wie oben, ohne die neue Bewegung
+// neue:  die Bewegung, die erfasst werden soll. Sie gehört zum Topf oder
+//        ist eine Rückzahlung dieses Topfs an einen anderen.
+// heute: aktueller Monat; geprüft wird bis wie bei ersterMinusMonat
+//
+// Rückgabe: null, wenn es reicht oder die Bewegung Geld hineinlegt. Sonst
+// { monat, verfuegbar }: der früheste Monat, in dem es nicht reicht, und
+// der Stand Ende dieses Monats ohne die neue Bewegung.
+//
+// Vor dem Startmonat gibt es den Topf noch nicht: Wer dann Geld
+// herausnimmt, wird immer gesperrt, mit CHF 0.00 verfügbar (gleich wie
+// verfuegbarAb). Sonst fiele etwa eine Rückzahlung eines später
+// gestarteten Topfs still aus seinem Verlauf.
+function zuWenigImTopf({ topf, ist, bewegungen }, neue, heute) {
+  if (wirkungAufStand(neue, topf.id) >= 0) return null;
+  if (neue.monat < topf.startMonat) return { monat: neue.monat, verfuegbar: chf(0) };
+  const mit = [...bewegungen, neue];
+  const bis = pruefenBis(topf, ist, mit, heute);
+  const verlaufMit = standVerlauf(topf, ist, mit, bis);
+  const verlaufOhne = standVerlauf(topf, ist, bewegungen, bis);
+  const index = verlaufMit.findIndex((z) => z.monat >= neue.monat && z.stand.rappen < 0);
+  if (index === -1) return null;
+  return { monat: verlaufMit[index].monat, verfuegbar: verlaufOhne[index].stand };
+}
+
+// Wie viel sich ab einem Monat höchstens herausnehmen lässt, ohne dass der
+// Topf an einem Monatsende ab dann unter CHF 0.00 fällt: der tiefste Stand
+// ab diesem Monat (für die Hilfe am Betrag; gleiche Rechnung wie
+// zuWenigImTopf). Liegt der Monat vor dem Start, gibt es den Topf noch
+// nicht: dann CHF 0.00. Kann unter CHF 0.00 liegen, wenn der Topf schon im
+// Minus wäre.
+function verfuegbarAb({ topf, ist, bewegungen }, monat, heute) {
+  if (monat < topf.startMonat) return chf(0);
+  const bis = pruefenBis(topf, ist, bewegungen, monat > heute ? monat : heute);
+  const staende = standVerlauf(topf, ist, bewegungen, bis)
+    .filter((z) => z.monat >= monat)
+    .map((z) => z.stand.rappen);
+  return chf(Math.min(...staende));
 }
 
 // Gesamte interne Schuld: Summe über alle Töpfe.
@@ -286,6 +429,15 @@ function chf(rappen) {
 
 module.exports = {
   BEWEGUNGSARTEN,
+  SCHULDNER_ARTEN,
+  bewegungenFuerTopf,
+  schuldnerSchluessel,
+  gleicherSchuldner,
+  schuldJeSchuldner,
+  offeneSchulden,
+  schuldVon,
+  zuWenigImTopf,
+  verfuegbarAb,
   standVerlauf,
   letzterVerlauf,
   standEnde,
