@@ -268,6 +268,29 @@ function interneSchuldGesamt(toepfeMitBewegungen) {
   return chf(rappen);
 }
 
+// Seite «Interne Schulden» (Spec 006b): die offenen Schulden aller Töpfe,
+// nach Schuldner zusammengefasst. Ein Schuldner, der nichts mehr schuldet,
+// fehlt.
+// toepfeMitBewegungen: [{ topf, bewegungen }]
+//
+// Rückgabe: [{ schuldner, summe, an: [{ topf, betrag }] }]. Schuldner in
+// der Reihenfolge, in der sie zuerst vorkommen; die Gläubiger je Schuldner
+// in der gelieferten Reihenfolge der Töpfe. Nach Namen sortiert die
+// Ansicht, denn nur sie kennt die angezeigten Namen.
+function schuldenNachSchuldner(toepfeMitBewegungen) {
+  const gruppen = new Map(); // Schlüssel → { schuldner, rappen, an }
+  for (const { topf, bewegungen } of toepfeMitBewegungen) {
+    for (const { schuldner, betrag } of offeneSchulden(topf, bewegungen)) {
+      const schluessel = schuldnerSchluessel(schuldner);
+      if (!gruppen.has(schluessel)) gruppen.set(schluessel, { schuldner, rappen: 0, an: [] });
+      const gruppe = gruppen.get(schluessel);
+      gruppe.rappen += betrag.rappen;
+      gruppe.an.push({ topf, betrag });
+    }
+  }
+  return [...gruppen.values()].map(({ schuldner, rappen, an }) => ({ schuldner, summe: chf(rappen), an }));
+}
+
 // Hat der Posten im Monat einen Rhythmus mit Fälligkeit (Spec 004)?
 function hatFaelligkeitIn(posten, monat) {
   const stand = geltenderSollStand(posten, monat);
@@ -446,6 +469,7 @@ module.exports = {
   ersterMinusMonat,
   interneSchuld,
   interneSchuldGesamt,
+  schuldenNachSchuldner,
   topfArt,
   reichtEs,
   sparzielProzent,

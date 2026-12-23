@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und zweiundvierzig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und dreiundvierzig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -96,6 +96,9 @@ const ANSICHTEN = [
   // Spec 006: Seite «Töpfe» mit je einem Topf pro Art, Anlauf-Lücke,
   // Minus-Hinweis und Schuld; Formular «Neuer Topf».
   { name: 'toepfe', pfad: '/toepfe', status: 200 },
+  // Spec 006b, Teil 4: Seite «Interne Schulden», nach Schuldner gruppiert,
+  // mit langem «Sonstiges»-Namen.
+  { name: 'interne-schulden', pfad: '/toepfe/schulden', status: 200 },
   { name: 'topf-neu', pfad: '/toepfe/neu', status: 200 },
   {
     // Kriterium 13: Schuld ohne «Wofür?» und ohne Schuldner (Spec 006b),

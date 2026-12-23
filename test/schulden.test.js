@@ -15,6 +15,8 @@ const {
   interneSchuld,
   standEnde,
   standVerlauf,
+  schuldenNachSchuldner,
+  interneSchuldGesamt,
 } = require('../src/toepfe');
 
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
@@ -243,4 +245,42 @@ test('verfuegbarAb: tiefster Stand ab dem Monat, passt zur Sperre', () => {
   assert.notEqual(zuWenigImTopf(daten, mehr, '2026-12'), null);
   // Ohne Bewegungen ist es der heutige Stand.
   assert.deepEqual(verfuegbarAb({ ...daten, ist: OHNE_IST, bewegungen: [] }, '2026-12', '2026-12'), CHF(30000));
+});
+
+// Spec 006b, Teil 4: Seite «Interne Schulden», Kriterium 4.
+test('Kriterium 4: Schulden nach Schuldner über alle Töpfe, mit Summe', () => {
+  const kaution = topf('kaution', { startschuld: CHF(5000), startschuldText: 'Bremsen', startschuldner: AN_AUTO });
+  const notgroschen = topf('notgroschen');
+  const eintraege = [
+    { topf: kaution, bewegungen: [bewegung('kaution', '2026-12', 'entnahme', 2000, KONTO)] },
+    {
+      topf: notgroschen,
+      bewegungen: [
+        bewegung('notgroschen', '2026-12', 'entnahme', 3000, ALEX),
+        bewegung('notgroschen', '2026-12', 'ausgleich', 3000, ALEX),
+        bewegung('notgroschen', '2026-12', 'entnahme', 1000, { art: 'sonstiges', id: null, text: 'Velo-Reparatur ' }),
+        bewegung('notgroschen', '2027-01', 'entnahme', 500, VELO_REPARATUR),
+      ],
+    },
+    { topf: RECHTSSCHUTZ, bewegungen: [BREMSEN] },
+  ];
+  const gruppen = schuldenNachSchuldner(eintraege);
+  // Alex hat alles zurückgezahlt und fehlt. «Sonstiges» mit gleichem Text
+  // ist derselbe Schuldner. Reihenfolge: wie zuerst vorgekommen.
+  assert.deepEqual(
+    gruppen.map((g) => [schuldnerSchluessel(g.schuldner), g.summe.rappen, g.an.map((a) => [a.topf.id, a.betrag.rappen])]),
+    [
+      ['topf:auto', 25000, [['kaution', 5000], ['rechtsschutz', 20000]]],
+      ['konto', 2000, [['kaution', 2000]]],
+      ['sonstiges:velo-reparatur', 1500, [['notgroschen', 1500]]],
+    ],
+  );
+  // Die Summe aller Gruppen ist die gesamte interne Schuld.
+  const summe = gruppen.reduce((s, g) => s + g.summe.rappen, 0);
+  assert.equal(summe, interneSchuldGesamt(eintraege).rappen);
+});
+
+test('Schulden nach Schuldner: ohne offene Schulden eine leere Liste', () => {
+  assert.deepEqual(schuldenNachSchuldner([]), []);
+  assert.deepEqual(schuldenNachSchuldner([{ topf: AUTO, bewegungen: [] }]), []);
 });

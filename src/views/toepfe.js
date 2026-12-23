@@ -7,6 +7,7 @@
 const { escapeHtml } = require('./html');
 const { seite } = require('./layout');
 const { anfangsbuchstabe } = require('./budgetposten');
+const { nameVergleichswert } = require('../budgetposten');
 const {
   betragFuerEingabe,
   fehlerbox,
@@ -144,7 +145,7 @@ function kopfToepfe(eintraege, monat) {
   const schuld = interneSchuldGesamt(eintraege);
   const schuldHtml =
     schuld.rappen > 0
-      ? `\n        <p class="kopf-hinweis">Interne Schulden ${escapeHtml(betragFormatieren(schuld))}</p>`
+      ? `\n        <p class="kopf-hinweis"><a class="kopf-link" href="/toepfe/schulden">Interne Schulden ${escapeHtml(betragFormatieren(schuld))}<span aria-hidden="true">›</span></a></p>`
       : '';
   return `<h1>Töpfe</h1>
       <div class="kopf-stand">
@@ -175,6 +176,55 @@ function seiteToepfe({ eintraege, monat }) {
     <ul class="postenliste">
 ${eintraege.map(topfZeile).join('\n')}
     </ul>`,
+  });
+}
+
+// Seite «Interne Schulden» (Spec 006b): je Schuldner ein Bereich mit
+// Summe, darunter die Töpfe, denen er schuldet. Jede dieser Zeilen führt
+// zum Topf; dort zahlt man zurück (Hauptaktion der Seite). Schuldner
+// alphabetisch nach dem angezeigten Namen.
+// gruppen:          aus schuldenNachSchuldner
+// toepfe, personen: für die Namen der Schuldner
+function seiteInterneSchulden({ gruppen, toepfe = [], personen = [] }) {
+  const zurueck = '    <a class="link-zurueck" href="/toepfe">Zurück zu den Töpfen</a>';
+  if (gruppen.length === 0) {
+    return seite({
+      titel: 'Interne Schulden',
+      aktiv: 'toepfe',
+      inhalt: `    <p class="nebentext">Keine internen Schulden.</p>\n${zurueck}`,
+    });
+  }
+  const mitNamen = gruppen
+    .map((g) => ({ ...g, name: schuldnerName(g.schuldner, { toepfe, personen }) }))
+    .sort((a, b) => nameVergleichswert(a.name).localeCompare(nameVergleichswert(b.name), 'de-CH'));
+  const summe = mitNamen.reduce((s, g) => s + g.summe.rappen, 0);
+  const kopf = `<h1>Interne Schulden</h1>
+      <div class="kopf-stand">
+        <p class="kopf-zahl-titel">Offen insgesamt</p>
+        <p class="kopf-zahl">${escapeHtml(betragFormatieren({ rappen: summe, waehrung: 'CHF' }))}</p>
+      </div>`;
+  const bereiche = mitNamen.map((g) => {
+    const zeilen = g.an.map(
+      ({ topf, betrag }) => `        <li class="posten">
+          <span class="posten-text">
+            <span class="posten-kopf"><a class="posten-name posten-link" href="${topfAdresse(topf)}">an ${escapeHtml(topf.name)}</a> <span class="betrag">${escapeHtml(betragFormatieren(betrag))}<span aria-hidden="true">&nbsp;›</span></span></span>
+          </span>
+        </li>`,
+    );
+    return `    <section class="schuldner-bereich">
+      <h2 class="schuldner-kopf"><span class="posten-name">${escapeHtml(g.name)} schuldet</span> <span class="betrag">${escapeHtml(betragFormatieren(g.summe))}</span></h2>
+      <ul class="postenliste schuldner-liste">
+${zeilen.join('\n')}
+      </ul>
+    </section>`;
+  });
+  return seite({
+    titel: 'Interne Schulden',
+    kopf,
+    aktiv: 'toepfe',
+    inhalt: `    <p class="nebentext">Tippe auf einen Topf, um dort zurückzuzahlen.</p>
+${bereiche.join('\n')}
+${zurueck}`,
   });
 }
 
@@ -781,6 +831,7 @@ module.exports = {
   seiteTopfBearbeiten,
   seiteBewegungNeu,
   seiteBewegungLoeschen,
+  seiteInterneSchulden,
   ARTEN,
   minusHinweis,
   reichtText,
