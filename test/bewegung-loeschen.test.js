@@ -92,16 +92,16 @@ test('Detailseite: «Löschen ›» je Bewegung mit Vorlese-Text, die Startschul
   const { body } = await seite(baseUrl, '/toepfe/t-k');
   assert.match(
     body,
-    /Waschmaschine repariert<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/b-ent\/loeschen"><span class="nur-vorlesen">Ausgeliehen an Gemeinsames Konto, April 2027, CHF 200.00 <\/span>Löschen<span aria-hidden="true">›<\/span><\/a>/,
+    /Waschmaschine repariert<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/b-ent\/loeschen"><span class="nur-vorlesen">Ausgeliehen an Gemeinsames Konto, April 2027, CHF -200.00 <\/span>Löschen<span aria-hidden="true">›<\/span><\/a>/,
   );
   assert.match(
     body,
-    /href="\/toepfe\/t-k\/bewegungen\/b-aus\/loeschen"><span class="nur-vorlesen">Zurückgezahlt von Gemeinsames Konto, Mai 2027, CHF 50.00 <\/span>Löschen/,
+    /href="\/toepfe\/t-k\/bewegungen\/b-aus\/loeschen"><span class="nur-vorlesen">Zurückgezahlt von Gemeinsames Konto, Mai 2027, CHF \+50.00 <\/span>Löschen/,
   );
   // Nur die Bewegungen haben einen Link, die Zeile selbst ist keiner; auch
   // «Eingezahlt» (April) nicht.
   assert.equal(body.match(/link-bewegung/g).length, 2);
-  assert.match(body, /<span class="posten-name">Eingezahlt<\/span> <span class="betrag">CHF 10.00<\/span><\/span>\s*<\/span>/);
+  assert.match(body, /<span class="posten-name">Eingezahlt<\/span> <span class="betrag">CHF \+10.00<\/span><\/span>\s*<\/span>/);
   assert.doesNotMatch(body, /posten-link/);
 
   const nurStartschuld = (await seite(baseUrl, '/toepfe/t-r')).body;
@@ -116,9 +116,9 @@ test('Detailseite: zwei Ausleihen im selben Monat haben verschiedene Vorlesetext
   const { body } = await seite(baseUrl, '/toepfe/t-k');
   const texte = [...body.matchAll(/<span class="nur-vorlesen">([^<]*) <\/span>Löschen/g)].map((m) => m[1]);
   assert.deepEqual(texte, [
-    'Zurückgezahlt von Gemeinsames Konto, Mai 2027, CHF 50.00',
-    'Ausgeliehen an Gemeinsames Konto, April 2027, CHF 200.00',
-    'Ausgeliehen an &lt;b&gt;Verein&lt;/b&gt; (Sonstiges), April 2027, CHF 30.00',
+    'Zurückgezahlt von Gemeinsames Konto, Mai 2027, CHF +50.00',
+    'Ausgeliehen an Gemeinsames Konto, April 2027, CHF -200.00',
+    'Ausgeliehen an &lt;b&gt;Verein&lt;/b&gt; (Sonstiges), April 2027, CHF -30.00',
   ]);
   // Der Name in der Nebenzeile ist ebenfalls escaped.
   assert.match(body, /<span class="neben-teil">an &lt;b&gt;Verein&lt;\/b&gt; \(Sonstiges\)<\/span>/);

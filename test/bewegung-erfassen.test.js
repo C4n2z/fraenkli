@@ -388,7 +388,7 @@ test('Zur\u00fcckzahlen durch einen anderen Topf: Gl\u00e4ubiger steigt, Zahler 
   // f\u00fchrt mit ?von= zur\u00fcck auf diese Seite.
   assert.match(
     ruecklagen,
-    /<h3 class="verlauf-monat">Mai 2027 \u00b7 Stand [^]*?<\/h3>\s*<ul class="postenliste verlauf-liste">\s*(<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*)?<li class="posten">\s*<span class="verlauf-kreis verlauf-rueckzahlung" aria-hidden="true">\u21aa\ufe0e<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Zur\u00fcckgezahlt an Kaution<\/span> <span class="betrag">CHF\u00a0150.00<\/span>/,
+    /<h3 class="verlauf-monat">Mai 2027 \u00b7 Stand [^]*?<\/h3>\s*<ul class="postenliste verlauf-liste">\s*(<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*)?<li class="posten">\s*<span class="verlauf-kreis verlauf-rueckzahlung" aria-hidden="true">\u21aa\ufe0e<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Zur\u00fcckgezahlt an Kaution<\/span> <span class="betrag">CHF\u00a0-150.00<\/span>/,
   );
   const [ausgleich] = (await speicher.bewegungenZuTopf('t-k')).filter((b) => b.art === 'ausgleich');
   assert.match(ruecklagen, new RegExp(`href="/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen\\?von=t-r"`));
@@ -423,7 +423,7 @@ test('R\u00fcckzahlung l\u00f6schen von der Seite des Zahlers (?von=): R\u00fcck
   const ruecklagen = (await seite(baseUrl, '/toepfe/t-r')).body;
   assert.match(
     ruecklagen,
-    new RegExp(`href="${adresse}\\?von=t-r"><span class="nur-vorlesen">Zur\u00fcckgezahlt an Kaution, Mai 2027, CHF\u00a0150.00 </span>L\u00f6schen`),
+    new RegExp(`href="${adresse}\\?von=t-r"><span class="nur-vorlesen">Zur\u00fcckgezahlt an Kaution, Mai 2027, CHF\u00a0-150.00 </span>L\u00f6schen`),
   );
 
   const mitVon = (await seite(baseUrl, `${adresse}?von=t-r`)).body;

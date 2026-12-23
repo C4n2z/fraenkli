@@ -134,7 +134,7 @@ test('Detailseite: «Reicht bis» (Kriterium 3) und Sparziel-Fortschritt (Kriter
   // \u00abL\u00f6schen \u203a\u00bb (das Ist \u00e4ndert man auf der Seite \u00abIst\u00bb).
   assert.match(
     body,
-    /<h3 class="verlauf-monat">Dezember 2026 \u00b7 Stand <span class="neben-teil">CHF\u00a01&#39;000.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-eingezahlt" aria-hidden="true">\u2193\ufe0e<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Eingezahlt<\/span> <span class="betrag">CHF\u00a0200.00<\/span><\/span>\s*<\/span>\s*<\/li>\s*<\/ul>/,
+    /<h3 class="verlauf-monat">Dezember 2026 \u00b7 Stand <span class="neben-teil">CHF\u00a01&#39;000.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-eingezahlt" aria-hidden="true">\u2193\ufe0e<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Eingezahlt<\/span> <span class="betrag">CHF\u00a0\+200.00<\/span><\/span>\s*<\/span>\s*<\/li>\s*<\/ul>/,
   );
   assert.doesNotMatch(body, /Kein Ist eingetragen|link-bewegung/);
 });
@@ -180,11 +180,11 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
   // Betrag, Nebenzeile und «Löschen ›». Ein negativer Stand ist rötlich.
   assert.match(
     body,
-    /<h3 class="verlauf-monat">Dezember 2026 · Stand <span class="neben-teil betrag-minus">CHF -50.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-ausgleich" aria-hidden="true">↩︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Zurückgezahlt<\/span> <span class="betrag">CHF 50.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">von Gemeinsames Konto<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/b2\/loeschen">[^]*?<\/a>\s*<\/span>\s*<\/li>\s*<\/ul>/,
+    /<h3 class="verlauf-monat">Dezember 2026 · Stand <span class="neben-teil betrag-minus">CHF -50.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-ausgleich" aria-hidden="true">↩︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Zurückgezahlt<\/span> <span class="betrag">CHF \+50.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">von Gemeinsames Konto<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/b2\/loeschen">[^]*?<\/a>\s*<\/span>\s*<\/li>\s*<\/ul>/,
   );
   assert.match(
     body,
-    /<h3 class="verlauf-monat">November 2026 · Stand <span class="neben-teil betrag-minus">CHF -100.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-entnahme" aria-hidden="true">↗︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Ausgeliehen<\/span> <span class="betrag">CHF 200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Waschmaschine repariert<\/span><\/span>/,
+    /<h3 class="verlauf-monat">November 2026 · Stand <span class="neben-teil betrag-minus">CHF -100.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="verlauf-leer">Kein Ist eingetragen<\/li>\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-entnahme" aria-hidden="true">↗︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Ausgeliehen<\/span> <span class="betrag">CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">an Gemeinsames Konto<\/span>&nbsp;· <span class="neben-teil">Waschmaschine repariert<\/span><\/span>/,
   );
   const dezember = body.indexOf('Dezember 2026 · Stand');
   const november = body.indexOf('November 2026 · Stand');
@@ -245,7 +245,7 @@ test('Detailseite: spätere Bewegungen stehen schon im Verlauf, leere spätere M
   // Im späteren Monat kein «Kein Ist eingetragen» (das Ist kann noch kommen).
   assert.match(
     body,
-    /März 2027 · Stand <span class="neben-teil">CHF 745.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-auszahlung" aria-hidden="true">✓︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Rechnung bezahlt<\/span> <span class="betrag">CHF 255.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung März<\/span><\/span>/,
+    /März 2027 · Stand <span class="neben-teil">CHF 745.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="posten">\s*<span class="verlauf-kreis verlauf-auszahlung" aria-hidden="true">✓︎<\/span>\s*<span class="posten-text">\s*<span class="posten-kopf"><span class="posten-name">Rechnung bezahlt<\/span> <span class="betrag">CHF -255.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung März<\/span><\/span>/,
   );
 });
 

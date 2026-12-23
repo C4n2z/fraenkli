@@ -16,7 +16,7 @@ const {
   textWert,
   monatsOptionen,
 } = require('./formular');
-const { betragFormatieren } = require('../betrag');
+const { betragFormatieren, betragMitVorzeichen } = require('../betrag');
 const { monatAnzeigen } = require('../monat');
 const { interneSchuldGesamt, standSumme, schuldnerSchluessel } = require('../toepfe');
 const { TOPF_NAME_MAX, TEXT_MAX, SCHULDNER_TEXT_MAX, schuldnerName } = require('../toepfe-eingaben');
@@ -304,6 +304,24 @@ const VERLAUF_SYMBOLE = {
   rueckzahlung: '↪\uFE0E',
 };
 
+// Vorzeichen je Art im Verlauf (Spec 006b): «+» wenn Geld in diesen Topf
+// kommt, «-» wenn es hinausgeht. Auch «Zurückgezahlt an …» ist «-»: der
+// Topf zahlt einem anderen zurück, sein Stand sinkt.
+const VERLAUF_RICHTUNG = {
+  eingezahlt: '+',
+  ausgleich: '+',
+  auszahlung: '-',
+  entnahme: '-',
+  rueckzahlung: '-',
+};
+
+// Art einer Bewegung im Verlauf: wie b.art, nur eine Rückzahlung an einen
+// anderen Topf ist 'rueckzahlung'. Einmal bestimmt, damit Kreis, Betrag und
+// Vorlesetext dieselbe Richtung zeigen.
+function verlaufArt(topf, b) {
+  return istRueckzahlung(topf, b) ? 'rueckzahlung' : b.art;
+}
+
 // Adresse der Bestätigung «Bewegung löschen?». Sie liegt immer beim Topf,
 // dem die Bewegung gehört; bei einer Rückzahlung an einen anderen Topf ist
 // das der Gläubiger.
@@ -320,11 +338,12 @@ function verlaufWort(topf, b, namen) {
 }
 
 // Link «Löschen ›» unter einer Bewegung. Vorgelesen wird zum Beispiel
-// «Ausgeliehen an Auto, Dezember 2026, CHF 200.00 Löschen». Bei einer
+// «Ausgeliehen an Auto, Dezember 2026, CHF -200.00 Löschen». Bei einer
 // Rückzahlung an einen anderen Topf liegt die Bestätigung beim Gläubiger;
 // ?von= führt danach zurück auf diese Seite.
 function loeschenLink(topf, b, namen) {
-  const titel = escapeHtml(`${verlaufWort(topf, b, namen)}, ${monatAnzeigen(b.monat)}, ${betragFormatieren(b.betrag)}`);
+  const betrag = betragMitVorzeichen(b.betrag, VERLAUF_RICHTUNG[verlaufArt(topf, b)]);
+  const titel = escapeHtml(`${verlaufWort(topf, b, namen)}, ${monatAnzeigen(b.monat)}, ${betrag}`);
   const von = istRueckzahlung(topf, b) ? `?von=${encodeURIComponent(topf.id)}` : '';
   return `<a class="link-neben link-bewegung" href="${bewegungLoeschenAdresse(b)}${von}"><span class="nur-vorlesen">${titel} </span>Löschen<span aria-hidden="true">›</span></a>`;
 }
@@ -385,7 +404,8 @@ function bewegungNeben(topf, b, namen) {
 }
 
 // Eine Zeile im Verlauf: links der Kreis mit Symbol (art aus
-// VERLAUF_SYMBOLE) oder ohne art ein ruhiger Punkt, dann Wort und Betrag,
+// VERLAUF_SYMBOLE) oder ohne art ein ruhiger Punkt, dann Wort und Betrag
+// (mit art samt Vorzeichen aus VERLAUF_RICHTUNG; ohne art ohne Vorzeichen),
 // darunter optional Nebentext und «Löschen ›» (fertiges HTML). Die Zeile
 // selbst ist kein Link.
 function verlaufZeile({ art = null, wort, betrag, nebenHtml = '', linkHtml = '' }) {
@@ -397,7 +417,7 @@ function verlaufZeile({ art = null, wort, betrag, nebenHtml = '', linkHtml = '' 
   return `      <li class="posten${art ? '' : ' verlauf-start'}">
         ${kreis}
         <span class="posten-text">
-          <span class="posten-kopf"><span class="posten-name">${escapeHtml(wort)}</span> <span class="betrag">${escapeHtml(betragFormatieren(betrag))}</span></span>${neben}${link}
+          <span class="posten-kopf"><span class="posten-name">${escapeHtml(wort)}</span> <span class="betrag">${escapeHtml(art ? betragMitVorzeichen(betrag, VERLAUF_RICHTUNG[art]) : betragFormatieren(betrag))}</span></span>${neben}${link}
         </span>
       </li>`;
 }
@@ -414,10 +434,11 @@ function verlaufMonat(topf, z, heute, namen) {
     zeilen.push('      <li class="verlauf-leer">Kein Ist eingetragen</li>');
   }
   for (const b of z.bewegungen) {
-    const rueck = istRueckzahlung(topf, b);
+    const art = verlaufArt(topf, b);
+    const rueck = art === 'rueckzahlung';
     zeilen.push(
       verlaufZeile({
-        art: rueck ? 'rueckzahlung' : b.art,
+        art,
         // Bei einer Rückzahlung an einen anderen Topf steht das Ziel im
         // Wort («Zurückgezahlt an Notgroschen»), sonst in der Nebenzeile.
         wort: rueck ? bewegungWort(topf, b, namen) : BEWEGUNGSWOERTER[b.art],
