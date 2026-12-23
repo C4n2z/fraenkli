@@ -202,6 +202,39 @@ a.blaettern:hover {
   overflow-wrap: anywhere;
 }
 
+/* Spec 005: ruhige Zeile «Beiträge … · verplant … · Rest …» unter den
+   Kacheln, als Link zur Seite «Beiträge». Kein Flex, damit die Leerzeichen
+   um das «·» bleiben; die Teile (.neben-teil) bleiben ganz, umgebrochen wird
+   nur am «·». Das Padding macht die Tippfläche mindestens 44 px hoch. */
+.kopf-budget {
+  margin: 0.75rem 0 0;
+  text-align: center;
+}
+
+.kopf-budget-link {
+  display: inline-block;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0.75rem 0.5rem;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgb(255 255 255 / 0.9);
+  text-decoration: none;
+}
+
+.kopf-budget-link:hover {
+  text-decoration: underline;
+}
+
+/* Fehlbetrag: eigener Absatz, ruhig wie «überschritten» (Leitsatz 10),
+   halbfett, ohne Farbe und ohne Symbol. */
+.kopf-fehlbetrag {
+  margin: 0.5rem 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
 .logo {
   display: inline-flex;
   align-items: center;
@@ -578,6 +611,12 @@ a.blaettern:hover {
    Ist-Seite) bleiben ganz, umgebrochen wird nur zwischen den Teilen. */
 .neben-teil {
   white-space: nowrap;
+}
+
+/* Restposten ohne Beiträge: «Beiträge erfassen ›» zeigt das Ziel der Zeile. */
+.neben-ziel {
+  color: var(--hauptblau);
+  font-weight: 600;
 }
 
 /* Fehlerbox: ruhig, ohne Ausrufezeichen (Leitsatz 10). */

@@ -16,6 +16,9 @@ const {
   HEUTE,
   MONAT,
   MONAT_OHNE_POSTEN,
+  MONAT_REST,
+  MONAT_REST_OHNE_BEITRAEGE,
+  MONAT_FEHLBETRAG,
   ID,
   POSTEN,
   PERSONEN,
@@ -30,14 +33,15 @@ async function gefuellterSpeicher() {
   return speicher;
 }
 
-async function uebersicht(speicher, monat) {
+async function uebersicht(speicher, monat, { mitBeitrag = false } = {}) {
   const posten = await speicher.postenAlle();
   const ist = new Map();
   for (const p of posten) {
     const betrag = await speicher.istFinden(p.id, monat);
     if (betrag) ist.set(p.id, betrag);
   }
-  return monatsUebersicht(posten, ist, monat);
+  const beitrag = mitBeitrag ? gemeinsamerBeitrag(PERSONEN, monat) : null;
+  return monatsUebersicht(posten, ist, monat, { beitrag });
 }
 
 async function starteApp(t) {
@@ -63,7 +67,7 @@ test('Testdaten: Dezember 2026 zeigt alle geforderten Fälle, Übrig bleibt posi
   assert.ok(!zeilen.some((z) => z.posten.id === ID.versicherung));
 });
 
-test('Testdaten: Dezember 2025 hat keine Posten', async () => {
+test('Testdaten: September 2025 hat keine Posten', async () => {
   const { zeilen } = await uebersicht(await gefuellterSpeicher(), MONAT_OHNE_POSTEN);
   assert.equal(zeilen.length, 0);
 });
@@ -96,24 +100,50 @@ test('Testdaten: Alex und Sam zahlen ein, Sam mit geplanter Änderung', () => {
   assert.ok(sam.beitragsStaende.some((s) => s.abMonat > MONAT));
 });
 
-// Spec 005, Teil 2: genau ein Posten mit «Bekommt den Rest», erst nach dem
-// Bild-Monat (geplanter Wechsel in der Postenliste, Dezember wie bisher).
-test('Testdaten: Lebensmittel bekommt erst ab Februar 2027 den Rest', () => {
+// Spec 005: genau ein Posten mit «Bekommt den Rest». Im Bild-Monat
+// Dezember 2026 hat er einen festen Betrag (Dezember wie bisher), ab Februar
+// 2027 bekommt er den Rest (geplanter Wechsel in der Postenliste). Schon im
+// Herbst 2025 bekam er den Rest, als es noch keine Beiträge gab.
+test('Testdaten: Lebensmittel bekommt vor und nach dem Bild-Monat den Rest', async () => {
   const mitRest = POSTEN.filter((p) => p.sollStaende.some((s) => s.rest === true));
   assert.deepEqual(mitRest.map((p) => p.id), [ID.lebensmittel]);
-  const ersterRest = mitRest[0].sollStaende.find((s) => s.rest === true);
-  assert.equal(ersterRest.abMonat, '2027-02');
-  assert.equal(ersterRest.betrag, null);
+  for (const s of mitRest[0].sollStaende.filter((s) => s.rest === true)) assert.equal(s.betrag, null);
+
+  const speicher = await gefuellterSpeicher();
+  const lebensmittel = (u) => u.zeilen.find((z) => z.posten.id === ID.lebensmittel);
+  assert.equal(lebensmittel(await uebersicht(speicher, MONAT, { mitBeitrag: true })).rest, false);
+
+  const mitBeitrag = await uebersicht(speicher, MONAT_REST, { mitBeitrag: true });
+  assert.equal(lebensmittel(mitBeitrag).rest, true);
+  assert.ok(mitBeitrag.budget.rest.rappen > 0, 'Rest im Februar 2027');
+  assert.equal(mitBeitrag.budget.fehlbetrag, null);
+
+  assert.equal(gemeinsamerBeitrag(PERSONEN, MONAT_REST_OHNE_BEITRAEGE), null);
+  const ohne = await uebersicht(speicher, MONAT_REST_OHNE_BEITRAEGE, { mitBeitrag: true });
+  assert.equal(lebensmittel(ohne).rest, true);
+  assert.equal(lebensmittel(ohne).soll, null);
 });
 
-test('Ansichten: 18 eindeutige Ansichten, 4 Grössen nach Spec, 72 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 18);
+// Spec 005, Kriterium 5 und 13: ein Monat mit Fehlbetrag, im Kopf zugleich
+// «überschritten», Lebensmittel mit Soll CHF 0.00 und überschritten.
+test('Testdaten: Dezember 2027 hat einen Fehlbetrag und ist überschritten', async () => {
+  const u = await uebersicht(await gefuellterSpeicher(), MONAT_FEHLBETRAG, { mitBeitrag: true });
+  assert.ok(u.budget.fehlbetrag && u.budget.fehlbetrag.rappen > 0, 'Fehlbetrag');
+  assert.deepEqual(u.budget.rest, { rappen: 0, waehrung: 'CHF' });
+  assert.ok(u.summe.uebrig.rappen < 0, 'Summe Übrig negativ');
+  const lebensmittel = u.zeilen.find((z) => z.posten.id === ID.lebensmittel);
+  assert.deepEqual(lebensmittel.soll, { rappen: 0, waehrung: 'CHF' });
+  assert.equal(lebensmittel.ueberschritten, true);
+});
+
+test('Ansichten: 21 eindeutige Ansichten, 4 Grössen nach Spec, 84 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 21);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 72);
+  assert.equal(new Set(namen).size, 84);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });
