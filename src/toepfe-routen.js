@@ -1,7 +1,7 @@
 // Routen der Seite «Töpfe» (Spec 006), alle unter /toepfe.
 //
-// In diesem Teil: Liste, «Neuer Topf», Detailseite, «Topf bearbeiten» und
-// Bewegungen erfassen. Bewegungen löschen folgt in einem eigenen Teil.
+// Liste, «Neuer Topf», Detailseite, «Topf bearbeiten» sowie Bewegungen
+// erfassen und löschen.
 
 const express = require('express');
 const {
@@ -10,6 +10,7 @@ const {
   seiteNeuerTopf,
   seiteTopfBearbeiten,
   seiteBewegungNeu,
+  seiteBewegungLoeschen,
 } = require('./views/toepfe');
 const {
   waehlbarePosten,
@@ -18,6 +19,7 @@ const {
   topfAendern,
   bewegungEingabePruefen,
   neueBewegung,
+  bewegungLoeschbar,
 } = require('./toepfe-eingaben');
 const { topfZusammenfassung, letzterVerlauf, interneSchuld, BEWEGUNGSARTEN } = require('./toepfe');
 const { aktuellerMonat } = require('./monat');
@@ -177,6 +179,36 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);
     });
   }
+
+  // Topf und Bewegung zu einer Lösch-Adresse. null, wenn es den Topf oder
+  // die Bewegung nicht gibt oder die Bewegung zu einem anderen Topf gehört.
+  async function bewegungZumLoeschen(req) {
+    const topf = await speicher.topfFinden(req.params.id);
+    if (!topf) return null;
+    const bewegungen = await speicher.bewegungenZuTopf(topf.id);
+    const bewegung = bewegungen.find((b) => b.id === req.params.bewegungId);
+    if (!bewegung) return null;
+    return { topf, bewegung, loeschbar: bewegungLoeschbar(topf, bewegungen, bewegung.id) };
+  }
+
+  // Bestätigungsseite. Ein GET löscht nie etwas.
+  router.get('/:id/bewegungen/:bewegungId/loeschen', async (req, res, next) => {
+    const daten = await bewegungZumLoeschen(req);
+    if (!daten) return next();
+    res.type('html').send(seiteBewegungLoeschen(daten));
+  });
+
+  // Löschen ausführen und zur Detailseite. Wäre die interne Schuld danach
+  // negativ, wird nichts gelöscht (409) und die Seite erklärt, warum.
+  router.post('/:id/bewegungen/:bewegungId/loeschen', async (req, res, next) => {
+    const daten = await bewegungZumLoeschen(req);
+    if (!daten) return next();
+    if (!daten.loeschbar) {
+      return res.status(409).type('html').send(seiteBewegungLoeschen(daten));
+    }
+    await speicher.bewegungLoeschen(daten.bewegung.id);
+    res.redirect(303, `/toepfe/${encodeURIComponent(daten.topf.id)}`);
+  });
 
   return router;
 }

@@ -475,6 +475,16 @@ a.blaettern:hover {
   display: flex;
 }
 
+/* «Löschen ›» unter einer Bewegung (Detailseite eines Topfs): nur so breit
+   wie der Text, damit nicht die ganze Zeile antippbar ist. Der negative
+   Abstand unten hält die Trennlinie nah am Link, die Tippfläche bleibt
+   44 px hoch. */
+.link-bewegung {
+  align-self: flex-start;
+  font-size: 15px;
+  margin-bottom: -0.5rem;
+}
+
 /* Monatsansicht: Spaltenkopf, Balken und überschrittene Posten. */
 
 .spaltenkopf {

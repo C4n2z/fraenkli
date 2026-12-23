@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und dreiunddreissig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und sechsunddreissig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -133,6 +133,20 @@ const ANSICHTEN = [
     fokus: 'fehlerfeld',
     status: 400,
   },
+  // Bewegung löschen (Teil 4b): Ausgleich lässt sich löschen; die Entnahme
+  // nicht, weil schon ein Ausgleich erfasst ist (Kriterium 7). Dazu «Posten
+  // löschen?» für einen Posten mit Topf (Kriterium 17).
+  {
+    name: 'bewegung-loeschen',
+    pfad: `/toepfe/${ID.topfNotgroschen}/bewegungen/${ID.ausgleich}/loeschen`,
+    status: 200,
+  },
+  {
+    name: 'bewegung-loeschen-gesperrt',
+    pfad: `/toepfe/${ID.topfNotgroschen}/bewegungen/${ID.entnahme}/loeschen`,
+    status: 200,
+  },
+  { name: 'posten-loeschen-topf', pfad: `/budgetposten/${ID.rechtsschutz}/loeschen`, status: 200 },
   { name: 'nicht-gefunden', pfad: '/gibt-es-nicht', status: 404 },
   { name: 'tastatur-fokus', pfad: `/monat/${MONAT}`, fokus: 'postenzeile', status: 200 },
 ];

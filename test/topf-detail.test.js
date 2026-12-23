@@ -137,8 +137,13 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
     body,
     /<span class="posten-name">November 2026 · Entnahme<\/span> <span class="betrag">CHF 200.00<\/span><\/span>\s*<span class="posten-neben">Waschmaschine repariert<\/span>/,
   );
-  // Ein Ausgleich ohne Text hat keine Nebenzeile.
-  assert.match(body, /<span class="posten-name">Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF 50.00<\/span><\/span>\s*<\/span>/);
+  // Ein Ausgleich ohne Text hat keine Nebenzeile, nur den Link «Löschen ›»
+  // (Teil 4b).
+  assert.match(
+    body,
+    /<span class="posten-name">Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF 50.00<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/[^"]+\/loeschen">[^]*?<\/a>\s*<\/span>/,
+  );
+  assert.doesNotMatch(body, /Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF 50.00<\/span><\/span>\s*<span class="posten-neben">/);
   // Verlauf: neueste zuerst, ein negativer Stand ist rötlich.
   const dezember = body.indexOf('<span class="posten-name">Dezember 2026</span>');
   const november = body.indexOf('<span class="posten-name">November 2026</span>');

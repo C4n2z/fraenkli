@@ -80,7 +80,7 @@ test('Entnahme erfassen: Formular mit Erklärung, Monat ab Start und Pflicht-Beg
   assert.match(body, /aria-describedby="hilfe-text"/);
   assert.match(
     body,
-    /<p class="hilfe" id="hilfe-text">Wofür hast du das Geld gebraucht\? Das hilft euch später beim Zurückzahlen.<\/p>/,
+    /<p class="hilfe" id="hilfe-text">Wofür habt ihr das Geld gebraucht\? Das hilft euch später beim Zurückzahlen.<\/p>/,
   );
   assert.match(body, /<button class="knopf knopf-haupt" type="submit">Speichern<\/button>/);
   assert.match(body, /<a class="link-zurueck" href="\/toepfe\/t-k">Abbrechen<\/a>/);
