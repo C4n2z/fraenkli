@@ -59,6 +59,7 @@ const ID = {
   topfStrom: '00000000-0000-4000-8000-000000000022',
   topfNotgroschen: '00000000-0000-4000-8000-000000000023',
   topfVelo: '00000000-0000-4000-8000-000000000024',
+  topfZahnarzt: '00000000-0000-4000-8000-000000000025',
   entnahme: '00000000-0000-4000-8000-000000000031',
   ausgleich: '00000000-0000-4000-8000-000000000032',
   auszahlung: '00000000-0000-4000-8000-000000000033',
@@ -153,6 +154,7 @@ const PERSONEN = [
 // - Strom CHF -50.00 (Ende November CHF -135.00: Minus-Hinweis)
 // - Notgroschen CHF 950.00, Schuld CHF 150.00
 // - Neues Velo CHF 550.00 von CHF 2'000.00 (27 %)
+// - Zahnarzt startet erst im Februar 2027 (kein Stand, kein Verlauf)
 function topf(id, name, postenId, felder) {
   return { id, name, postenId, startschuld: CHF(0), startschuldText: '', zielbetrag: null, ...felder };
 }
@@ -168,6 +170,7 @@ const TOEPFE = [
     startbetrag: CHF(40000),
     zielbetrag: CHF(200000),
   }),
+  topf(ID.topfZahnarzt, 'Zahnarzt', ID.zahnarzt, { startMonat: '2027-02', startbetrag: CHF(5000) }),
 ];
 const bewegung = (id, topfId, monat, art, rappen, text) => ({ id, topfId, monat, art, betrag: CHF(rappen), text });
 const BEWEGUNGEN = [

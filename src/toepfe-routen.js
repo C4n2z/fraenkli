@@ -1,12 +1,12 @@
 // Routen der Seite «Töpfe» (Spec 006), alle unter /toepfe.
 //
-// In diesem Teil: Liste, «Neuer Topf» und «Topf bearbeiten». Detailseite
-// und Bewegungen folgen in eigenen Teilen.
+// In diesem Teil: Liste, «Neuer Topf», Detailseite und «Topf bearbeiten».
+// Bewegungen folgen in einem eigenen Teil.
 
 const express = require('express');
-const { seiteToepfe, seiteNeuerTopf, seiteTopfBearbeiten } = require('./views/toepfe');
+const { seiteToepfe, seiteTopf, seiteNeuerTopf, seiteTopfBearbeiten } = require('./views/toepfe');
 const { waehlbarePosten, topfEingabePruefen, neuerTopf, topfAendern } = require('./toepfe-eingaben');
-const { topfZusammenfassung } = require('./toepfe');
+const { topfZusammenfassung, letzterVerlauf } = require('./toepfe');
 const { aktuellerMonat } = require('./monat');
 
 // Nur diese Felder werden aus dem Formular übernommen.
@@ -33,16 +33,21 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
   const router = express.Router();
   const heute = () => aktuellerMonat(jetzt());
 
+  // Ein Topf mit Posten, Ist und Bewegungen.
+  async function topfDaten(topf) {
+    return {
+      topf,
+      posten: await speicher.postenFinden(topf.postenId),
+      ist: await speicher.istVerlauf(topf.postenId),
+      bewegungen: await speicher.bewegungenZuTopf(topf.id),
+    };
+  }
+
   // Alle Töpfe mit dem, was die Liste über sie zeigt (Stand Ende monat).
   async function toepfeLaden(monat) {
     const eintraege = [];
     for (const topf of await speicher.toepfeAlle()) {
-      const daten = {
-        topf,
-        posten: await speicher.postenFinden(topf.postenId),
-        ist: await speicher.istVerlauf(topf.postenId),
-        bewegungen: await speicher.bewegungenZuTopf(topf.id),
-      };
+      const daten = await topfDaten(topf);
       eintraege.push({ ...daten, zusammenfassung: topfZusammenfassung(daten, monat) });
     }
     return eintraege;
@@ -83,6 +88,21 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
   // Die folgenden Routen brauchen einen bestehenden Topf. Gibt es die ID
   // nicht, geht es mit next() weiter bis zur 404-Seite.
 
+  router.get('/:id', async (req, res, next) => {
+    const topf = await speicher.topfFinden(req.params.id);
+    if (!topf) return next();
+    const monat = heute();
+    const daten = await topfDaten(topf);
+    res.type('html').send(
+      seiteTopf({
+        ...daten,
+        zusammenfassung: topfZusammenfassung(daten, monat),
+        verlauf: letzterVerlauf(topf, daten.ist, daten.bewegungen, monat),
+        monat,
+      }),
+    );
+  });
+
   router.get('/:id/bearbeiten', async (req, res, next) => {
     const topf = await speicher.topfFinden(req.params.id);
     if (!topf) return next();
@@ -92,7 +112,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
 
   // Änderung speichern. Der Posten bleibt, auch wenn das Formular einen
   // anderen mitschickt. Bei Fehlern das Formular nochmals zeigen (400),
-  // sonst speichern und zur Liste.
+  // sonst speichern und zur Detailseite.
   router.post('/:id', express.urlencoded(formularGrenzen), async (req, res, next) => {
     const topf = await speicher.topfFinden(req.params.id);
     if (!topf) return next();
@@ -110,7 +130,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
         .send(seiteTopfBearbeiten({ topf, posten, eingabe, fehler, heute: heute() }));
     }
     await speicher.topfSpeichern(topfAendern(topf, werte));
-    res.redirect(303, '/toepfe');
+    res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);
   });
 
   return router;

@@ -1,4 +1,4 @@
-// Tests für «Topf bearbeiten» (Spec 006, Teil 3a). Jeder Test startet die
+// Tests für «Topf bearbeiten» (Spec 006, Teil 3). Jeder Test startet die
 // App mit einem frischen, leeren Speicher und dem festen Datum 10. Dezember
 // 2026. Die Nummern beziehen sich auf die
 // Akzeptanzkriterien der Spec. Alle Daten sind erfunden.
@@ -105,11 +105,14 @@ test('«Topf bearbeiten»: Felder vorbelegt, Posten als Text', async (t) => {
   assert.match(body, /name="zielbetrag"[^>]*value="3&#39;000.00"/);
   assert.match(body, /name="startschuld"[^>]*value="300.00"/);
   assert.match(body, /name="startschuldText"[^>]*value="Möbel vorgestreckt"/);
-  assert.match(body, /<a class="link-zurueck" href="\/toepfe">Abbrechen<\/a>/);
+  assert.match(body, /<a class="link-zurueck" href="\/toepfe\/t-k">Abbrechen<\/a>/);
+  // Beim Bearbeiten zählt der Betrag zu Beginn des Startmonats, nicht heute.
+  assert.match(body, /<p class="hilfe" id="hilfe-startbetrag">Was zu Beginn des Startmonats im Space lag.<\/p>/);
+  assert.doesNotMatch(body, /Was heute schon im Space liegt/);
   assert.match(body, /<a class="nav-link" href="\/toepfe" aria-current="page">/);
 });
 
-test('«Topf bearbeiten»: speichern führt zur Liste, der Posten bleibt', async (t) => {
+test('«Topf bearbeiten»: speichern führt zur Detailseite, der Posten bleibt', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
   await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { zielbetrag: CHF(300000) }));
   const res = await senden(baseUrl, '/toepfe/t-k', {
@@ -118,7 +121,7 @@ test('«Topf bearbeiten»: speichern führt zur Liste, der Posten bleibt', async
     postenId: URLAUB.id,
   });
   assert.equal(res.status, 303);
-  assert.equal(res.headers.get('location'), '/toepfe');
+  assert.equal(res.headers.get('location'), '/toepfe/t-k');
   const gespeichert = await speicher.topfFinden('t-k');
   assert.equal(gespeichert.name, 'Mietkaution');
   assert.equal(gespeichert.postenId, KAUTION.id);

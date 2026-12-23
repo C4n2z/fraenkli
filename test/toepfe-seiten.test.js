@@ -125,12 +125,12 @@ test('Liste: Art, Nebeninfo nach Art, Schuld, Minus-Hinweis, Summe und interne S
   // Kaution: negativer Stand rötlich, Reserve und Schuld, Minus-Hinweis
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-k\/bearbeiten">Kaution<\/a> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF 1&#39;200.00<\/span><\/span>\s*<span class="posten-neben">Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF 1&#39;200.00<\/span><\/span>\s*<span class="posten-neben">Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span>/,
   );
   // Rechtsschutz: Rechnung, «Bis März 2027 fehlen CHF 160.00»
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-r\/bearbeiten">Rechtsschutz<\/a> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span>&nbsp;· <span class="neben-teil">Bis März 2027 fehlen CHF 160.00<\/span><\/span>\s*<\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-r">Rechtsschutz<\/a> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span>&nbsp;· <span class="neben-teil">Bis März 2027 fehlen CHF 160.00<\/span><\/span>\s*<\/span>/,
   );
   // Urlaub: Sparziel mit Fortschritt
   assert.match(
@@ -161,7 +161,7 @@ test('Liste: Topf, der erst später startet, ohne Stand und nicht in der Summe',
   const { body } = await seite(baseUrl);
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-k\/bearbeiten">Kaution<\/a><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Startet im Februar 2027<\/span><\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Startet im Februar 2027<\/span><\/span>/,
   );
   assert.match(body, /<p class="kopf-zahl">CHF 0.00<\/p>/);
 });
