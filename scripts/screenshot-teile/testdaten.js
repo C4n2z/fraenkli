@@ -11,6 +11,8 @@
 //   (Strom alle 3 Monate, Zahnarzt alle 6 Monate, Rechtsschutz jährlich),
 //   dazu Rechtsschutz mit geplantem Wechsel auf monatlich ab April 2027
 // - langer Name mit einem langen Wort ohne Leerzeichen (Haftpflicht…)
+// - Spec 005: Alex und Sam zahlen aufs gemeinsame Konto ein, Sam mit
+//   geplanter Änderung ab April 2027
 // Die Summe «Übrig» im Dezember 2026 bleibt trotzdem positiv, damit die
 // Monatsansicht den normalen Kopf zeigt.
 //
@@ -36,6 +38,8 @@ const ID = {
   rechtsschutz: '00000000-0000-4000-8000-000000000008',
   strom: '00000000-0000-4000-8000-000000000009',
   zahnarzt: '00000000-0000-4000-8000-000000000010',
+  alex: '00000000-0000-4000-8000-000000000011',
+  sam: '00000000-0000-4000-8000-000000000012',
 };
 
 // Ein Soll-Stand (Spec 004). Ohne Angaben: monatlich ab Januar 2026.
@@ -88,10 +92,23 @@ const IST = [
   [ID.zahnarzt, 5000],
 ];
 
+// Personen mit Beiträgen (Spec 005). Gemeinsamer Beitrag im Dezember 2026:
+// CHF 5'000.00.
+const beitrag = (abMonat, rappen) => ({ abMonat, betrag: CHF(rappen) });
+const PERSONEN = [
+  { id: ID.alex, name: 'Alex', beitragsStaende: [beitrag('2026-01', 280000)] },
+  {
+    id: ID.sam,
+    name: 'Sam',
+    beitragsStaende: [beitrag('2026-01', 220000), beitrag('2027-04', 200000)],
+  },
+];
+
 // Füllt einen frischen Speicher (siehe src/repository/speicher.js).
 async function testdatenEinfuellen(speicher) {
   for (const p of POSTEN) await speicher.postenSpeichern(p);
   for (const [postenId, rappen] of IST) await speicher.istSetzen(postenId, MONAT, CHF(rappen));
+  for (const p of PERSONEN) await speicher.personSpeichern(p);
 }
 
-module.exports = { HEUTE, MONAT, MONAT_OHNE_POSTEN, ID, POSTEN, testdatenEinfuellen };
+module.exports = { HEUTE, MONAT, MONAT_OHNE_POSTEN, ID, POSTEN, PERSONEN, testdatenEinfuellen };
