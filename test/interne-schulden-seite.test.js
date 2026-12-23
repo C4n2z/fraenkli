@@ -84,7 +84,7 @@ async function beispielSpeichern(speicher) {
   await speicher.bewegungSpeichern(entnahme('kaution', 8000, KONTO));
 }
 
-test('Kriterium 4: Seite nach Schuldner gruppiert, alphabetisch, Summe stimmt', async (t) => {
+test('Seite «Interne Schulden» (Kriterium 1): nach Schuldner gruppiert, alphabetisch, Summe stimmt', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await beispielSpeichern(speicher);
   const { res, body } = await seite(baseUrl, '/toepfe/schulden');

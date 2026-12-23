@@ -247,8 +247,8 @@ test('verfuegbarAb: tiefster Stand ab dem Monat, passt zur Sperre', () => {
   assert.deepEqual(verfuegbarAb({ ...daten, ist: OHNE_IST, bewegungen: [] }, '2026-12', '2026-12'), CHF(30000));
 });
 
-// Spec 006b, Teil 4: Seite «Interne Schulden», Kriterium 4.
-test('Kriterium 4: Schulden nach Schuldner über alle Töpfe, mit Summe', () => {
+// Spec 006b, Teil 4: Seite «Interne Schulden» (Kriterium 1, Abschnitt «Seite «Interne Schulden»»).
+test('Interne Schulden (Kriterium 1): nach Schuldner über alle Töpfe, mit Summe', () => {
   const kaution = topf('kaution', { startschuld: CHF(5000), startschuldText: 'Bremsen', startschuldner: AN_AUTO });
   const notgroschen = topf('notgroschen');
   const eintraege = [
