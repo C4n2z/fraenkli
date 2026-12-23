@@ -58,17 +58,17 @@ test('Kriterium 1: Liste mit Beiträgen, geplanter Änderung und Summe CHF 5\'00
   // Alphabetisch, Name ist Link zum Bearbeiten, Beitrag rechts
   assert.match(
     body,
-    /<span class="kreis" aria-hidden="true">A<\/span>[\s\S]*<a class="posten-name posten-link" href="\/beitraege\/alex-1\/bearbeiten">Alex<\/a> <span class="betrag">CHF 2&#39;800.00<\/span>/,
+    /<span class="kreis" aria-hidden="true">A<\/span>[\s\S]*<a class="posten-name posten-link" href="\/beitraege\/alex-1\/bearbeiten">Alex<\/a> <span class="betrag">CHF\u00a02&#39;800.00<\/span>/,
   );
   assert.match(
     body,
-    /href="\/beitraege\/sam-1\/bearbeiten">Sam<\/a> <span class="betrag">CHF 2&#39;200.00<\/span><\/span>\s*<span class="posten-neben">Ab April 2027: CHF 2&#39;000.00<\/span>/,
+    /href="\/beitraege\/sam-1\/bearbeiten">Sam<\/a> <span class="betrag">CHF\u00a02&#39;200.00<\/span><\/span>\s*<span class="posten-neben">Ab April 2027: CHF\u00a02&#39;000.00<\/span>/,
   );
   assert.ok(body.indexOf('>Alex<') < body.indexOf('>Sam<'));
   // Summe nach der Liste
   assert.match(
     body,
-    /<\/ul>\s*<p class="summenzeile"><span>Gemeinsamer Beitrag<\/span> <span class="betrag">CHF 5&#39;000.00<\/span><\/p>/,
+    /<\/ul>\s*<p class="summenzeile"><span>Gemeinsamer Beitrag<\/span> <span class="betrag">CHF\u00a05&#39;000.00<\/span><\/p>/,
   );
   assert.doesNotMatch(body, /Noch keine Personen/);
 });
@@ -84,9 +84,9 @@ test('Person, die erst später startet: kein Betrag rechts, «Startet im …», 
   const { body } = await seite(baseUrl);
   assert.match(
     body,
-    /href="\/beitraege\/sam-1\/bearbeiten">Sam<\/a><\/span>\s*<span class="posten-neben">Startet im Februar 2027: CHF 1&#39;000.00<\/span>\s*<span class="posten-neben">Ab Juni 2027: CHF 1&#39;500.00<\/span>/,
+    /href="\/beitraege\/sam-1\/bearbeiten">Sam<\/a><\/span>\s*<span class="posten-neben">Startet im Februar 2027: CHF\u00a01&#39;000.00<\/span>\s*<span class="posten-neben">Ab Juni 2027: CHF\u00a01&#39;500.00<\/span>/,
   );
-  assert.match(body, /Gemeinsamer Beitrag<\/span> <span class="betrag">CHF 2&#39;800.00</);
+  assert.match(body, /Gemeinsamer Beitrag<\/span> <span class="betrag">CHF\u00a02&#39;800.00</);
 });
 
 test('Zahlt im Monat niemand ein, entfällt die Summenzeile', async (t) => {
@@ -101,8 +101,8 @@ test('Zahlen alle CHF 0.00 ein, zeigt die Summe CHF 0.00', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.personSpeichern({ ...ALEX, beitragsStaende: [stand('2026-12', 0)] });
   const { body } = await seite(baseUrl);
-  assert.match(body, /Alex<\/a> <span class="betrag">CHF 0.00<\/span>/);
-  assert.match(body, /Gemeinsamer Beitrag<\/span> <span class="betrag">CHF 0.00</);
+  assert.match(body, /Alex<\/a> <span class="betrag">CHF\u00a00.00<\/span>/);
+  assert.match(body, /Gemeinsamer Beitrag<\/span> <span class="betrag">CHF\u00a00.00</);
 });
 
 test('Kriterium 11: Name mit Script erscheint als Text, ID wird kodiert und escaped', async (t) => {

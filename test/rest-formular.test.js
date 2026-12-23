@@ -190,9 +190,9 @@ test('Kriterium 9: fest bis Januar 2027, ab Februar 2027 «Bekommt den Rest»', 
   ]);
 
   const januar = await text(baseUrl, '/monat/2027-01/ist');
-  assert.match(januar, /Geplant: CHF 900\.00</);
+  assert.match(januar, /Geplant: CHF\u00a0900\.00</);
   const februar = await text(baseUrl, '/monat/2027-02/ist');
-  assert.match(februar, /Geplant: CHF 3&#39;000\.00 \(Rest\)/);
+  assert.match(februar, /Geplant: CHF\u00a03&#39;000\.00 \(Rest\)/);
 });
 
 test('Wechsel weg vom Rest: ab Juni 2027 wieder ein fester Betrag', async (t) => {

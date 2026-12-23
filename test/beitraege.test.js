@@ -141,7 +141,7 @@ test('Betrag: gleiche Formate wie beim Soll, 0 erlaubt, Grenzen mit Meldung', ()
   assert.equal(pruefen('').fehler.betrag, 'Bitte einen Betrag eingeben.');
   assert.equal(pruefen('abc').fehler.betrag, "Bitte einen Betrag wie 1'250.50 eingeben.");
   assert.equal(pruefen('-5').fehler.betrag, 'Bitte einen Betrag ohne Minuszeichen eingeben.');
-  assert.equal(pruefen('1000000.01').fehler.betrag, "Bitte höchstens CHF 1'000'000.00 eingeben.");
+  assert.equal(pruefen('1000000.01').fehler.betrag, "Bitte höchstens CHF\u00a01'000'000.00 eingeben.");
   assert.equal(pruefen(['1', '2']).fehler.betrag, "Bitte einen Betrag wie 1'250.50 eingeben.");
 });
 

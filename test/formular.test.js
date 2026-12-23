@@ -51,3 +51,11 @@ test('monatsOptionen mit abMonat: erst ab diesem Monat wählbar', () => {
 test('betragFuerEingabe: ohne Währung', () => {
   assert.equal(betragFuerEingabe({ rappen: 150000, waehrung: 'CHF' }), "1'500.00");
 });
+
+test('betragFuerEingabe: kein Leerzeichen, auch kein geschütztes, vor der Zahl', () => {
+  // Das Feld muss sich so wieder einlesen lassen, wie es angezeigt wird.
+  for (const rappen of [0, 5, 150000, -4500]) {
+    const wert = betragFuerEingabe({ rappen, waehrung: 'CHF' });
+    assert.equal(/[\s ]/.test(wert), false, wert);
+  }
+});

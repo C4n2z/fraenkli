@@ -75,7 +75,7 @@ test('Kriterium 2: «Im Topf» und «Bis März 2027 fehlen» unter dem Feld', as
   const rs = feldZeile(await seite(baseUrl, '/monat/2026-12/ist'), 'p-rs');
   assert.ok(
     rs.includes(
-      `<p class="hilfe" id="hilfe-topf-p-rs">${TEIL('Im Topf: CHF 0.00')}&nbsp;· ${TEIL('Bis März 2027 fehlen CHF 160.00')}</p>`,
+      `<p class="hilfe" id="hilfe-topf-p-rs">${TEIL('Im Topf: CHF\u00a00.00')}&nbsp;· ${TEIL('Bis März 2027 fehlen CHF\u00a0160.00')}</p>`,
     ),
     rs,
   );
@@ -89,10 +89,10 @@ test('Stand zählt das gespeicherte Ist; reicht es, steht nur «Im Topf»', asyn
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.istSetzen('p-rs', '2026-12', CHF(20000));
   const body = await seite(baseUrl, '/monat/2026-12/ist');
-  assert.ok(feldZeile(body, 'p-rs').includes(`${TEIL('Im Topf: CHF 200.00')}</p>`));
+  assert.ok(feldZeile(body, 'p-rs').includes(`${TEIL('Im Topf: CHF\u00a0200.00')}</p>`));
   assert.doesNotMatch(feldZeile(body, 'p-rs'), /fehlen|Reicht bis/);
   // Reserve: nur der Stand.
-  assert.ok(feldZeile(body, 'p-n').includes(`<p class="hilfe" id="hilfe-topf-p-n">${TEIL('Im Topf: CHF 950.00')}</p>`));
+  assert.ok(feldZeile(body, 'p-n').includes(`<p class="hilfe" id="hilfe-topf-p-n">${TEIL('Im Topf: CHF\u00a0950.00')}</p>`));
 });
 
 test('Nach der Auszahlung im März: «Rechnung März 2027 bezahlt»', async (t) => {

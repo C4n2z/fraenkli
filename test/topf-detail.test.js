@@ -71,10 +71,10 @@ test('Detailseite Rechnung: Kopf mit Art, Posten, Stand, «fehlen» und Vorschla
   assert.match(body, /<title>Rechtsschutz – Fränkli<\/title>/);
   assert.match(body, /<h1>Rechtsschutz<\/h1>/);
   assert.match(body, /<span class="neben-teil">Rechnung<\/span>&nbsp;· <span class="neben-teil">Posten «Rechtsschutz»<\/span>/);
-  assert.match(body, /<p class="kopf-zahl-titel">Stand Ende Dezember 2026<\/p>\s*<p class="kopf-zahl">CHF 0.00<\/p>/);
+  assert.match(body, /<p class="kopf-zahl-titel">Stand Ende Dezember 2026<\/p>\s*<p class="kopf-zahl">CHF\u00a00.00<\/p>/);
   assert.match(
     body,
-    /<p class="kopf-hinweis">Bis März 2027 fehlen CHF 160.00. Zum Beispiel in den nächsten 4 Monaten je CHF 40.00 mehr einzahlen.<\/p>/,
+    /<p class="kopf-hinweis">Bis März 2027 fehlen CHF\u00a0160.00. Zum Beispiel in den nächsten 4 Monaten je CHF\u00a040.00 mehr einzahlen.<\/p>/,
   );
   // Hauptaktion «Auszahlung erfassen» (006-4a); die übrigen Aktionen treten
   // als Links zurück. Ohne Schuld kein «Ausgleich erfassen». «Töpfe» ist aktiv.
@@ -92,7 +92,7 @@ test('Detailseite Rechnung: Kopf mit Art, Posten, Stand, «fehlen» und Vorschla
   assert.doesNotMatch(body, /<h2 class="zwischentitel">Bewegungen<\/h2>/);
   assert.match(
     body,
-    /<span class="posten-name">Dezember 2026<\/span> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil"><span aria-hidden="true">Einzahlung –<\/span><span class="nur-vorlesen">keine Einzahlung eingetragen<\/span><\/span><\/span>/,
+    /<span class="posten-name">Dezember 2026<\/span> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a00.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil"><span aria-hidden="true">Einzahlung –<\/span><span class="nur-vorlesen">keine Einzahlung eingetragen<\/span><\/span><\/span>/,
   );
 });
 
@@ -106,8 +106,8 @@ test('Detailseite: «Reicht bis» (Kriterium 3) und Sparziel-Fortschritt (Kriter
   assert.match((await seite(baseUrl, '/toepfe/t-r')).body, /<p class="kopf-hinweis">Reicht bis März 2027<\/p>/);
   const { body } = await seite(baseUrl, '/toepfe/t-u');
   assert.match(body, /<span class="neben-teil">Sparziel<\/span>/);
-  assert.match(body, /<p class="kopf-hinweis">CHF 1&#39;000.00 von CHF 3&#39;000.00 \(33 %\)<\/p>/);
-  assert.match(body, /<span class="neben-teil">Einzahlung CHF 200.00<\/span>/);
+  assert.match(body, /<p class="kopf-hinweis">CHF\u00a01&#39;000.00 von CHF\u00a03&#39;000.00 \(33 %\)<\/p>/);
+  assert.match(body, /<span class="neben-teil">Einzahlung CHF\u00a0200.00<\/span>/);
 });
 
 test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kriterien 5, 13)', async (t) => {
@@ -124,32 +124,32 @@ test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kr
   await speicher.bewegungSpeichern(bewegung('b2', '2026-12', 'ausgleich', 5000));
   const { body } = await seite(baseUrl, '/toepfe/t-k');
   // Stand Ende November CHF -100.00, Ende Dezember CHF -50.00.
-  assert.match(body, /<p class="kopf-zahl">CHF -50.00<\/p>/);
+  assert.match(body, /<p class="kopf-zahl">CHF\u00a0-50.00<\/p>/);
   assert.match(body, /<p class="kopf-hinweis">Ende November 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/p>/);
   // Mit offener Schuld gibt es «Ausgleich erfassen».
   assert.match(body, /<a class="link-neben" href="\/toepfe\/t-k\/ausgleich\/neu">Ausgleich erfassen<span aria-hidden="true">›<\/span><\/a>/);
-  assert.match(body, /<p class="summenzeile"><span>Interne Schuld<\/span> <span class="betrag">CHF 450.00<\/span><\/p>/);
+  assert.match(body, /<p class="summenzeile"><span>Interne Schuld<\/span> <span class="betrag">CHF\u00a0450.00<\/span><\/p>/);
   assert.match(
     body,
-    /<span class="posten-name">Schon offen beim Start<\/span> <span class="betrag">CHF 300.00<\/span><\/span>\s*<span class="posten-neben">Möbel vorgestreckt<\/span>/,
+    /<span class="posten-name">Schon offen beim Start<\/span> <span class="betrag">CHF\u00a0300.00<\/span><\/span>\s*<span class="posten-neben">Möbel vorgestreckt<\/span>/,
   );
   assert.match(
     body,
-    /<span class="posten-name">November 2026 · Entnahme<\/span> <span class="betrag">CHF 200.00<\/span><\/span>\s*<span class="posten-neben">Waschmaschine repariert<\/span>/,
+    /<span class="posten-name">November 2026 · Entnahme<\/span> <span class="betrag">CHF\u00a0200.00<\/span><\/span>\s*<span class="posten-neben">Waschmaschine repariert<\/span>/,
   );
   // Ein Ausgleich ohne Text hat keine Nebenzeile, nur den Link «Löschen ›»
   // (Teil 4b).
   assert.match(
     body,
-    /<span class="posten-name">Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF 50.00<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/[^"]+\/loeschen">[^]*?<\/a>\s*<\/span>/,
+    /<span class="posten-name">Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<a class="link-neben link-bewegung" href="\/toepfe\/t-k\/bewegungen\/[^"]+\/loeschen">[^]*?<\/a>\s*<\/span>/,
   );
-  assert.doesNotMatch(body, /Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF 50.00<\/span><\/span>\s*<span class="posten-neben">/);
+  assert.doesNotMatch(body, /Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF\u00a050.00<\/span><\/span>\s*<span class="posten-neben">/);
   // Verlauf: neueste zuerst, ein negativer Stand ist rötlich.
   const dezember = body.indexOf('<span class="posten-name">Dezember 2026</span>');
   const november = body.indexOf('<span class="posten-name">November 2026</span>');
   assert.ok(dezember > 0 && november > dezember);
-  assert.match(body, /<span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -100.00<\/span>/);
-  assert.match(body, /Einzahlung –<\/span><span class="nur-vorlesen">keine Einzahlung eingetragen<\/span><\/span>&nbsp;· <span class="neben-teil">Entnahme CHF 200.00<\/span>/);
+  assert.match(body, /<span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a0-100.00<\/span>/);
+  assert.match(body, /Einzahlung –<\/span><span class="nur-vorlesen">keine Einzahlung eingetragen<\/span><\/span>&nbsp;· <span class="neben-teil">Entnahme CHF\u00a0200.00<\/span>/);
 });
 
 test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate', async (t) => {

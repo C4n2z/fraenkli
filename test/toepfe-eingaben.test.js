@@ -190,7 +190,7 @@ test('Topf bearbeiten: Die Schuld darf nicht negativ werden', () => {
       { andere: [mitSchuld], topf: mitSchuld, bewegungen },
     ).fehler.startschuld;
   // Ausgleich 150 − Entnahme 50: Von der Startschuld sind 100 zurückgezahlt.
-  assert.equal(pruefen('99.99'), 'So wäre die Schuld negativ: Es sind schon CHF 100.00 zurückgezahlt.');
+  assert.equal(pruefen('99.99'), 'So wäre die Schuld negativ: Es sind schon CHF\u00a0100.00 zurückgezahlt.');
   assert.equal(pruefen('100'), undefined);
 });
 
@@ -228,7 +228,7 @@ test('Bewegung: Betrag grösser als 0, höchstens CHF 1\'000\'000.00; Monat ab S
   const pruefen = (eingabe) =>
     bewegungEingabePruefen('auszahlung', { monat: '2027-03', betrag: '240', ...eingabe }, { topf: topf() }).fehler;
   assert.equal(pruefen({ betrag: '0' }).betrag, 'Bitte einen Betrag grösser als 0 eingeben.');
-  assert.equal(pruefen({ betrag: '1000000.01' }).betrag, "Bitte höchstens CHF 1'000'000.00 eingeben.");
+  assert.equal(pruefen({ betrag: '1000000.01' }).betrag, "Bitte höchstens CHF\u00a01'000'000.00 eingeben.");
   assert.equal(pruefen({ monat: '2026-11' }).monat, 'Bitte einen Monat ab Dezember 2026 wählen.');
   assert.equal(pruefen({ monat: 'heute' }).monat, 'Bitte einen gültigen Monat wählen.');
   assert.deepEqual(pruefen({ monat: '2026-12' }), {});
@@ -241,7 +241,7 @@ test('Bewegung: Ausgleich höchstens so gross wie die offene Schuld (Kriterium 1
   ];
   const pruefen = (betrag) =>
     bewegungEingabePruefen('ausgleich', { monat: '2027-06', betrag }, { topf: topf(), bewegungen }).fehler.betrag;
-  assert.equal(pruefen('200'), 'Offen sind nur CHF 150.00.');
+  assert.equal(pruefen('200'), 'Offen sind nur CHF\u00a0150.00.');
   assert.equal(pruefen('150'), undefined);
 });
 

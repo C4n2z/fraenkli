@@ -101,7 +101,7 @@ test('Bewegung löschen: Bestätigung, erst POST löscht, Stand stimmt danach (K
   assert.match(body, /<h1>Bewegung löschen\?<\/h1>\s*<p class="kopf-nebeninfo">Kaution<\/p>/);
   assert.match(
     body,
-    /<p>Ausgleich Mai 2027 über <span class="neben-teil">CHF 50.00<\/span> wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.<\/p>/,
+    /<p>Ausgleich Mai 2027 über <span class="neben-teil">CHF\u00a050.00<\/span> wird gelöscht. Der Stand wird neu berechnet. Das lässt sich nicht rückgängig machen.<\/p>/,
   );
   assert.match(
     body,
@@ -113,8 +113,8 @@ test('Bewegung löschen: Bestätigung, erst POST löscht, Stand stimmt danach (K
   assert.ok(await speicher.bewegungFinden('b-aus'));
 
   const vorher = (await seite(baseUrl, '/toepfe/t-k')).body;
-  assert.equal(standIm(vorher), 'CHF 860.00');
-  assert.equal(schuldIm(vorher), 'CHF 150.00');
+  assert.equal(standIm(vorher), 'CHF\u00a0860.00');
+  assert.equal(schuldIm(vorher), 'CHF\u00a0150.00');
 
   const loeschen = await absenden(baseUrl, '/toepfe/t-k/bewegungen/b-aus/loeschen');
   assert.equal(loeschen.res.status, 303);
@@ -124,15 +124,15 @@ test('Bewegung löschen: Bestätigung, erst POST löscht, Stand stimmt danach (K
   assert.ok(await speicher.bewegungFinden('b-ent'));
 
   const nachher = (await seite(baseUrl, '/toepfe/t-k')).body;
-  assert.equal(standIm(nachher), 'CHF 810.00');
-  assert.equal(schuldIm(nachher), 'CHF 200.00');
+  assert.equal(standIm(nachher), 'CHF\u00a0810.00');
+  assert.equal(schuldIm(nachher), 'CHF\u00a0200.00');
 });
 
 test('Entnahme mit Ausgleich: kein Löschknopf, POST löscht nichts (Kriterium 7)', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
   const { res, body } = await seite(baseUrl, '/toepfe/t-k/bewegungen/b-ent/loeschen');
   assert.equal(res.status, 200);
-  assert.match(body, /<p class="nebentext">Entnahme April 2027 über <span class="neben-teil">CHF 200.00<\/span>.<\/p>/);
+  assert.match(body, /<p class="nebentext">Entnahme April 2027 über <span class="neben-teil">CHF\u00a0200.00<\/span>.<\/p>/);
   assert.match(body, /<p>Zuerst den Ausgleich löschen, sonst wäre die Schuld negativ.<\/p>/);
   assert.match(body, /<a class="knopf knopf-haupt" href="\/toepfe\/t-k">Zurück zum Topf<\/a>/);
   assert.doesNotMatch(body, /knopf-loeschen/);

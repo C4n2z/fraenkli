@@ -144,22 +144,22 @@ test('Kriterium 5: Ist über dem Soll zeigt CHF -45.00 und markiert ruhig; Novem
 
   const dezember = zeile(await seite(baseUrl, '2026-12'), 'Lebensmittel');
   assert.match(dezember, /<li class="posten posten-ueberschritten">/);
-  assert.match(dezember, /<span class="betrag"><span class="nur-vorlesen">Übrig: <\/span>CHF -45.00<\/span>/);
-  assert.match(dezember, /CHF 645.00 von CHF 600.00 · überschritten/);
+  assert.match(dezember, /<span class="betrag"><span class="nur-vorlesen">Übrig: <\/span>CHF\u00a0-45.00<\/span>/);
+  assert.match(dezember, /CHF\u00a0645.00 von CHF\u00a0600.00 · überschritten/);
   assert.match(dezember, /<rect class="balken-voll" width="100%"/);
   assert.doesNotMatch(dezember, /!/);
 
   const november = zeile(await seite(baseUrl, '2026-11'), 'Lebensmittel');
   assert.match(november, /<li class="posten">/);
-  assert.match(november, /Übrig: <\/span>CHF 600.00<\/span>/);
+  assert.match(november, /Übrig: <\/span>CHF\u00a0600.00<\/span>/);
 });
 
 test('Ohne Ist steht «–», Übrig ist das Soll und der Balken ist leer', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.postenSpeichern(posten('m', 'Miete', { sollStaende: [stand('2026-12', 150000)] }));
   const z = zeile(await seite(baseUrl, '2026-12'), 'Miete');
-  assert.match(z, /Übrig: <\/span>CHF 1&#39;500.00<\/span>/);
-  assert.match(z, /<span aria-hidden="true">–<\/span><span class="nur-vorlesen">noch nichts eingetragen<\/span> von CHF 1&#39;500.00/);
+  assert.match(z, /Übrig: <\/span>CHF\u00a01&#39;500.00<\/span>/);
+  assert.match(z, /<span aria-hidden="true">–<\/span><span class="nur-vorlesen">noch nichts eingetragen<\/span> von CHF\u00a01&#39;500.00/);
   assert.match(z, /<rect class="balken-voll" width="0%"/);
 });
 
@@ -182,9 +182,9 @@ test('Kriterium 6 und 13: Summen im Kopf stimmen und sind im Format CHF 1\'250.5
 
   const body = await seite(baseUrl, '2026-12');
   // Soll 600 + 1500 + 25.50 = 2125.50; Ist 645 + 25.50 = 670.50; Übrig 1455.00
-  assert.match(body, /<p class="kopf-zahl">CHF 1&#39;455.00<\/p>/);
-  assert.match(body, /<span class="kachel-titel">Geplant<\/span>\s*<span class="kachel-betrag">CHF 2&#39;125.50<\/span>/);
-  assert.match(body, /<span class="kachel-titel">Ausgegeben<\/span>\s*<span class="kachel-betrag">CHF 670.50<\/span>/);
+  assert.match(body, /<p class="kopf-zahl">CHF\u00a01&#39;455.00<\/p>/);
+  assert.match(body, /<span class="kachel-titel">Geplant<\/span>\s*<span class="kachel-betrag">CHF\u00a02&#39;125.50<\/span>/);
+  assert.match(body, /<span class="kachel-titel">Ausgegeben<\/span>\s*<span class="kachel-betrag">CHF\u00a0670.50<\/span>/);
   assert.doesNotMatch(body, /kopf-hinweis/);
 });
 
@@ -193,7 +193,7 @@ test('Monat insgesamt überschritten: Minus und ruhiger Hinweis unter der grosse
   await speicher.postenSpeichern(posten('l', 'Lebensmittel'));
   await speicher.istSetzen('l', '2026-12', CHF(64500));
   const body = await seite(baseUrl, '2026-12');
-  assert.match(body, /<p class="kopf-zahl">CHF -45.00<\/p>\s*<p class="kopf-hinweis">überschritten<\/p>/);
+  assert.match(body, /<p class="kopf-zahl">CHF\u00a0-45.00<\/p>\s*<p class="kopf-hinweis">überschritten<\/p>/);
 });
 
 test('Kriterium 14: geändertes Soll erscheint erst ab April 2027', async (t) => {
@@ -207,10 +207,10 @@ test('Kriterium 14: geändertes Soll erscheint erst ab April 2027', async (t) =>
     }),
   );
   for (const monat of ['2026-12', '2027-01', '2027-03']) {
-    assert.match(zeile(await seite(baseUrl, monat), 'Miete'), /von CHF 1&#39;500.00/, monat);
+    assert.match(zeile(await seite(baseUrl, monat), 'Miete'), /von CHF\u00a01&#39;500.00/, monat);
   }
   for (const monat of ['2027-04', '2027-12']) {
-    assert.match(zeile(await seite(baseUrl, monat), 'Miete'), /von CHF 1&#39;600.00/, monat);
+    assert.match(zeile(await seite(baseUrl, monat), 'Miete'), /von CHF\u00a01&#39;600.00/, monat);
   }
 });
 
@@ -227,7 +227,7 @@ test('Leerer Monat: Hauptknopf «Neuer Budgetposten», Hinweis und Summen CHF 0.
   const body = await seite(baseUrl, '2026-12');
   assert.match(body, /<a class="knopf knopf-haupt" href="\/budgetposten\/neu">/);
   assert.match(body, /In diesem Monat gibt es keine Budgetposten./);
-  assert.match(body, /<p class="kopf-zahl">CHF 0.00<\/p>/);
+  assert.match(body, /<p class="kopf-zahl">CHF\u00a00.00<\/p>/);
   assert.doesNotMatch(body, /spaltenkopf/);
 });
 
@@ -274,21 +274,21 @@ test('Spec 004, Kriterium 1: Nebeninfo «fällig im …» und im Fälligkeitsmon
     posten('r', 'Rechtsschutz', { sollStaende: [stand('2027-01', 24000, RECHTSSCHUTZ_JAEHRLICH)] }),
   );
   const januar = zeile(await seite(baseUrl, '2027-01'), 'Rechtsschutz');
-  assert.match(januar, /von CHF 20.00/);
+  assert.match(januar, /von CHF\u00a020.00/);
   assert.deepEqual(nebenzeilen(januar), [
-    '– von CHF 20.00',
-    'CHF 240.00 jährlich · fällig im März 2027',
+    '– von CHF\u00a020.00',
+    'CHF\u00a0240.00 jährlich · fällig im März 2027',
   ]);
   // Jeder Teil bleibt ganz; Screenreader hören, worum es geht.
   assert.match(
     januar,
-    /<span class="posten-neben"><span class="nur-vorlesen">Rechnung: <\/span><span class="neben-teil">CHF 240.00 jährlich<\/span>&nbsp;· <span class="neben-teil">fällig im März 2027<\/span><\/span>/,
+    /<span class="posten-neben"><span class="nur-vorlesen">Rechnung: <\/span><span class="neben-teil">CHF\u00a0240.00 jährlich<\/span>&nbsp;· <span class="neben-teil">fällig im März 2027<\/span><\/span>/,
   );
 
   const maerz = zeile(await seite(baseUrl, '2027-03'), 'Rechtsschutz');
-  assert.equal(nebenzeilen(maerz)[1], 'CHF 240.00 jährlich · Rechnung diesen Monat fällig');
+  assert.equal(nebenzeilen(maerz)[1], 'CHF\u00a0240.00 jährlich · Rechnung diesen Monat fällig');
   const april = zeile(await seite(baseUrl, '2027-04'), 'Rechtsschutz');
-  assert.equal(nebenzeilen(april)[1], 'CHF 240.00 jährlich · fällig im März 2028');
+  assert.equal(nebenzeilen(april)[1], 'CHF\u00a0240.00 jährlich · fällig im März 2028');
 });
 
 test('Spec 004, Kriterium 2: ohne Ansparen nur im März, mit vollem Betrag und Nebeninfo', async (t) => {
@@ -300,8 +300,8 @@ test('Spec 004, Kriterium 2: ohne Ansparen nur im März, mit vollem Betrag und N
   );
   assert.deepEqual(namen(await seite(baseUrl, '2027-02')), []);
   const maerz = zeile(await seite(baseUrl, '2027-03'), 'Rechtsschutz');
-  assert.match(maerz, /von CHF 240.00/);
-  assert.equal(nebenzeilen(maerz)[1], 'CHF 240.00 jährlich · Rechnung diesen Monat fällig');
+  assert.match(maerz, /von CHF\u00a0240.00/);
+  assert.equal(nebenzeilen(maerz)[1], 'CHF\u00a0240.00 jährlich · Rechnung diesen Monat fällig');
 });
 
 test('Spec 004, Kriterium 3: alle 3 Monate mit Anteil CHF 85.00', async (t) => {
@@ -312,8 +312,8 @@ test('Spec 004, Kriterium 3: alle 3 Monate mit Anteil CHF 85.00', async (t) => {
     }),
   );
   const maerz = zeile(await seite(baseUrl, '2027-03'), 'Strom');
-  assert.match(maerz, /von CHF 85.00/);
-  assert.equal(nebenzeilen(maerz)[1], 'CHF 255.00 alle 3 Monate · fällig im Mai 2027');
+  assert.match(maerz, /von CHF\u00a085.00/);
+  assert.equal(nebenzeilen(maerz)[1], 'CHF\u00a0255.00 alle 3 Monate · fällig im Mai 2027');
 });
 
 test('Spec 004, Kriterium 5 und 7: monatliche Posten ohne Nebeninfo, auch nach einem Wechsel', async (t) => {
@@ -327,9 +327,9 @@ test('Spec 004, Kriterium 5 und 7: monatliche Posten ohne Nebeninfo, auch nach e
   assert.equal(nebenzeilen(zeile(await seite(baseUrl, '2026-12'), 'Miete')).length, 1);
 
   const maerz = zeile(await seite(baseUrl, '2027-03'), 'Rechtsschutz');
-  assert.equal(nebenzeilen(maerz)[1], 'CHF 240.00 jährlich · Rechnung diesen Monat fällig');
+  assert.equal(nebenzeilen(maerz)[1], 'CHF\u00a0240.00 jährlich · Rechnung diesen Monat fällig');
   const april = zeile(await seite(baseUrl, '2027-04'), 'Rechtsschutz');
-  assert.match(april, /von CHF 20.00/);
+  assert.match(april, /von CHF\u00a020.00/);
   assert.equal(nebenzeilen(april).length, 1);
   assert.doesNotMatch(april, /fällig|Rechnung/);
 });

@@ -141,8 +141,8 @@ test('Kriterium 14: Soll ab April 2027 auf CHF 1600.00 ändern', async (t) => {
   assert.deepEqual(monatsSoll(miete, '2027-04'), CHF(160000));
 
   const liste = await (await fetch(`${baseUrl}/budgetposten`)).text();
-  assert.match(liste, /<span class="betrag">CHF 1&#39;500.00<\/span>/);
-  assert.match(liste, /Ab April 2027: CHF 1&#39;600.00/);
+  assert.match(liste, /<span class="betrag">CHF\u00a01&#39;500.00<\/span>/);
+  assert.match(liste, /Ab April 2027: CHF\u00a01&#39;600.00/);
 
   // Das Formular zeigt die geplante Änderung als Hinweis bei «Gilt ab»
   // (Spec 004: sie betrifft alle vier Werte, nicht nur den Betrag).
@@ -150,7 +150,7 @@ test('Kriterium 14: Soll ab April 2027 auf CHF 1600.00 ändern', async (t) => {
   assert.match(formular, /id="feld-abMonat" name="abMonat" aria-describedby="hilfe-abMonat hilfe-geplant"/);
   assert.match(
     formular,
-    /<p class="hilfe" id="hilfe-geplant">Schon geplant: ab April 2027 CHF 1&#39;600.00 monatlich. Diese Änderung bleibt bestehen.<\/p>/,
+    /<p class="hilfe" id="hilfe-geplant">Schon geplant: ab April 2027 CHF\u00a01&#39;600.00 monatlich. Diese Änderung bleibt bestehen.<\/p>/,
   );
 });
 
@@ -168,7 +168,7 @@ test('Hinweis nennt mehrere geplante Änderungen', async (t) => {
   const body = await (await fetch(`${baseUrl}/budgetposten/miete-1/bearbeiten`)).text();
   assert.match(
     body,
-    /Schon geplant: ab April 2027 CHF 1&#39;600.00 monatlich · ab Januar 2028 CHF 1&#39;700.00 monatlich. Diese Änderungen bleiben bestehen./,
+    /Schon geplant: ab April 2027 CHF\u00a01&#39;600.00 monatlich · ab Januar 2028 CHF\u00a01&#39;700.00 monatlich. Diese Änderungen bleiben bestehen./,
   );
 });
 
@@ -325,14 +325,14 @@ test('Geplanter Rhythmus-Wechsel: Liste zeigt den heutigen Rhythmus und den gepl
     liste,
     /<span class="posten-neben"><span class="neben-teil">Jährlich<\/span> · <span class="neben-teil">ohne Ansparen<\/span> · <span class="neben-teil">fällig im März 2027<\/span><\/span>/,
   );
-  assert.match(liste, /<span class="posten-neben">Ab April 2027: CHF 1&#39;500.00 monatlich<\/span>/);
-  assert.match(liste, /<span class="posten-neben">Ab Juni 2027: CHF 1&#39;600.00 monatlich<\/span>/);
+  assert.match(liste, /<span class="posten-neben">Ab April 2027: CHF\u00a01&#39;500.00 monatlich<\/span>/);
+  assert.match(liste, /<span class="posten-neben">Ab Juni 2027: CHF\u00a01&#39;600.00 monatlich<\/span>/);
   assert.doesNotMatch(liste, /<span class="neben-teil">Monatlich<\/span>/);
 
   const formular = await (await fetch(`${baseUrl}/budgetposten/miete-1/bearbeiten`)).text();
   assert.match(
     formular,
-    /Schon geplant: ab April 2027 CHF 1&#39;500.00 monatlich · ab Juni 2027 CHF 1&#39;600.00 monatlich\. Diese Änderungen bleiben bestehen\./,
+    /Schon geplant: ab April 2027 CHF\u00a01&#39;500.00 monatlich · ab Juni 2027 CHF\u00a01&#39;600.00 monatlich\. Diese Änderungen bleiben bestehen\./,
   );
 });
 
@@ -354,7 +354,7 @@ test('Posten mit späterem Start: Liste zeigt den Rhythmus des ersten Soll-Stand
     /<span class="neben-teil">Jährlich<\/span> · <span class="neben-teil">ohne Ansparen<\/span> · <span class="neben-teil">fällig im Mai 2027<\/span>/,
   );
   assert.match(liste, /<span class="posten-neben">Startet im Februar 2027<\/span>/);
-  assert.match(liste, /Ab August 2027: CHF 600.00 jährlich, fällig im September, ohne Ansparen/);
+  assert.match(liste, /Ab August 2027: CHF\u00a0600.00 jährlich, fällig im September, ohne Ansparen/);
 });
 
 // Spec 004, Teil 2: Ansparen im Formular «bearbeiten».
@@ -390,11 +390,11 @@ test('Spec 004, Kriterium 7: Rhythmus-Wechsel über das Formular ab April 2027, 
   assert.deepEqual(monatsSoll(gespeichert, '2027-03'), CHF(2000));
 
   const liste = await (await fetch(`${baseUrl}/budgetposten`)).text();
-  assert.match(liste, /<span class="neben-teil">Jährlich<\/span> · <span class="neben-teil">CHF 20.00 pro Monat<\/span> · <span class="neben-teil">fällig im März 2027<\/span>/);
-  assert.match(liste, /<span class="posten-neben">Ab April 2027: CHF 20.00 monatlich<\/span>/);
+  assert.match(liste, /<span class="neben-teil">Jährlich<\/span> · <span class="neben-teil">CHF\u00a020.00 pro Monat<\/span> · <span class="neben-teil">fällig im März 2027<\/span>/);
+  assert.match(liste, /<span class="posten-neben">Ab April 2027: CHF\u00a020.00 monatlich<\/span>/);
 
   const formular = await (await fetch(`${baseUrl}/budgetposten/miete-1/bearbeiten`)).text();
-  assert.match(formular, /Schon geplant: ab April 2027 CHF 20.00 monatlich. Diese Änderung bleibt bestehen./);
+  assert.match(formular, /Schon geplant: ab April 2027 CHF\u00a020.00 monatlich. Diese Änderung bleibt bestehen./);
 });
 
 test('Spec 004, Kriterium 8: Ansparen ausschalten über das Formular ab Juli 2027', async (t) => {
@@ -418,5 +418,5 @@ test('Spec 004, Kriterium 8: Ansparen ausschalten über das Formular ab Juli 202
   assert.equal(monatsSoll(gespeichert, '2027-07'), null);
 
   const liste = await (await fetch(`${baseUrl}/budgetposten`)).text();
-  assert.match(liste, /Ab Juli 2027: CHF 240.00 jährlich, fällig im März, ohne Ansparen/);
+  assert.match(liste, /Ab Juli 2027: CHF\u00a0240.00 jährlich, fällig im März, ohne Ansparen/);
 });

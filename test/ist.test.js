@@ -48,7 +48,7 @@ test('Ungültige Beträge geben eine Meldung pro Posten und behalten die Eingabe
 test('Zu viele Nachkommastellen und über der Obergrenze werden abgelehnt', () => {
   const { fehler } = istEingabePruefen(POSTEN, { 'ist-a': '12.345', 'ist-b': '1000000.01' });
   assert.equal(fehler.a, 'Bitte höchstens zwei Stellen nach dem Komma eingeben.');
-  assert.equal(fehler.b, "Bitte höchstens CHF 1'000'000.00 eingeben.");
+  assert.equal(fehler.b, "Bitte höchstens CHF\u00a01'000'000.00 eingeben.");
 });
 
 test('Obergrenze CHF 1\'000\'000.00 ist erlaubt', () => {

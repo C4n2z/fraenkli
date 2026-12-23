@@ -164,7 +164,7 @@ test('«Topf bearbeiten»: Schuld darf nicht negativ werden', async (t) => {
   assert.equal(res.status, 400);
   assert.match(
     await res.text(),
-    /<p class="feld-fehler" id="fehler-startschuld">So wäre die Schuld negativ: Es sind schon CHF 100.00 zurückgezahlt.<\/p>/,
+    /<p class="feld-fehler" id="fehler-startschuld">So wäre die Schuld negativ: Es sind schon CHF\u00a0100.00 zurückgezahlt.<\/p>/,
   );
   assert.deepEqual((await speicher.topfFinden('t-k')).startschuld, CHF(30000));
 });
