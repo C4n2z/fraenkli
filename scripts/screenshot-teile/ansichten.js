@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und zweiundzwanzig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und vierundzwanzig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -93,8 +93,18 @@ const ANSICHTEN = [
   { name: 'person-neu', pfad: '/beitraege/neu', status: 200 },
   { name: 'person-bearbeiten', pfad: `/beitraege/${ID.sam}/bearbeiten`, status: 200 },
   // Spec 006: Seite «Töpfe» mit je einem Topf pro Art, Anlauf-Lücke,
-  // Minus-Hinweis und Schuld.
+  // Minus-Hinweis und Schuld; Formular «Neuer Topf».
   { name: 'toepfe', pfad: '/toepfe', status: 200 },
+  { name: 'topf-neu', pfad: '/toepfe/neu', status: 200 },
+  {
+    // Kriterium 13: Schuld ohne «Wofür?», dazu Name und Posten leer. Die
+    // Fehlerbox zeigt mehrere Einträge, die Meldung steht im Schuld-Block.
+    name: 'topf-neu-fehler',
+    pfad: '/toepfe/neu',
+    formular: { name: '', startschuld: '300', startschuldText: '' },
+    fokus: 'fehlerfeld',
+    status: 400,
+  },
   { name: 'nicht-gefunden', pfad: '/gibt-es-nicht', status: 404 },
   { name: 'tastatur-fokus', pfad: `/monat/${MONAT}`, fokus: 'postenzeile', status: 200 },
 ];

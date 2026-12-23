@@ -1,16 +1,35 @@
 // Routen der Seite «Töpfe» (Spec 006), alle unter /toepfe.
 //
-// In diesem Teil: die Liste. «Neuer Topf», Detailseite, «Topf bearbeiten»
+// In diesem Teil: Liste und «Neuer Topf». Detailseite, «Topf bearbeiten»
 // und Bewegungen folgen in eigenen Teilen.
 
 const express = require('express');
-const { seiteToepfe } = require('./views/toepfe');
+const { seiteToepfe, seiteNeuerTopf } = require('./views/toepfe');
+const { waehlbarePosten, topfEingabePruefen, neuerTopf } = require('./toepfe-eingaben');
 const { topfZusammenfassung } = require('./toepfe');
 const { aktuellerMonat } = require('./monat');
 
-// speicher: das Repository (siehe src/repository/speicher.js)
-// jetzt:    liefert das aktuelle Datum
-function toepfeRouten({ speicher, jetzt }) {
+// Nur diese Felder werden aus dem Formular übernommen.
+function topfEingabeAusBody(body) {
+  const daten = body ?? {};
+  return {
+    name: daten.name,
+    postenId: daten.postenId,
+    startMonat: daten.startMonat,
+    startbetrag: daten.startbetrag,
+    zielbetrag: daten.zielbetrag,
+    startschuld: daten.startschuld,
+    startschuldText: daten.startschuldText,
+  };
+}
+
+// speicher:        das Repository (siehe src/repository/speicher.js)
+// jetzt:           liefert das aktuelle Datum
+// formularGrenzen: Grenzen für Formulardaten, gleich wie bei den Budgetposten
+function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
+  // Ohne Grenzen würde express.urlencoded still seine viel grösseren
+  // Standardwerte nehmen. Darum lieber gleich beim Start abbrechen.
+  if (!formularGrenzen) throw new Error('toepfeRouten braucht formularGrenzen');
   const router = express.Router();
   const heute = () => aktuellerMonat(jetzt());
 
@@ -29,9 +48,36 @@ function toepfeRouten({ speicher, jetzt }) {
     return eintraege;
   }
 
+  async function freiePosten() {
+    return waehlbarePosten(await speicher.postenAlle(), await speicher.toepfeAlle());
+  }
+
   router.get('/', async (req, res) => {
     const monat = heute();
     res.type('html').send(seiteToepfe({ eintraege: await toepfeLaden(monat), monat }));
+  });
+
+  router.get('/neu', async (req, res) => {
+    res.type('html').send(seiteNeuerTopf({ waehlbar: await freiePosten(), heute: heute() }));
+  });
+
+  // Neuer Topf. Bei Fehlern das Formular mit Eingaben und Meldungen nochmals
+  // zeigen (400). Sonst speichern und zur Liste (Post/Redirect/Get).
+  router.post('/', express.urlencoded(formularGrenzen), async (req, res) => {
+    const waehlbar = await freiePosten();
+    const eingabe = topfEingabeAusBody(req.body);
+    const { werte, fehler } = topfEingabePruefen(eingabe, {
+      andere: await speicher.toepfeAlle(),
+      waehlbar,
+    });
+    if (Object.keys(fehler).length > 0) {
+      return res
+        .status(400)
+        .type('html')
+        .send(seiteNeuerTopf({ waehlbar, eingabe, fehler, heute: heute() }));
+    }
+    await speicher.topfSpeichern(neuerTopf(werte));
+    res.redirect(303, '/toepfe');
   });
 
   return router;
