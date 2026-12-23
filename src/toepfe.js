@@ -76,6 +76,19 @@ function standVerlauf(topf, ist, bewegungen, bisMonat) {
   return verlauf;
 }
 
+// Wie viele Monate die Detailseite im Verlauf zeigt.
+const VERLAUF_MONATE = 12;
+
+// Verlauf für die Detailseite: die letzten höchstens 12 Monate bis und mit
+// heute, neueste zuerst. Er beginnt frühestens im Startmonat; startet der
+// Topf erst nach heute, ist er leer. Zeilen wie bei standVerlauf.
+function letzterVerlauf(topf, ist, bewegungen, heute) {
+  const ab = monatVerschieben(heute, -(VERLAUF_MONATE - 1));
+  return standVerlauf(topf, ist, bewegungen, heute)
+    .filter((zeile) => zeile.monat >= ab)
+    .reverse();
+}
+
 // Stand Ende eines Monats, oder null vor dem Startmonat.
 function standEnde(topf, ist, bewegungen, monat) {
   if (monat < topf.startMonat) return null;
@@ -261,6 +274,7 @@ function chf(rappen) {
 module.exports = {
   BEWEGUNGSARTEN,
   standVerlauf,
+  letzterVerlauf,
   standEnde,
   ersterMinusMonat,
   interneSchuld,

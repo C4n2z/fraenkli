@@ -5,6 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   standVerlauf,
+  letzterVerlauf,
   standEnde,
   ersterMinusMonat,
   interneSchuld,
@@ -284,4 +285,23 @@ test('standSumme: Summe der Stände, später startende Töpfe zählen nicht', ()
     CHF(2000),
   );
   assert.throws(() => standSumme([{ stand: { rappen: 1, waehrung: 'EUR' } }]), RangeError);
+});
+
+test('letzterVerlauf: neueste zuerst, höchstens 12 Monate bis heute', () => {
+  const ist = istMap([['2026-12', 2000], ['2027-01', 3000]]);
+  const lang = topf({ startMonat: '2025-06', startbetrag: CHF(10000) });
+  const verlauf = letzterVerlauf(lang, ist, [], '2027-01');
+  assert.equal(verlauf.length, 12);
+  assert.equal(verlauf[0].monat, '2027-01');
+  assert.equal(verlauf.at(-1).monat, '2026-02');
+  assert.deepEqual(verlauf[0].stand, CHF(15000));
+  assert.deepEqual(verlauf[0].einzahlung, CHF(3000));
+  assert.equal(verlauf[2].einzahlung, null);
+});
+
+test('letzterVerlauf: beginnt im Startmonat, leer vor dem Start', () => {
+  const spaeter = [bewegung('2027-03', 'auszahlung', 500)];
+  const kurz = letzterVerlauf(topf({ startMonat: '2026-11' }), OHNE_IST, spaeter, '2026-12');
+  assert.deepEqual(kurz.map((z) => z.monat), ['2026-12', '2026-11']);
+  assert.deepEqual(letzterVerlauf(topf({ startMonat: '2027-01' }), OHNE_IST, [], '2026-12'), []);
 });

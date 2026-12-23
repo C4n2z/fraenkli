@@ -428,6 +428,14 @@ a.blaettern:hover {
   font-weight: 600;
 }
 
+/* Zwischentitel im Blatt, zum Beispiel «Verlauf» auf der Detailseite eines
+   Topfs (Spec 006). Grösser als die Zeilen (15 px), damit er sich abhebt. */
+.zwischentitel {
+  margin: 1.5rem 0 0.25rem;
+  font-size: 17px;
+  font-weight: 700;
+}
+
 /* Fester Wert im Formular, der sich nicht ändern lässt, zum Beispiel
    «Posten: Rechtsschutz» bei «Topf bearbeiten». */
 .feld-fest {

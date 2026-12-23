@@ -1,0 +1,172 @@
+// Tests für die Detailseite eines Topfs und «Topf bearbeiten» (Spec 006,
+// Teil 3). Jeder Test startet die App mit einem frischen, leeren Speicher
+// und dem festen Datum 10. Dezember 2026. Die Nummern beziehen sich auf die
+// Akzeptanzkriterien der Spec. Alle Daten sind erfunden.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { erstelleApp } = require('../src/app');
+const { erstelleSpeicher } = require('../src/repository/speicher');
+
+const HEUTE = new Date('2026-12-10T12:00:00Z');
+const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
+const stand = (abMonat, rappen, felder = {}) => ({
+  abMonat,
+  betrag: CHF(rappen),
+  zyklus: 'monatlich',
+  faelligkeitsmonat: null,
+  ansparen: null,
+  ...felder,
+});
+
+const RECHTSSCHUTZ = {
+  id: 'p-rechtsschutz',
+  name: 'Rechtsschutz',
+  sollStaende: [stand('2026-12', 24000, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true })],
+};
+const KAUTION = { id: 'p-kaution', name: 'Kaution', sollStaende: [stand('2025-01', 1000)] };
+const URLAUB = { id: 'p-urlaub', name: 'Urlaub', sollStaende: [stand('2026-12', 20000)] };
+
+const topf = (id, name, postenId, felder = {}) => ({
+  id,
+  name,
+  postenId,
+  startMonat: '2026-12',
+  startbetrag: CHF(0),
+  zielbetrag: null,
+  startschuld: CHF(0),
+  startschuldText: '',
+  ...felder,
+});
+const bewegung = (id, monat, art, rappen, text = '') => ({
+  id,
+  topfId: 't-k',
+  monat,
+  art,
+  betrag: CHF(rappen),
+  text,
+});
+
+async function starteApp(t) {
+  const speicher = erstelleSpeicher();
+  for (const p of [RECHTSSCHUTZ, KAUTION, URLAUB]) await speicher.postenSpeichern(p);
+  const app = erstelleApp({ speicher, jetzt: () => HEUTE });
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return { speicher, baseUrl: `http://localhost:${server.address().port}` };
+}
+
+async function seite(baseUrl, pfad) {
+  const res = await fetch(`${baseUrl}${pfad}`);
+  return { res, body: await res.text() };
+}
+
+test('Detailseite Rechnung: Kopf mit Art, Posten, Stand, «fehlen» und Vorschlag (Kriterium 2)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-r', 'Rechtsschutz', RECHTSSCHUTZ.id));
+  const { res, body } = await seite(baseUrl, '/toepfe/t-r');
+  assert.equal(res.status, 200);
+  assert.match(body, /<title>Rechtsschutz – Fränkli<\/title>/);
+  assert.match(body, /<h1>Rechtsschutz<\/h1>/);
+  assert.match(body, /<span class="neben-teil">Rechnung<\/span>&nbsp;· <span class="neben-teil">Posten «Rechtsschutz»<\/span>/);
+  assert.match(body, /<p class="kopf-zahl-titel">Stand Ende Dezember 2026<\/p>\s*<p class="kopf-zahl">CHF 0.00<\/p>/);
+  assert.match(
+    body,
+    /<p class="kopf-hinweis">Bis März 2027 fehlen CHF 160.00. Zum Beispiel in den nächsten 4 Monaten je CHF 40.00 mehr einzahlen.<\/p>/,
+  );
+  // Hauptaktion bis 006-4, ohne «+»; «Töpfe» ist aktiv.
+  assert.match(body, /<a class="knopf knopf-haupt" href="\/toepfe\/t-r\/bearbeiten">Topf bearbeiten<\/a>/);
+  assert.match(body, /<a class="nav-link" href="\/toepfe" aria-current="page">/);
+  // Ohne Entnahme, Ausgleich oder Startschuld: keine Schuld, keine Bewegungen.
+  assert.doesNotMatch(body, /Interne Schuld/);
+  assert.doesNotMatch(body, /<h2 class="zwischentitel">Bewegungen<\/h2>/);
+  assert.match(
+    body,
+    /<span class="posten-name">Dezember 2026<\/span> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil"><span aria-hidden="true">Einzahlung –<\/span><span class="nur-vorlesen">keine Einzahlung eingetragen<\/span><\/span><\/span>/,
+  );
+});
+
+test('Detailseite: «Reicht bis» (Kriterium 3) und Sparziel-Fortschritt (Kriterium 14)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-r', 'Rechtsschutz', RECHTSSCHUTZ.id, { startbetrag: CHF(20000) }));
+  await speicher.topfSpeichern(
+    topf('t-u', 'Urlaub', URLAUB.id, { startbetrag: CHF(80000), zielbetrag: CHF(300000) }),
+  );
+  await speicher.istSetzen(URLAUB.id, '2026-12', CHF(20000));
+  assert.match((await seite(baseUrl, '/toepfe/t-r')).body, /<p class="kopf-hinweis">Reicht bis März 2027<\/p>/);
+  const { body } = await seite(baseUrl, '/toepfe/t-u');
+  assert.match(body, /<span class="neben-teil">Sparziel<\/span>/);
+  assert.match(body, /<p class="kopf-hinweis">CHF 1&#39;000.00 von CHF 3&#39;000.00 \(33 %\)<\/p>/);
+  assert.match(body, /<span class="neben-teil">Einzahlung CHF 200.00<\/span>/);
+});
+
+test('Detailseite Reserve: Schuld, Startschuld, Bewegungen und Minus-Hinweis (Kriterien 5, 13)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(
+    topf('t-k', 'Kaution', KAUTION.id, {
+      startMonat: '2026-11',
+      startbetrag: CHF(10000),
+      startschuld: CHF(30000),
+      startschuldText: 'Möbel vorgestreckt',
+    }),
+  );
+  await speicher.bewegungSpeichern(bewegung('b1', '2026-11', 'entnahme', 20000, 'Waschmaschine repariert'));
+  await speicher.bewegungSpeichern(bewegung('b2', '2026-12', 'ausgleich', 5000));
+  const { body } = await seite(baseUrl, '/toepfe/t-k');
+  // Stand Ende November CHF -100.00, Ende Dezember CHF -50.00.
+  assert.match(body, /<p class="kopf-zahl">CHF -50.00<\/p>/);
+  assert.match(body, /<p class="kopf-hinweis">Ende November 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/p>/);
+  assert.match(body, /<p class="summenzeile"><span>Interne Schuld<\/span> <span class="betrag">CHF 450.00<\/span><\/p>/);
+  assert.match(
+    body,
+    /<span class="posten-name">Schon offen beim Start<\/span> <span class="betrag">CHF 300.00<\/span><\/span>\s*<span class="posten-neben">Möbel vorgestreckt<\/span>/,
+  );
+  assert.match(
+    body,
+    /<span class="posten-name">November 2026 · Entnahme<\/span> <span class="betrag">CHF 200.00<\/span><\/span>\s*<span class="posten-neben">Waschmaschine repariert<\/span>/,
+  );
+  // Ein Ausgleich ohne Text hat keine Nebenzeile.
+  assert.match(body, /<span class="posten-name">Dezember 2026 · Ausgleich<\/span> <span class="betrag">CHF 50.00<\/span><\/span>\s*<\/span>/);
+  // Verlauf: neueste zuerst, ein negativer Stand ist rötlich.
+  const dezember = body.indexOf('<span class="posten-name">Dezember 2026</span>');
+  const november = body.indexOf('<span class="posten-name">November 2026</span>');
+  assert.ok(dezember > 0 && november > dezember);
+  assert.match(body, /<span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -100.00<\/span>/);
+  assert.match(body, /Einzahlung –<\/span><span class="nur-vorlesen">keine Einzahlung eingetragen<\/span><\/span>&nbsp;· <span class="neben-teil">Entnahme CHF 200.00<\/span>/);
+});
+
+test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startMonat: '2025-03' }));
+  const { body } = await seite(baseUrl, '/toepfe/t-k');
+  const monate = [...body.matchAll(/<span class="posten-name">([^<]+ \d{4})<\/span>/g)].map((m) => m[1]);
+  assert.equal(monate.length, 12);
+  assert.equal(monate[0], 'Dezember 2026');
+  assert.equal(monate.at(-1), 'Januar 2026');
+});
+
+test('Detailseite: Topf startet später, ohne Stand und ohne Verlauf', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startMonat: '2027-02' }));
+  const { body } = await seite(baseUrl, '/toepfe/t-k');
+  assert.match(body, /<p class="kopf-nebeninfo">Startet im Februar 2027<\/p>/);
+  assert.doesNotMatch(body, /kopf-zahl/);
+  assert.match(body, /<p class="nebentext">Der Verlauf beginnt im Februar 2027.<\/p>/);
+  assert.doesNotMatch(body, /<h2 class="zwischentitel">Verlauf<\/h2>/);
+});
+
+test('Detailseite: Name und Texte mit Script werden als Text angezeigt (Kriterium 18)', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-k', '<script>alert(1)</script>', KAUTION.id));
+  await speicher.bewegungSpeichern(bewegung('b1', '2026-12', 'entnahme', 500, '<img src=x onerror=alert(2)>'));
+  const { body } = await seite(baseUrl, '/toepfe/t-k');
+  assert.doesNotMatch(body, /<script>alert|<img src=x/);
+  assert.match(body, /<h1>&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/h1>/);
+  assert.match(body, /&lt;img src=x onerror=alert\(2\)&gt;/);
+});
+
+test('Unbekannte Topf-ID: 404 für die Detailseite (Kriterium 18)', async (t) => {
+  const { baseUrl } = await starteApp(t);
+  assert.equal((await seite(baseUrl, '/toepfe/gibt-es-nicht')).res.status, 404);
+});
