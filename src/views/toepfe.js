@@ -303,7 +303,8 @@ function bewegungFelder(art) {
   return [
     { name: 'monat', ziel: 'feld-monat', text: 'Monat' },
     { name: 'betrag', ziel: 'feld-betrag', text: 'Betrag in CHF' },
-    { name: 'text', ziel: 'feld-text', text: BEWEGUNG_FORMULAR[art].textLabel },
+    // Ohne «?» am Ende, sonst stünde «Wofür?: …» in der Fehlerbox.
+    { name: 'text', ziel: 'feld-text', text: BEWEGUNG_FORMULAR[art].textLabel.replace(/\?$/, '') },
   ];
 }
 

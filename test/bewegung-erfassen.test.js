@@ -113,7 +113,7 @@ test('Entnahme ohne Begründung oder mit 2 Zeichen: Meldung am Feld, nichts gesp
   const leer = await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: '' });
   assert.equal(leer.res.status, 400);
   assert.match(leer.body, /<title>Fehler: Entnahme erfassen – Fränkli<\/title>/);
-  assert.match(leer.body, /<a href="#feld-text">Wofür\?: Bitte eintragen, wofür du das Geld gebraucht hast.<\/a>/);
+  assert.match(leer.body, /<a href="#feld-text">Wofür: Bitte eintragen, wofür du das Geld gebraucht hast.<\/a>/);
   assert.match(leer.body, /aria-invalid="true" aria-describedby="fehler-text hilfe-text"/);
   // Eingaben bleiben erhalten.
   assert.match(leer.body, /<option value="2027-04" selected>/);
