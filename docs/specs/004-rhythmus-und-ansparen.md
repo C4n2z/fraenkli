@@ -1,7 +1,7 @@
 # Spec 004: Rhythmus, Fälligkeit und monatliches Ansparen
 
 Status: Freigegeben von Can (21.12.2026)
-Stand: 21.12.2026, nach Prüfung durch produkt-review
+Stand: 23.12.2026, Rundung geändert (Entscheid Can, siehe unten)
 Etappe: A (siehe `docs/vision.md`)
 
 ## Ziel
@@ -52,7 +52,7 @@ nochmals.
 | Rechnungsbetrag | Der Betrag pro Fälligkeit, zum Beispiel CHF 240.00 pro Jahr. Bei «monatlich» der Monatsbetrag |
 | Fälligkeitsmonat | Monat, in dem die Rechnung bezahlt wird |
 | Monatlich ansparen | Der Rechnungsbetrag wird auf die Monate des Rhythmus verteilt |
-| Monatsanteil | Rechnungsbetrag geteilt durch die Monate des Rhythmus, aufgerundet auf ganze Franken |
+| Monatsanteil | Rechnungsbetrag geteilt durch die Monate des Rhythmus, aufgerundet auf ganze Rappen |
 | Soll-Stand | Was ab einem Monat gilt: Betrag, Rhythmus, Fälligkeitsmonat, Ansparen |
 
 In der Oberfläche heisst es «Wie oft?» bzw. «Rhythmus», nicht «Zyklus»
@@ -108,9 +108,10 @@ faelligkeitsmonat 2 → Februar, Mai, August, November.
 - **monatlich:** Soll = Betrag.
 - **ansparen = true:** Der Posten erscheint **jeden Monat**.
   Soll = Monatsanteil = Betrag ÷ Monate des Rhythmus, **aufgerundet auf ganze
-  Franken**. Beispiele: CHF 240.00 jährlich → CHF 20.00; CHF 100.00 jährlich →
-  CHF 9.00; CHF 126.00 jährlich → CHF 11.00. Aufrunden, damit im Space nie zu
-  wenig liegt; der kleine Überschuss bleibt im Space.
+  Rappen** (zwei Nachkommastellen). Beispiele: CHF 240.00 jährlich → CHF 20.00;
+  CHF 380.00 jährlich → CHF 31.67; CHF 100.00 jährlich → CHF 8.34;
+  CHF 126.00 jährlich → CHF 10.50. Aufrunden, damit im Space nie zu wenig
+  liegt; der Überschuss ist höchstens wenige Rappen pro Jahr.
 - **ansparen = false:** Der Posten erscheint **nur in Fälligkeitsmonaten**,
   Soll = voller Betrag.
 
@@ -187,8 +188,9 @@ Alle Daten erfunden.
 2. Gleicher Posten mit ansparen aus → erscheint nur im März, Soll CHF 240.00.
 3. «Strom», alle 3 Monate, CHF 255.00, fällig im Februar, ansparen an → Soll
    CHF 85.00 in jedem Monat. Fälligkeitsmonate Februar, Mai, August, November.
-4. «Haftpflicht», jährlich, CHF 100.00, ansparen an → Soll CHF 9.00.
-   «IPTV», jährlich, CHF 126.00 → Soll CHF 11.00.
+4. «Haftpflicht», jährlich, CHF 100.00, ansparen an → Soll CHF 8.34.
+   «IPTV», jährlich, CHF 126.00 → Soll CHF 10.50.
+   «Rechtsschutz», jährlich, CHF 380.00 → Soll CHF 31.67.
 5. Ein monatlicher Posten verhält sich genau wie in Spec 002.
 6. Soll-Änderung: «Rechtsschutz» ab Januar 2028 CHF 264.00 → ab Januar 2028
    Soll CHF 22.00, 2027 bleibt CHF 20.00.
@@ -221,7 +223,8 @@ Alle Daten erfunden.
 ## Entscheide von Can (21.12.2026)
 
 - Neue Posten mit Rhythmus haben «Monatlich ansparen» als Vorgabe an.
-- Monatsanteile werden auf ganze Franken aufgerundet.
+- Monatsanteile werden auf ganze Rappen aufgerundet (zwei Nachkommastellen).
+  Geändert am 23.12.2026; vorher ganze Franken.
 - Übernommen aus produkt-review: Rhythmus, Fälligkeit und Ansparen gehören in
   den Soll-Stand (Verlauf ohne Rückwirkung); Tag der Fälligkeit erst in
   Etappe D; keine Regel für Altbestand.
