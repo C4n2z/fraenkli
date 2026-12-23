@@ -260,7 +260,7 @@ test('Kriterium 13: schon offene Schuld mit Begründung, ohne Begründung Meldun
   assert.equal(fehler.status, 400);
   const body = await fehler.text();
   assert.match(body, /<title>Fehler: Neuer Topf – Fränkli<\/title>/);
-  assert.match(body, /<a href="#feld-startschuldText">Wofür\?: Bitte eintragen, wofür das Geld genommen wurde.<\/a>/);
+  assert.match(body, /<a href="#feld-startschuldText">Wofür: Bitte eintragen, wofür das Geld genommen wurde.<\/a>/);
   assert.match(body, /id="feld-startschuldText"[^>]*aria-invalid="true" aria-describedby="fehler-startschuldText hilfe-startschuldText"/);
   // Eingaben bleiben erhalten
   assert.match(body, /name="name" maxlength="30" autocomplete="off" value="Rücklagen"/);

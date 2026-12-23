@@ -123,7 +123,7 @@ const FELDER = [
   { name: 'startbetrag', ziel: 'feld-startbetrag', text: 'Startbetrag in CHF' },
   { name: 'zielbetrag', ziel: 'feld-zielbetrag', text: 'Zielbetrag in CHF' },
   { name: 'startschuld', ziel: 'feld-startschuld', text: 'Schon offene Schuld in CHF' },
-  { name: 'startschuldText', ziel: 'feld-startschuldText', text: 'Wofür?' },
+  { name: 'startschuldText', ziel: 'feld-startschuldText', text: 'Wofür' },
 ];
 
 // Auswahl «Posten»: zuerst «Bitte wählen», dann die freien Posten.
