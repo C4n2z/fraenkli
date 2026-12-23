@@ -124,6 +124,19 @@ test('Sperre: ein Minus vor dem Monat der Bewegung zählt nicht für sie', () =>
   assert.equal(zuWenigImTopf(daten, neu, '2026-12'), null);
 });
 
+test('Sperre und Hilfe: vor dem Startmonat ist nichts verfügbar, auch bei einer Rückzahlung', () => {
+  // Auto startet erst im März 2027 und soll im Januar an Rechtsschutz zurückzahlen.
+  const spaet = topf('auto', { startMonat: '2027-03', startbetrag: CHF(50000) });
+  const daten = { topf: spaet, ist: OHNE_IST, bewegungen: bewegungenFuerTopf('auto', [BREMSEN]) };
+  const zurueck = bewegung('rechtsschutz', '2027-01', 'ausgleich', 1000, AN_AUTO);
+  assert.deepEqual(zuWenigImTopf(daten, zurueck, '2027-01'), { monat: '2027-01', verfuegbar: CHF(0) });
+  assert.deepEqual(verfuegbarAb(daten, '2027-01', '2027-01'), CHF(0));
+  // Ab dem Start zählt der Startbetrag wieder.
+  assert.deepEqual(verfuegbarAb(daten, '2027-03', '2027-03'), CHF(50000));
+  const imStart = bewegung('rechtsschutz', '2027-03', 'ausgleich', 1000, AN_AUTO);
+  assert.equal(zuWenigImTopf(daten, imStart, '2027-03'), null);
+});
+
 test('Sperre: Geld hineinlegen wird nie gesperrt, auch nicht bei einem Topf im Minus', () => {
   const t = topf('t', { startschuld: CHF(5000), startschuldner: KONTO });
   const daten = { topf: t, ist: OHNE_IST, bewegungen: [bewegung('t', '2026-12', 'auszahlung', 1000)] };
@@ -221,8 +234,8 @@ test('verfuegbarAb: tiefster Stand ab dem Monat, passt zur Sperre', () => {
   };
   assert.deepEqual(verfuegbarAb(daten, '2026-12', '2026-12'), CHF(5000));
   assert.deepEqual(verfuegbarAb(daten, '2027-03', '2026-12'), CHF(5000));
-  // Vor dem Start zählt der Startmonat.
-  assert.deepEqual(verfuegbarAb(daten, '2026-01', '2026-12'), CHF(5000));
+  // Vor dem Start gibt es den Topf noch nicht: nichts verfügbar.
+  assert.deepEqual(verfuegbarAb(daten, '2026-01', '2026-12'), CHF(0));
   // Genau der verfügbare Betrag geht, ein Rappen mehr nicht.
   const genau = bewegung('strom', '2026-12', 'entnahme', 5000, KONTO);
   const mehr = bewegung('strom', '2026-12', 'entnahme', 5001, KONTO);

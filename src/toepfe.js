@@ -226,8 +226,14 @@ function schuldVon(topf, bewegungen, schuldner) {
 // Rückgabe: null, wenn es reicht oder die Bewegung Geld hineinlegt. Sonst
 // { monat, verfuegbar }: der früheste Monat, in dem es nicht reicht, und
 // der Stand Ende dieses Monats ohne die neue Bewegung.
+//
+// Vor dem Startmonat gibt es den Topf noch nicht: Wer dann Geld
+// herausnimmt, wird immer gesperrt, mit CHF 0.00 verfügbar (gleich wie
+// verfuegbarAb). Sonst fiele etwa eine Rückzahlung eines später
+// gestarteten Topfs still aus seinem Verlauf.
 function zuWenigImTopf({ topf, ist, bewegungen }, neue, heute) {
   if (wirkungAufStand(neue, topf.id) >= 0) return null;
+  if (neue.monat < topf.startMonat) return { monat: neue.monat, verfuegbar: chf(0) };
   const mit = [...bewegungen, neue];
   const bis = pruefenBis(topf, ist, mit, heute);
   const verlaufMit = standVerlauf(topf, ist, mit, bis);
@@ -240,13 +246,14 @@ function zuWenigImTopf({ topf, ist, bewegungen }, neue, heute) {
 // Wie viel sich ab einem Monat höchstens herausnehmen lässt, ohne dass der
 // Topf an einem Monatsende ab dann unter CHF 0.00 fällt: der tiefste Stand
 // ab diesem Monat (für die Hilfe am Betrag; gleiche Rechnung wie
-// zuWenigImTopf). Liegt der Monat vor dem Start, zählt der Startmonat.
-// Kann unter CHF 0.00 liegen, wenn der Topf schon im Minus wäre.
+// zuWenigImTopf). Liegt der Monat vor dem Start, gibt es den Topf noch
+// nicht: dann CHF 0.00. Kann unter CHF 0.00 liegen, wenn der Topf schon im
+// Minus wäre.
 function verfuegbarAb({ topf, ist, bewegungen }, monat, heute) {
-  const ab = monat < topf.startMonat ? topf.startMonat : monat;
-  const bis = pruefenBis(topf, ist, bewegungen, ab > heute ? ab : heute);
+  if (monat < topf.startMonat) return chf(0);
+  const bis = pruefenBis(topf, ist, bewegungen, monat > heute ? monat : heute);
   const staende = standVerlauf(topf, ist, bewegungen, bis)
-    .filter((z) => z.monat >= ab)
+    .filter((z) => z.monat >= monat)
     .map((z) => z.stand.rappen);
   return chf(Math.min(...staende));
 }
