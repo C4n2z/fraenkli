@@ -145,3 +145,48 @@ test('Zwei Speicher teilen keine Daten', async () => {
   await a.postenSpeichern(posten('p1', 'Miete'));
   assert.deepEqual(await b.postenAlle(), []);
 });
+
+// Spec 005: Personen mit Beiträgen.
+function person(id, name, rappen = 280000) {
+  return { id, name, beitragsStaende: [{ abMonat: '2026-12', betrag: chf(rappen) }] };
+}
+
+test('Personen: leer, speichern, finden, ersetzen', async () => {
+  const speicher = erstelleSpeicher();
+  assert.deepEqual(await speicher.personenAlle(), []);
+  assert.equal(await speicher.personFinden('gibt-es-nicht'), null);
+
+  await speicher.personSpeichern(person('a1', 'Alex'));
+  assert.equal((await speicher.personFinden('a1')).name, 'Alex');
+  await speicher.personSpeichern(person('a1', 'Alexa'));
+  assert.equal((await speicher.personFinden('a1')).name, 'Alexa');
+  assert.equal((await speicher.personenAlle()).length, 1);
+  // Personen und Posten sind getrennt
+  assert.deepEqual(await speicher.postenAlle(), []);
+});
+
+test('personenAlle sortiert alphabetisch, ohne Gross-/Kleinschreibung', async () => {
+  const speicher = erstelleSpeicher();
+  await speicher.personSpeichern(person('s1', 'Sam'));
+  await speicher.personSpeichern(person('a1', 'alex'));
+  assert.deepEqual((await speicher.personenAlle()).map((p) => p.name), ['alex', 'Sam']);
+});
+
+test('Personen: hinein und heraus gehen Kopien', async () => {
+  const speicher = erstelleSpeicher();
+  const original = person('a1', 'Alex');
+  await speicher.personSpeichern(original);
+  original.beitragsStaende[0].betrag.rappen = 1;
+  const gefunden = await speicher.personFinden('a1');
+  gefunden.beitragsStaende[0].betrag.rappen = 2;
+  (await speicher.personenAlle())[0].name = 'Verändert';
+  assert.deepEqual(await speicher.personFinden('a1'), person('a1', 'Alex'));
+});
+
+test('personSpeichern lehnt Personen ohne ID oder ohne Beitragsstand ab', async () => {
+  const speicher = erstelleSpeicher();
+  await assert.rejects(speicher.personSpeichern({ name: 'Alex', beitragsStaende: [] }), TypeError);
+  await assert.rejects(speicher.personSpeichern({ id: '', name: 'Alex' }), TypeError);
+  await assert.rejects(speicher.personSpeichern({ id: 'a1', name: 'Alex', beitragsStaende: [] }), TypeError);
+  await assert.rejects(speicher.personSpeichern(null), TypeError);
+});
