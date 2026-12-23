@@ -291,6 +291,18 @@ function schuldenNachSchuldner(toepfeMitBewegungen) {
   return [...gruppen.values()].map(({ schuldner, rappen, an }) => ({ schuldner, summe: chf(rappen), an }));
 }
 
+// Wem schuldet ein Topf noch etwas (Detailseite, «Dieser Topf schuldet»)?
+// Nur offene Schulden bei anderen Töpfen, Gläubiger in der gelieferten
+// Reihenfolge der Töpfe.
+// toepfeMitBewegungen: [{ topf, bewegungen }]
+// Rückgabe: [{ topf, betrag }]
+function schuldetAn(topfId, toepfeMitBewegungen) {
+  const gruppe = schuldenNachSchuldner(toepfeMitBewegungen).find(
+    ({ schuldner }) => schuldner.art === 'topf' && schuldner.id === topfId,
+  );
+  return gruppe ? gruppe.an : [];
+}
+
 // Löschsperre (Spec 006b, «Löschen»): Ist ein Topf oder eine Person noch
 // an einer offenen Schuld beteiligt? Ein Topf ist es, wenn ihm jemand etwas
 // schuldet oder wenn er selbst einem anderen Topf schuldet; eine Person,
@@ -485,6 +497,7 @@ module.exports = {
   interneSchuld,
   interneSchuldGesamt,
   schuldenNachSchuldner,
+  schuldetAn,
   inOffenerSchuld,
   topfArt,
   reichtEs,

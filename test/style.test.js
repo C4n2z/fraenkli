@@ -59,3 +59,19 @@ test('CSS: weitere Aktionen der Detailseite stehen je auf einer Zeile, ohne Punk
   // Die Tippfläche kommt von .link-neben (44 px).
   assert.match(regel('.link-neben'), /min-height: 44px;/);
 });
+
+// Spec 006b, Teil 5a: Zustand im Kopf der Detailseite und Abstand unter
+// Link-Knöpfen.
+test('CSS: Zustand-Chip mit Kreis, Farben je Zustand', () => {
+  assert.match(regel('.zustand-chip'), /align-items: flex-start;/);
+  assert.match(regel('.zustand-chip'), /background: rgb\(30 58 138 \/ 0.55\);/);
+  assert.match(regel('.zustand-kreis'), /width: 20px;/);
+  assert.match(regel('.zustand-reicht'), /background: #dcfce7;\n  color: #166534;/);
+  assert.match(regel('.zustand-fehlt'), /background: #ffedd5;\n  color: #9a3412;/);
+  assert.match(regel('.zustand-minus'), /color: var\(--fehler-text\);/);
+});
+
+test('CSS: Link unter einem Link-Knopf hat denselben Abstand wie unter dem Löschknopf', () => {
+  assert.match(regel('a.knopf + .link-zurueck'), /margin-top: 0.25rem;/);
+  assert.match(regel('.knopf-loeschen'), /margin-bottom: 0.25rem;/);
+});

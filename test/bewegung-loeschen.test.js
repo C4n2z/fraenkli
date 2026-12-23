@@ -6,6 +6,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { erstelleApp } = require('../src/app');
 const { erstelleSpeicher } = require('../src/repository/speicher');
+const { betragFormatieren } = require('../src/betrag');
 
 const HEUTE = new Date('2027-05-10T12:00:00Z');
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
@@ -72,7 +73,17 @@ async function absenden(baseUrl, pfad) {
 }
 
 const standIm = (body) => body.match(/<p class="kopf-zahl">([^<]*)<\/p>/)[1];
-const schuldIm = (body) => body.match(/<span>Interne Schuld<\/span> <span class="betrag">([^<]*)<\/span>/)?.[1];
+// Interne Schuld des Topfs laut Karte «Interne Schulden» (Spec 006b, Teil
+// 5a): Summe der Zeilen unter «Diesem Topf schulden», oder undefined, wenn
+// es diese Gruppe nicht gibt.
+const schuldIm = (body) => {
+  const gruppe = body.match(/Diesem Topf schulden<\/h2>([\s\S]*?)<\/ul>/)?.[1];
+  if (!gruppe) return undefined;
+  const rappen = [...gruppe.matchAll(/<span class="betrag">CHF\u00a0([^<]*)<\/span>/g)]
+    .map((m) => Number(m[1].replace(/&#39;/g, '').replace(/[^0-9]/g, '')))
+    .reduce((s, r) => s + r, 0);
+  return betragFormatieren({ rappen, waehrung: 'CHF' });
+};
 
 test('Detailseite: «Löschen ›» je Bewegung mit Vorlese-Text, die Startschuld hat keinen', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
@@ -260,4 +271,12 @@ test('Posten löschen gesperrt: Name wird escaped (Kriterium 16)', async (t) => 
   const { body } = await seite(baseUrl, '/budgetposten/p-kaution/loeschen');
   assert.match(body, /<p>«&lt;script&gt;alert\(1\)&lt;\/script&gt;» lässt sich noch nicht löschen.<\/p>/);
   assert.doesNotMatch(body, /<script>alert/);
+});
+
+test('Testhilfe schuldIm: summiert die Karte, auch Beträge ab CHF 1000.00', () => {
+  const karte = '<h2 class="karte-titel">Diesem Topf schulden</h2><ul>' +
+    '<li><span class="betrag">CHF\u00a01&#39;200.00</span></li>' +
+    '<li><span class="betrag">CHF\u00a050.00</span></li></ul>';
+  assert.equal(schuldIm(karte), betragFormatieren({ rappen: 125000, waehrung: 'CHF' }));
+  assert.equal(schuldIm('<p>keine Karte</p>'), undefined);
 });

@@ -8,6 +8,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { erstelleApp } = require('../src/app');
 const { erstelleSpeicher } = require('../src/repository/speicher');
+const { betragFormatieren } = require('../src/betrag');
 
 const HEUTE = new Date('2027-05-10T12:00:00Z');
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
@@ -66,7 +67,17 @@ async function senden(baseUrl, pfad, felder) {
 }
 
 const standIm = (body) => body.match(/<p class="kopf-zahl">([^<]*)<\/p>/)[1];
-const schuldIm = (body) => body.match(/<span>Interne Schuld<\/span> <span class="betrag">([^<]*)<\/span>/)?.[1];
+// Interne Schuld des Topfs laut Karte «Interne Schulden» (Spec 006b, Teil
+// 5a): Summe der Zeilen unter «Diesem Topf schulden», oder undefined, wenn
+// es diese Gruppe nicht gibt.
+const schuldIm = (body) => {
+  const gruppe = body.match(/Diesem Topf schulden<\/h2>([\s\S]*?)<\/ul>/)?.[1];
+  if (!gruppe) return undefined;
+  const rappen = [...gruppe.matchAll(/<span class="betrag">CHF\u00a0([^<]*)<\/span>/g)]
+    .map((m) => Number(m[1].replace(/&#39;/g, '').replace(/[^0-9]/g, '')))
+    .reduce((s, r) => s + r, 0);
+  return betragFormatieren({ rappen, waehrung: 'CHF' });
+};
 // Schuldner «Gemeinsames Konto» für Entnahmen, die das nicht selbst prüfen.
 const KONTO = { schuldner: 'konto' };
 // Die Zeile «Beiträge · verplant · Rest» der Monatsansicht Mai 2027.
@@ -375,6 +386,13 @@ test('Zur\u00fcckzahlen durch einen anderen Topf: Gl\u00e4ubiger steigt, Zahler 
   const [ausgleich] = (await speicher.bewegungenZuTopf('t-k')).filter((b) => b.art === 'ausgleich');
   assert.match(ruecklagen, new RegExp(`href="/toepfe/t-k/bewegungen/${ausgleich.id}/loeschen"`));
   assert.equal(schuldIm(ruecklagen), undefined);
+  // Karte «Interne Schulden» beim Zahler (Spec 006b, Teil 5a, Kriterium 2):
+  // «Dieser Topf schuldet» mit dem Rest seiner eigenen Schuld, die Zeile führt zum
+  // Gläubiger.
+  assert.match(
+    ruecklagen,
+    /<h2 class="karte-titel">Dieser Topf schuldet<\/h2>\s*<ul class="postenliste karte-liste">\s*<li class="posten"><span class="posten-text"><span class="posten-kopf"><a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a> <span class="betrag">CHF\u00a050.00<span aria-hidden="true">&nbsp;›<\/span><\/span><\/span><\/span><\/li>\s*<\/ul>/,
+  );
   // Das Monatsbudget bleibt gleich (kein gemeinsames Konto).
   assert.equal(await budgetZeile(baseUrl), budgetVorher);
 
@@ -521,4 +539,12 @@ test('Schuldner-Namen mit Script werden als Text angezeigt (Spec 006b, Kriterium
   assert.match(detail, /an Privat &lt;script&gt;p\(\)&lt;\/script&gt;/);
   assert.match(detail, /an &lt;img src=x onerror=t\(\)&gt;/);
   assert.match(detail, /an &lt;i&gt;x&lt;\/i&gt; \(Sonstiges\)/);
+});
+
+test('Testhilfe schuldIm: summiert die Karte, auch Beträge ab CHF 1000.00', () => {
+  const karte = '<h2 class="karte-titel">Diesem Topf schulden</h2><ul>' +
+    '<li><span class="betrag">CHF\u00a01&#39;200.00</span></li>' +
+    '<li><span class="betrag">CHF\u00a050.00</span></li></ul>';
+  assert.equal(schuldIm(karte), betragFormatieren({ rappen: 125000, waehrung: 'CHF' }));
+  assert.equal(schuldIm('<p>keine Karte</p>'), undefined);
 });

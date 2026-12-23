@@ -18,6 +18,7 @@ const {
   schuldenNachSchuldner,
   interneSchuldGesamt,
   inOffenerSchuld,
+  schuldetAn,
 } = require('../src/toepfe');
 
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
@@ -330,4 +331,36 @@ test('Löschsperre: ganz zurückgezahlt ist frei, eine Startschuld zählt', () =
   ];
   assert.equal(inOffenerSchuld({ art: 'topf', id: 'velo' }, mitStart), true);
   assert.equal(inOffenerSchuld({ art: 'person', id: 'alex' }, mitStart), true);
+});
+
+// Spec 006b, Teil 5a: Detailseite, «Dieser Topf schuldet» (Kriterium 2).
+test('Wem ein Topf schuldet: nur offene Schulden bei anderen Töpfen (Kriterium 2)', () => {
+  const kaution = topf('kaution');
+  const notgroschen = topf('notgroschen');
+  const eintraege = [
+    { topf: AUTO, bewegungen: [] },
+    {
+      topf: kaution,
+      bewegungen: [
+        // Ganz zurückgezahlt: fehlt.
+        bewegung('kaution', '2026-12', 'entnahme', 3000, AN_AUTO),
+        bewegung('kaution', '2026-12', 'ausgleich', 3000, AN_AUTO),
+      ],
+    },
+    // Eine Person mit gleicher ID wie der Topf zählt nicht.
+    { topf: notgroschen, bewegungen: [bewegung('notgroschen', '2026-12', 'entnahme', 1000, { art: 'person', id: 'auto', text: '' })] },
+    { topf: RECHTSSCHUTZ, bewegungen: [BREMSEN] },
+  ];
+  assert.deepEqual(
+    schuldetAn('auto', eintraege).map(({ topf: t, betrag }) => [t.id, betrag.rappen]),
+    [['rechtsschutz', 20000]],
+  );
+  // Bei zwei Gläubigern beide, in der gelieferten Reihenfolge.
+  eintraege[1].bewegungen.push(bewegung('kaution', '2027-01', 'entnahme', 500, AN_AUTO));
+  assert.deepEqual(
+    schuldetAn('auto', eintraege).map(({ topf: t, betrag }) => [t.id, betrag.rappen]),
+    [['kaution', 500], ['rechtsschutz', 20000]],
+  );
+  assert.deepEqual(schuldetAn('kaution', eintraege), []);
+  assert.deepEqual(schuldetAn('auto', []), []);
 });

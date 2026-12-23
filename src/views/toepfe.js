@@ -228,20 +228,48 @@ ${zurueck}`,
   });
 }
 
-// «Reicht es?» im Kopf der Detailseite, mit Vorschlag, wenn etwas fehlt.
-function reichtSatz(reicht) {
-  if (reicht.reicht) return reichtText(reicht);
+// Vorschlag im Kopf der Detailseite, wenn bis zur Rechnung etwas fehlt.
+function vorschlagText(reicht) {
   const mehr = betragFormatieren(reicht.mehrJeMonat);
-  const vorschlag =
-    reicht.monate === 1
-      ? `Zum Beispiel diesen Monat ${mehr} mehr einzahlen.`
-      : `Zum Beispiel in den nächsten ${reicht.monate} Monaten je ${mehr} mehr einzahlen.`;
-  return `${reichtText(reicht)}. ${vorschlag}`;
+  return reicht.monate === 1
+    ? `Zum Beispiel diesen Monat ${mehr} mehr einzahlen.`
+    : `Zum Beispiel in den nächsten ${reicht.monate} Monaten je ${mehr} mehr einzahlen.`;
 }
 
-// Kopf der Detailseite: Name, Art und Posten, Stand mit Nebeninfo nach Art
-// und ein allfälliger Minus-Hinweis. Startet der Topf erst später, steht
-// statt des Stands «Startet im …».
+// Zustände eines Topfs mit Symbol (Spec 006b, Leitsatz 12: Farbe + Symbol
+// + Wort). Die Farbe steckt in der Klasse zustand-<name> (style.css). Hier
+// an einer Stelle, damit die Liste «Töpfe» später dieselben verwendet.
+const ZUSTAENDE = {
+  reicht: '●',
+  fehlt: '◔',
+  bezahlt: '✓',
+  sparziel: '◎',
+  minus: '–',
+};
+
+// Ein Zustand als Chip im Kopf: Kreis mit Symbol (nur fürs Auge) und das
+// Wort als Text.
+function zustandChip(zustand, text) {
+  return `<p class="zustand-chip"><span class="zustand-kreis zustand-${zustand}" aria-hidden="true">${ZUSTAENDE[zustand]}</span><span>${escapeHtml(text)}</span></p>`;
+}
+
+// Zustand nach Art: «Rechnung … bezahlt», «Reicht bis …», «Bis … fehlen …»
+// oder der Sparziel-Fortschritt; bei einer Reserve ohne Fälligkeit keiner.
+// Rückgabe: { zustand, text } oder null.
+function topfZustand(topf, z) {
+  if (z.bezahlt) return { zustand: 'bezahlt', text: bezahltText(z.reicht) };
+  if (z.reicht) return { zustand: z.reicht.reicht ? 'reicht' : 'fehlt', text: reichtText(z.reicht) };
+  if (z.prozent !== null) {
+    const text = `${betragFormatieren(z.stand)} von ${betragFormatieren(topf.zielbetrag)} gespart (${z.prozent} %)`;
+    return { zustand: 'sparziel', text };
+  }
+  return null;
+}
+
+// Kopf der Detailseite (Bereich «Überblick»): Name, Art und Posten, Stand
+// gross, darunter der Zustand als Chip, bei «fehlen» der Vorschlag und ein
+// allfälliger Minus-Hinweis als zweiter Chip. Startet der Topf erst
+// später, steht statt des Stands «Startet im …».
 function kopfTopf(topf, posten, z, monat) {
   const titel = `<h1>${escapeHtml(topf.name)}</h1>
       <p class="kopf-nebeninfo">${teile([ARTEN[z.art], `Posten «${posten.name}»`])}</p>`;
@@ -249,16 +277,18 @@ function kopfTopf(topf, posten, z, monat) {
     return `${titel}
       <p class="kopf-nebeninfo">Startet im ${monatAnzeigen(topf.startMonat)}</p>`;
   }
-  const hinweise = [];
-  if (z.bezahlt) hinweise.push(bezahltText(z.reicht));
-  else if (z.reicht) hinweise.push(reichtSatz(z.reicht));
-  else if (z.prozent !== null) hinweise.push(sparzielText(topf, z));
-  if (z.minusMonat) hinweise.push(minusHinweis(z.minusMonat));
+  const zeilen = [];
+  const zustand = topfZustand(topf, z);
+  if (zustand) zeilen.push(zustandChip(zustand.zustand, zustand.text));
+  if (zustand && zustand.zustand === 'fehlt') {
+    zeilen.push(`<p class="kopf-hinweis">${escapeHtml(vorschlagText(z.reicht))}</p>`);
+  }
+  if (z.minusMonat) zeilen.push(zustandChip('minus', minusHinweis(z.minusMonat)));
   return `${titel}
       <div class="kopf-stand">
         <p class="kopf-zahl-titel">Stand Ende ${monatAnzeigen(monat)}</p>
-        <p class="kopf-zahl">${escapeHtml(betragFormatieren(z.stand))}</p>${hinweise
-          .map((text) => `\n        <p class="kopf-hinweis">${escapeHtml(text)}</p>`)
+        <p class="kopf-zahl">${escapeHtml(betragFormatieren(z.stand))}</p>${zeilen
+          .map((html) => `\n        ${html}`)
           .join('')}
       </div>`;
 }
@@ -296,15 +326,45 @@ function betragSpan(betrag, vorlesen = '') {
   return `<span class="betrag${minus}">${zusatz}${escapeHtml(betragFormatieren(betrag))}</span>`;
 }
 
-// Die Zeile «Interne Schuld» steht nur, wenn es eine Schuld gibt oder gab:
-// eine Startschuld, eine eigene Entnahme oder einen eigenen Ausgleich.
-// Rückzahlungen an andere Töpfe zählen nicht (sie gehören dem Gläubiger).
-function hatSchuldGeschichte(topf, bewegungen, schuld) {
-  return (
-    schuld.rappen > 0 ||
-    topf.startschuld.rappen > 0 ||
-    bewegungen.some((b) => !istRueckzahlung(topf, b) && (b.art === 'entnahme' || b.art === 'ausgleich'))
+// Karte «Interne Schulden» oben im Blatt (Teil des Überblicks): wer diesem
+// Topf etwas schuldet und wem er selbst schuldet. Nur offene Schulden; gibt
+// es keine, fehlt die Karte.
+// offen:    offeneSchulden des Topfs, [{ schuldner, betrag }]
+// schuldet: schuldetAn, [{ topf, betrag }]
+function schuldenKarte(offen, schuldet, namen) {
+  if (offen.length === 0 && schuldet.length === 0) return '';
+  // Eine Zeile: Name links (darf umbrechen), Betrag rechts (bleibt ganz).
+  // Mit adresse ist die ganze Zeile ein Link (wie auf «Interne Schulden»).
+  const zeileHtml = ({ name, betrag, adresse }) => {
+    const betragHtml = escapeHtml(betragFormatieren(betrag));
+    if (!adresse) {
+      return `        <li class="posten"><span class="posten-text"><span class="posten-kopf"><span class="posten-name">${escapeHtml(name)}</span> <span class="betrag">${betragHtml}</span></span></span></li>`;
+    }
+    return `        <li class="posten"><span class="posten-text"><span class="posten-kopf"><a class="posten-name posten-link" href="${adresse}">${escapeHtml(name)}</a> <span class="betrag">${betragHtml}<span aria-hidden="true">&nbsp;›</span></span></span></span></li>`;
+  };
+  const gruppe = (titel, zeilen) => {
+    if (zeilen.length === 0) return '';
+    return `
+      <h2 class="karte-titel">${titel}</h2>
+      <ul class="postenliste karte-liste">
+${zeilen.map(zeileHtml).join('\n')}
+      </ul>`;
+  };
+  // Zurückgezahlt wird immer im Gläubiger-Topf: für «Diesem Topf
+  // schulden» ist das diese Seite («Zurückzahlen ›» bei den Aktionen),
+  // für «Dieser Topf schuldet» ein anderer Topf, darum führt die Zeile hin.
+  const diesem = gruppe(
+    'Diesem Topf schulden',
+    offen.map(({ schuldner, betrag }) => ({ name: schuldnerName(schuldner, namen), betrag })),
   );
+  const dieser = gruppe(
+    'Dieser Topf schuldet',
+    schuldet.map(({ topf, betrag }) => ({ name: topf.name, betrag, adresse: topfAdresse(topf) })),
+  );
+  return `    <section class="schulden-karte">${diesem}${dieser}
+      <a class="link-neben" href="/toepfe/schulden">Alle internen Schulden<span aria-hidden="true">›</span></a>
+    </section>
+`;
 }
 
 // Nebenzeile einer Bewegung: beim Ausleihen die Richtung «an Auto», beim
@@ -388,45 +448,67 @@ ${verlauf.map((z) => zeile(monatAnzeigen(z.monat), betragSpan(z.stand, 'Stand: '
     </ul>`;
 }
 
-// Weitere Aktionen unter dem Hauptknopf, zurückhaltend als Links, je auf
-// einer eigenen Zeile. «Zurückzahlen» nur bei offener Schuld.
-function aktionenNeben(topf, schuld) {
-  const links = [['/entnahme/neu', 'Ausleihen']];
-  if (schuld.rappen > 0) links.push(['/ausgleich/neu', 'Zurückzahlen']);
+// Bereich «Aktionen» (Leitsatz 14): genau ein Hauptknopf, je nach Art.
+// - Rechnung: «+ Rechnung bezahlt erfassen», dazu «Ausleihen ›»
+// - Reserve, Sparziel: «+ Ausleihen» (ohne Rechnung gibt es nichts zu
+//   bezahlen; die Adresse /auszahlung/neu bleibt trotzdem erreichbar)
+// - startet erst später: nur «Topf bearbeiten»
+// Darunter zurückhaltend «Zurückzahlen ›» (nur bei offener Schuld an
+// diesen Topf) und «Topf bearbeiten ›», je auf einer eigenen Zeile.
+function aktionenHtml(topf, z) {
+  const knopf = (rest, text, plus = true) =>
+    `    <a class="knopf knopf-haupt" href="${topfAdresse(topf, rest)}">${plus ? '<span class="knopf-plus" aria-hidden="true">+</span>' : ''}${text}</a>`;
+  if (!z.gestartet) return knopf('/bearbeiten', 'Topf bearbeiten', false);
+  const links = [];
+  let hauptknopf;
+  if (z.art === 'rechnung') {
+    hauptknopf = knopf('/auszahlung/neu', 'Rechnung bezahlt erfassen');
+    links.push(['/entnahme/neu', 'Ausleihen']);
+  } else {
+    hauptknopf = knopf('/entnahme/neu', 'Ausleihen');
+  }
+  if (z.schuld.rappen > 0) links.push(['/ausgleich/neu', 'Zurückzahlen']);
   links.push(['/bearbeiten', 'Topf bearbeiten']);
   const zeilen = links.map(
     ([rest, text]) =>
       `      <li><a class="link-neben" href="${topfAdresse(topf, rest)}">${text}<span aria-hidden="true">›</span></a></li>`,
   );
-  return `
+  return `${hauptknopf}
     <ul class="aktionen-neben">
 ${zeilen.join('\n')}
     </ul>`;
 }
 
-// Detailseite eines Topfs.
+// Detailseite eines Topfs, in Bereichen (Spec 006b, Leitsatz 13): oben der
+// Überblick (Kopf und Karte «Interne Schulden»), dann die Aktionen, dann
+// Bewegungen und Verlauf.
 // topf, posten, bewegungen: aus dem Speicher (bewegungen nach Monat, mit
 //                           den Rückzahlungen an andere Töpfe)
 // zusammenfassung:          topfZusammenfassung für monat
 // verlauf:                  letzterVerlauf bis monat
 // monat:                    aktueller Monat ('JJJJ-MM')
+// offen:                    offeneSchulden des Topfs
+// schuldet:                 schuldetAn, wem der Topf noch schuldet
 // toepfe, personen:         alle Töpfe und Personen, für die Namen der
 //                           Schuldner
-// Hauptaktion ist bei jeder Art «Rechnung bezahlt erfassen»: Geld für den
-// Zweck des Topfs. Alles Weitere tritt als Link zurück. (Teil 5 gliedert
-// die Seite neu.)
-function seiteTopf({ topf, posten, bewegungen, zusammenfassung: z, verlauf, monat, toepfe = [], personen = [] }) {
-  const schuld = hatSchuldGeschichte(topf, bewegungen, z.schuld)
-    ? `\n    <p class="summenzeile"><span>Interne Schuld</span> <span class="betrag">${escapeHtml(betragFormatieren(z.schuld))}</span></p>`
-    : '';
-  const hauptknopf = `    <a class="knopf knopf-haupt" href="${topfAdresse(topf, '/auszahlung/neu')}"><span class="knopf-plus" aria-hidden="true">+</span>Rechnung bezahlt erfassen</a>`;
+function seiteTopf({
+  topf,
+  posten,
+  bewegungen,
+  zusammenfassung: z,
+  verlauf,
+  monat,
+  offen = [],
+  schuldet = [],
+  toepfe = [],
+  personen = [],
+}) {
   const namen = { toepfe, personen };
-  const bewegungenTeil = bewegungenHtml(topf, bewegungen, namen);
   return seite({
     titel: topf.name,
     kopf: kopfTopf(topf, posten, z, monat),
     aktiv: 'toepfe',
-    inhalt: `${hauptknopf}${aktionenNeben(topf, z.schuld)}${schuld}${bewegungenTeil}${verlaufHtml(topf, verlauf, namen)}`,
+    inhalt: `${schuldenKarte(offen, schuldet, namen)}${aktionenHtml(topf, z)}${bewegungenHtml(topf, bewegungen, namen)}${verlaufHtml(topf, verlauf, namen)}`,
   });
 }
 
