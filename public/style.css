@@ -171,6 +171,14 @@ a.blaettern:hover {
   text-align: center;
 }
 
+/* Kopf der Seite «Töpfe» (Spec 006): Stand und Schulden linksbündig unter
+   dem Titel, wie die anderen Unterseiten. */
+.kopf-stand .kopf-zahl-titel,
+.kopf-stand .kopf-zahl,
+.kopf-stand .kopf-hinweis {
+  text-align: left;
+}
+
 .kacheln {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -476,6 +484,12 @@ a.blaettern:hover {
 }
 
 .posten-ueberschritten .betrag {
+  color: var(--fehler-text);
+}
+
+/* Topf im Minus (Spec 006): Stand rötlich wie «überschritten». Der Hinweis
+   darunter sagt es in Worten. */
+.betrag-minus {
   color: var(--fehler-text);
 }
 

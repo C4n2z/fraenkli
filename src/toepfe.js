@@ -209,6 +209,46 @@ function ausgleicheIn(bewegungen, monat) {
   return chf(rappen);
 }
 
+// Alles, was Liste und Detailseite über einen Topf im Monat zeigen.
+// daten: { topf, posten, ist, bewegungen } wie oben
+// monat: der angezeigte Monat ('JJJJ-MM'), meist der aktuelle
+//
+// Rückgabe: {
+//   gestartet:  monat liegt ab dem Startmonat
+//   art:        siehe topfArt; vor dem Start die Art im Startmonat
+//   stand:      Stand Ende monat, oder null vor dem Start
+//   reicht:     Ergebnis von reichtEs (null ausser bei «Rechnung»)
+//   prozent:    Fortschritt bei «Sparziel» ab dem Start, sonst null
+//   schuld:     interne Schuld (alle erfassten Bewegungen)
+//   minusMonat: siehe ersterMinusMonat, oder null
+// }
+function topfZusammenfassung({ topf, posten, ist, bewegungen }, monat) {
+  const gestartet = monat >= topf.startMonat;
+  const art = topfArt(topf, posten, gestartet ? monat : topf.startMonat);
+  const stand = standEnde(topf, ist, bewegungen, monat);
+  return {
+    gestartet,
+    art,
+    stand,
+    reicht: reichtEs(topf, posten, ist, bewegungen, monat),
+    prozent: art === 'sparziel' && stand ? sparzielProzent(stand, topf.zielbetrag) : null,
+    schuld: interneSchuld(topf, bewegungen),
+    minusMonat: ersterMinusMonat(topf, ist, bewegungen, monat),
+  };
+}
+
+// Summe der Stände aus topfZusammenfassung. Töpfe, die erst später starten
+// (stand null), zählen nicht.
+function standSumme(zusammenfassungen) {
+  let rappen = 0;
+  for (const { stand } of zusammenfassungen) {
+    if (!stand) continue;
+    pruefeWaehrung(stand);
+    rappen += stand.rappen;
+  }
+  return chf(rappen);
+}
+
 // In dieser Version gibt es nur CHF (wie in src/monatsansicht.js).
 function pruefeWaehrung(betrag) {
   if (!betrag || betrag.waehrung !== WAEHRUNG) throw new RangeError('Nur CHF wird unterstützt');
@@ -229,4 +269,6 @@ module.exports = {
   reichtEs,
   sparzielProzent,
   ausgleicheIn,
+  topfZusammenfassung,
+  standSumme,
 };

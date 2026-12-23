@@ -13,8 +13,8 @@ const { navigation } = require('./navigation');
 // titel:     Seitentitel, im Kopfbereich (h1) und im Browser-Tab (wird escaped).
 // nebeninfo: kurzer Text unter dem Titel, optional (wird escaped).
 // inhalt:    fertiges HTML für das Blatt. Wer es erzeugt, muss selbst escapen.
-// aktiv:     welcher Navigationseintrag aktiv ist ('uebersicht', 'budgetposten'
-//            oder nichts).
+// aktiv:     welcher Navigationseintrag aktiv ist ('uebersicht', 'budgetposten',
+//            'toepfe' oder nichts).
 // fehler:    true, wenn ein Formular Fehler hat. Der Tab-Titel beginnt dann
 //            mit «Fehler: », damit Screenreader es sofort ansagen.
 // kopf:      fertiges HTML für den Kopfbereich unter dem Logo, optional.
