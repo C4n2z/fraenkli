@@ -6,6 +6,9 @@ Leitplanken, keine Schienen. Gilt für Plan, Mockup und Umsetzung.
 - 🧭 **Soll**: gibt die Richtung vor. Abweichen ist erlaubt, wenn es im Plan
   oder PR in einem Satz begründet wird. Ohne Begründung ist es 🟡.
 
+Die Nummern der Leitsätze bleiben fest. Neue Leitsätze bekommen die nächste
+freie Nummer.
+
 Die Leitsätze beschreiben, **wie** etwas aussieht und sich bedient.
 **Was** auf einer Seite steht, entscheidet die Spec.
 
@@ -21,6 +24,10 @@ gleichwertigen Tabs. Keine Marken, Logos oder Bildschirme nachbauen.
 2. **Kurze Handy-Leiste.** Die Hauptnavigation auf dem Handy hat höchstens 5 Einträge.
 3. **Bedienbar für alle.** Genug Kontrast, jedes Eingabefeld beschriftet, alles auch mit der Tastatur bedienbar.
 4. **Handy und Laptop.** Jede Seite funktioniert auf beiden.
+12. **Arten auf einen Blick unterscheidbar.** Verschiedene Arten von Dingen
+    (zum Beispiel Bewegungen wie «Eingezahlt», «Rechnung bezahlt»,
+    «Ausgeliehen», «Zurückgezahlt», oder Zustände wie «reicht», «fehlt»)
+    unterscheiden sich durch **Farbe + Symbol + Wort**. Nie durch Farbe allein.
 
 ### 🧭 Soll
 
@@ -30,12 +37,22 @@ gleichwertigen Tabs. Keine Marken, Logos oder Bildschirme nachbauen.
 8. **Ruhig und modern.** Viel Weissraum, abgerundete Ecken, wenige Farben, gut lesbare Zahlen.
 9. **Handy zuerst gedacht.** Mit dem Daumen bedienbar. Auf dem Laptop breiter, aber nicht voller.
 10. **Ruhige Hinweise.** Warnungen und Fehler sind klar erkennbar, aber ohne Alarmstimmung.
+13. **Klare Bereiche.** Eine Seite ist in wenige, sichtbar getrennte Bereiche
+    gegliedert, zum Beispiel oben der Überblick, dann die Aktionen, dann der
+    Verlauf. Was zusammengehört, steht nah beieinander; was nicht
+    zusammengehört, ist durch Abstand oder eine eigene Karte getrennt.
+14. **Knöpfe, die Sinn ergeben.** Pro Bereich höchstens eine Hauptaktion.
+    Eine Aktion steht bei dem Bereich, den sie betrifft. Die Beschriftung sagt,
+    was passiert (Verb + Ding, zum Beispiel «Rechnung bezahlt erfassen»).
+15. **Fünf-Sekunden-Test.** Wer die Seite zum ersten Mal sieht, versteht in
+    fünf Sekunden, was sie zeigt und was man hier tun kann.
 
 ## Nur Fränkli
 
 ### 🔒 Muss
 
 11. **Beträge immer eindeutig.** Jeder Betrag steht mit seiner Währung und ist immer gleich formatiert.
+
 ## Fränkli-Look (Vorlage: Variante «C2 · sattes Blau»)
 
 Entschieden von Can am 18.12.2026. Der Look ist **🧭 Soll**: Abweichungen
