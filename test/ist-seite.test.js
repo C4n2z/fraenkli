@@ -79,7 +79,7 @@ test('Formular: ein beschriftetes Feld pro Posten des Monats, alphabetisch, mit 
     body,
     /<input type="text" id="feld-ist-m" name="ist-m" inputmode="decimal" autocomplete="off" value="" aria-describedby="hilfe-ist-m">/,
   );
-  assert.match(body, /<p class="hilfe" id="hilfe-ist-m">Geplant: CHF 1&#39;500.00<\/p>/);
+  assert.match(body, /<p class="hilfe" id="hilfe-ist-m">Geplant: CHF\u00a01&#39;500.00<\/p>/);
   assert.match(body, /, ausgegeben in CHF<\/span><\/label>/);
   assert.match(body, /<div class="speichern-leiste">\s*<button class="knopf knopf-haupt" type="submit">Speichern<\/button>/);
   assert.match(body, /<a class="link-zurueck" href="\/monat\/2026-12">Abbrechen<\/a>/);
@@ -104,7 +104,7 @@ test('Kriterium 5: Ist CHF 645.00 bei Soll CHF 600.00 zeigt CHF -45.00, November
 
   const dezember = await (await fetch(`${baseUrl}/monat/2026-12`)).text();
   assert.match(dezember, /<li class="posten posten-ueberschritten">/);
-  assert.match(dezember, /CHF -45.00/);
+  assert.match(dezember, /CHF\u00a0-45.00/);
   const november = await (await fetch(`${baseUrl}/monat/2026-11`)).text();
   assert.doesNotMatch(november, /posten-ueberschritten/);
   assert.match(november, /noch nichts eingetragen/);
@@ -128,9 +128,9 @@ test('Kriterium 6: nach dem Eintragen stimmen die Summen im Kopf', async (t) => 
   await speicher.postenSpeichern(posten('s', 'Streaming', { sollStaende: [stand('2026-12', 2500)] }));
   await abschicken(baseUrl, '2026-12', { 'ist-l': '645', 'ist-s': '0' });
   const body = await (await fetch(`${baseUrl}/monat/2026-12`)).text();
-  assert.match(body, /<p class="kopf-zahl">CHF -20.00<\/p>/);
-  assert.match(body, /Geplant<\/span>\s*<span class="kachel-betrag">CHF 625.00</);
-  assert.match(body, /Ausgegeben<\/span>\s*<span class="kachel-betrag">CHF 645.00</);
+  assert.match(body, /<p class="kopf-zahl">CHF\u00a0-20.00<\/p>/);
+  assert.match(body, /Geplant<\/span>\s*<span class="kachel-betrag">CHF\u00a0625.00</);
+  assert.match(body, /Ausgegeben<\/span>\s*<span class="kachel-betrag">CHF\u00a0645.00</);
 });
 
 test('Fehler: 400, nichts gespeichert, Eingaben bleiben, Meldung am Feld und in der Fehlerbox', async (t) => {
@@ -313,10 +313,10 @@ test('Spec 004: Hilfetext nennt bei «ansparen» den Anteil, sonst nur das Gepla
 
   assert.match(
     body,
-    /<p class="hilfe" id="hilfe-ist-r"><span class="neben-teil">Geplant: CHF 20.00<\/span> <span class="neben-teil">\(Anteil von CHF 240.00 jährlich\)<\/span><\/p>/,
+    /<p class="hilfe" id="hilfe-ist-r"><span class="neben-teil">Geplant: CHF\u00a020.00<\/span> <span class="neben-teil">\(Anteil von CHF\u00a0240.00 jährlich\)<\/span><\/p>/,
   );
-  assert.match(body, /<p class="hilfe" id="hilfe-ist-v">Geplant: CHF 1&#39;200.00<\/p>/);
-  assert.match(body, /<p class="hilfe" id="hilfe-ist-m">Geplant: CHF 600.00<\/p>/);
+  assert.match(body, /<p class="hilfe" id="hilfe-ist-v">Geplant: CHF\u00a01&#39;200.00<\/p>/);
+  assert.match(body, /<p class="hilfe" id="hilfe-ist-m">Geplant: CHF\u00a0600.00<\/p>/);
   // Der Hilfetext bleibt am Feld.
   assert.match(body, /id="feld-ist-r"[^>]*aria-describedby="hilfe-ist-r"/);
 });

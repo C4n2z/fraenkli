@@ -102,10 +102,10 @@ test('Entnahme speichern: Stand und Schuld auf Detailseite und Liste (Kriterium 
     { monat: '2027-04', art: 'entnahme', betrag: CHF(20000), text: 'Waschmaschine repariert' },
   );
   const detail = (await seite(baseUrl, '/toepfe/t-k')).body;
-  assert.equal(standIm(detail), 'CHF 800.00');
-  assert.equal(schuldIm(detail), 'CHF 200.00');
+  assert.equal(standIm(detail), 'CHF\u00a0800.00');
+  assert.equal(schuldIm(detail), 'CHF\u00a0200.00');
   assert.match(detail, /Waschmaschine repariert/);
-  assert.match((await seite(baseUrl, '/toepfe')).body, /<p class="kopf-hinweis">Interne Schulden CHF 200.00<\/p>/);
+  assert.match((await seite(baseUrl, '/toepfe')).body, /<p class="kopf-hinweis">Interne Schulden CHF\u00a0200.00<\/p>/);
 });
 
 test('Entnahme ohne Begründung oder mit 2 Zeichen: Meldung am Feld, nichts gespeichert (Kriterium 10)', async (t) => {
@@ -129,22 +129,22 @@ test('Ausgleich: Hilfe «Offen sind …», Stand und Schuld danach; zu viel → 
   await senden(baseUrl, '/toepfe/t-k/entnahme', { monat: '2027-04', betrag: '200', text: 'Waschmaschine repariert' });
   await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '50', text: '' });
   let detail = (await seite(baseUrl, '/toepfe/t-k')).body;
-  assert.equal(standIm(detail), 'CHF 850.00');
-  assert.equal(schuldIm(detail), 'CHF 150.00');
+  assert.equal(standIm(detail), 'CHF\u00a0850.00');
+  assert.equal(schuldIm(detail), 'CHF\u00a0150.00');
 
   const formular = (await seite(baseUrl, '/toepfe/t-k/ausgleich/neu')).body;
   assert.match(formular, /<h1>Ausgleich erfassen<\/h1>/);
   assert.match(formular, /Ein Ausgleich legt Geld zurück in den Topf und verkleinert die interne Schuld./);
   assert.match(formular, /aria-describedby="hilfe-betrag"/);
-  assert.match(formular, /<p class="hilfe" id="hilfe-betrag">Offen sind CHF 150.00.<\/p>/);
+  assert.match(formular, /<p class="hilfe" id="hilfe-betrag">Offen sind CHF\u00a0150.00.<\/p>/);
   assert.match(formular, /<label for="feld-text">Notiz \(optional\)<\/label>/);
 
   const zuViel = await senden(baseUrl, '/toepfe/t-k/ausgleich', { monat: '2027-05', betrag: '200' });
   assert.equal(zuViel.res.status, 400);
-  assert.match(zuViel.body, /<p class="feld-fehler" id="fehler-betrag">Offen sind nur CHF 150.00.<\/p>/);
+  assert.match(zuViel.body, /<p class="feld-fehler" id="fehler-betrag">Offen sind nur CHF\u00a0150.00.<\/p>/);
   assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 2);
   detail = (await seite(baseUrl, '/toepfe/t-k')).body;
-  assert.equal(schuldIm(detail), 'CHF 150.00');
+  assert.equal(schuldIm(detail), 'CHF\u00a0150.00');
 });
 
 test('Ausgleich bei schon offener Schuld beim Start (Kriterium 13)', async (t) => {
@@ -160,8 +160,8 @@ test('Ausgleich bei schon offener Schuld beim Start (Kriterium 13)', async (t) =
   const { res } = await senden(baseUrl, '/toepfe/t-r/ausgleich', { monat: '2027-05', betrag: '100' });
   assert.equal(res.status, 303);
   const detail = (await seite(baseUrl, '/toepfe/t-r')).body;
-  assert.equal(standIm(detail), 'CHF 600.00');
-  assert.equal(schuldIm(detail), 'CHF 200.00');
+  assert.equal(standIm(detail), 'CHF\u00a0600.00');
+  assert.equal(schuldIm(detail), 'CHF\u00a0200.00');
 });
 
 test('Ausgleich ohne offene Schuld: Hinweis statt Formular, POST abgelehnt', async (t) => {

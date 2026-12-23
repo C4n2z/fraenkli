@@ -72,7 +72,7 @@ test('Postenliste: Restposten mit «Bekommt den Rest» und ohne Betrag', async (
   const lebensmittel = zeile(body, 'Lebensmittel');
   assert.match(lebensmittel, /<span class="neben-teil">Bekommt den Rest<\/span>/);
   assert.doesNotMatch(lebensmittel, /class="betrag"/);
-  assert.match(zeile(body, 'Miete'), /<span class="betrag">CHF 2&#39;000\.00<\/span>/);
+  assert.match(zeile(body, 'Miete'), /<span class="betrag">CHF\u00a02&#39;000\.00<\/span>/);
 });
 
 test('Postenliste: geplanter Wechsel «Ab Februar 2027: bekommt den Rest» und späterer Start', async (t) => {
@@ -81,7 +81,7 @@ test('Postenliste: geplanter Wechsel «Ab Februar 2027: bekommt den Rest» und s
   await speicher.postenSpeichern({ id: 'urlaub', name: 'Urlaub', sollStaende: [restStand('2027-03')] });
   const body = await text(baseUrl, '/budgetposten');
   const lebensmittel = zeile(body, 'Lebensmittel');
-  assert.match(lebensmittel, /<span class="betrag">CHF 900\.00<\/span>/);
+  assert.match(lebensmittel, /<span class="betrag">CHF\u00a0900\.00<\/span>/);
   assert.match(lebensmittel, /Ab Februar 2027: bekommt den Rest/);
   const urlaub = zeile(body, 'Urlaub');
   assert.match(urlaub, /Startet im März 2027/);
@@ -93,8 +93,8 @@ test('Kriterium 2: Monatsansicht zeigt beim Restposten Übrig = Rest, Geplant = 
   const { baseUrl, speicher } = await starteApp(t);
   await datenAnlegen(speicher);
   const body = await text(baseUrl, '/monat/2026-12');
-  assert.match(zeile(body, 'Lebensmittel'), /Übrig: <\/span>CHF 3&#39;000\.00/);
-  assert.match(body, /Geplant<\/span>\s*<span class="kachel-betrag">CHF 5&#39;000\.00/);
+  assert.match(zeile(body, 'Lebensmittel'), /Übrig: <\/span>CHF\u00a03&#39;000\.00/);
+  assert.match(body, /Geplant<\/span>\s*<span class="kachel-betrag">CHF\u00a05&#39;000\.00/);
 });
 
 test('Kriterium 7: ohne Beiträge zeigt der Restposten «–» und «Noch keine Beiträge erfasst», keine Kopfzeile', async (t) => {
@@ -115,7 +115,7 @@ test('Kriterium 7: ohne Beiträge zeigt der Restposten «–» und «Noch keine 
   assert.match(lebensmittel, /<span class="neben-teil">Bekommt den Rest<\/span>/);
   // Andere Posten führen weiter zu «Ausgaben eintragen».
   assert.match(zeile(body, 'Miete'), /, Ausgaben eintragen<\/span>/);
-  assert.match(body, /Geplant<\/span>\s*<span class="kachel-betrag">CHF 2&#39;000\.00/);
+  assert.match(body, /Geplant<\/span>\s*<span class="kachel-betrag">CHF\u00a02&#39;000\.00/);
   assert.doesNotMatch(body, /kopf-budget/);
   assert.doesNotMatch(body, /kopf-fehlbetrag/);
 });
@@ -127,7 +127,7 @@ test('Restposten ohne Beiträge, aber mit Ist: das Ausgegebene bleibt sichtbar',
   const lebensmittel = zeile(await text(baseUrl, '/monat/2026-12'), 'Lebensmittel');
   assert.match(
     lebensmittel,
-    /<span class="neben-teil">Ausgegeben CHF 600\.00<\/span>&nbsp;· <span class="neben-teil">Noch keine Beiträge erfasst<\/span>/,
+    /<span class="neben-teil">Ausgegeben CHF\u00a0600\.00<\/span>&nbsp;· <span class="neben-teil">Noch keine Beiträge erfasst<\/span>/,
   );
 });
 
@@ -148,12 +148,12 @@ test('Kriterium 2: Kopfzeile «Beiträge · verplant · Rest» ist ein Link zur 
   const body = await text(baseUrl, '/monat/2026-12');
   assert.match(
     body,
-    /<\/div>\s*<p class="kopf-budget"><a class="kopf-budget-link" href="\/beitraege"><span class="neben-teil">Beiträge CHF 5&#39;000\.00<\/span>&nbsp;· <span class="neben-teil">verplant CHF 2&#39;105\.00<\/span>&nbsp;· <span class="neben-teil">Rest CHF 2&#39;895\.00<\/span><span aria-hidden="true"> ›<\/span><\/a><\/p>/,
+    /<\/div>\s*<p class="kopf-budget"><a class="kopf-budget-link" href="\/beitraege"><span class="neben-teil">Beiträge CHF\u00a05&#39;000\.00<\/span>&nbsp;· <span class="neben-teil">verplant CHF\u00a02&#39;105\.00<\/span>&nbsp;· <span class="neben-teil">Rest CHF\u00a02&#39;895\.00<\/span><span aria-hidden="true"> ›<\/span><\/a><\/p>/,
   );
   assert.doesNotMatch(body, /kopf-fehlbetrag/);
   const lebensmittel = zeile(body, 'Lebensmittel');
-  assert.match(lebensmittel, /Übrig: <\/span>CHF 2&#39;895\.00/);
-  assert.match(lebensmittel, / von CHF 2&#39;895\.00/);
+  assert.match(lebensmittel, /Übrig: <\/span>CHF\u00a02&#39;895\.00/);
+  assert.match(lebensmittel, / von CHF\u00a02&#39;895\.00/);
   assert.match(lebensmittel, /<span class="neben-teil">Bekommt den Rest<\/span>/);
   assert.match(lebensmittel, /, Ausgaben eintragen<\/span>/);
 });
@@ -164,7 +164,7 @@ test('Kopfzeile «Beiträge …» auch in einem Monat ohne Restposten', async (t
   const body = await text(baseUrl, '/monat/2026-12');
   assert.match(
     body,
-    /Beiträge CHF 5&#39;000\.00<\/span>&nbsp;· <span class="neben-teil">verplant CHF 2&#39;900\.00<\/span>&nbsp;· <span class="neben-teil">Rest CHF 2&#39;100\.00/,
+    /Beiträge CHF\u00a05&#39;000\.00<\/span>&nbsp;· <span class="neben-teil">verplant CHF\u00a02&#39;900\.00<\/span>&nbsp;· <span class="neben-teil">Rest CHF\u00a02&#39;100\.00/,
   );
   assert.doesNotMatch(zeile(body, 'Lebensmittel'), /Bekommt den Rest/);
 });
@@ -178,20 +178,20 @@ test('Kriterium 5: Fehlbetrag genau einmal im Kopf, Restposten Soll CHF 0.00 und
   assert.equal(body.match(/mehr verplant als eingezahlt/g).length, 1);
   assert.match(
     body,
-    /<span class="neben-teil">Rest CHF 0\.00<\/span><span aria-hidden="true"> ›<\/span><\/a><\/p>\s*<p class="kopf-fehlbetrag">Ihr habt CHF 605\.00 mehr verplant als eingezahlt\.<\/p>/,
+    /<span class="neben-teil">Rest CHF\u00a00\.00<\/span><span aria-hidden="true"> ›<\/span><\/a><\/p>\s*<p class="kopf-fehlbetrag">Ihr habt CHF\u00a0605\.00 mehr verplant als eingezahlt\.<\/p>/,
   );
   const lebensmittel = zeile(body, 'Lebensmittel');
   assert.match(lebensmittel, /<li class="posten posten-ueberschritten">/);
-  assert.match(lebensmittel, /Übrig: <\/span>CHF -600\.00/);
-  assert.match(lebensmittel, /CHF 600\.00 von CHF 0\.00 · überschritten/);
-  assert.doesNotMatch(body, /CHF -605/);
+  assert.match(lebensmittel, /Übrig: <\/span>CHF\u00a0-600\.00/);
+  assert.match(lebensmittel, /CHF\u00a0600\.00 von CHF\u00a00\.00 · überschritten/);
+  assert.doesNotMatch(body, /CHF\u00a0-605/);
 });
 
 test('Ist-Seite: Hilfetext «Geplant: … (Rest)», ohne Beiträge «noch kein Rest berechnet»', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await datenAnlegen(speicher);
   const mit = await text(baseUrl, '/monat/2026-12/ist');
-  assert.match(mit, /id="hilfe-ist-leben">Geplant: CHF 3&#39;000\.00 \(Rest\)<\/p>/);
+  assert.match(mit, /id="hilfe-ist-leben">Geplant: CHF\u00a03&#39;000\.00 \(Rest\)<\/p>/);
 
   const ohne = await starteApp(t);
   await datenAnlegen(ohne.speicher, { beitraege: false });
@@ -211,7 +211,7 @@ test('Kriterium 10: Ist beim Restposten speichern → Übrig = Rest minus Ist', 
   assert.equal(res.status, 303);
   assert.deepEqual(await speicher.istFinden('leben', '2026-12'), CHF(60000));
   const body = await text(baseUrl, '/monat/2026-12');
-  assert.match(zeile(body, 'Lebensmittel'), /Übrig: <\/span>CHF 2&#39;400\.00/);
+  assert.match(zeile(body, 'Lebensmittel'), /Übrig: <\/span>CHF\u00a02&#39;400\.00/);
 });
 
 test('Formular «bearbeiten» eines Restpostens öffnet ohne Betrag und nennt den geplanten Wechsel', async (t) => {

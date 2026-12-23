@@ -117,7 +117,7 @@ test('Liste: Art, Nebeninfo nach Art, Schuld, Minus-Hinweis, Summe und interne S
   // Kopf: Summe 0 − 200 + 1'000 = 800, interne Schulden 1'200
   assert.match(
     body,
-    /<h1>Töpfe<\/h1>\s*<div class="kopf-stand">\s*<p class="kopf-zahl-titel">Stand Ende Dezember 2026<\/p>\s*<p class="kopf-zahl">CHF 800.00<\/p>\s*<p class="kopf-hinweis">Interne Schulden CHF 1&#39;200.00<\/p>/,
+    /<h1>Töpfe<\/h1>\s*<div class="kopf-stand">\s*<p class="kopf-zahl-titel">Stand Ende Dezember 2026<\/p>\s*<p class="kopf-zahl">CHF\u00a0800.00<\/p>\s*<p class="kopf-hinweis">Interne Schulden CHF\u00a01&#39;200.00<\/p>/,
   );
   // Alphabetisch: Kaution, Rechtsschutz, Urlaub
   assert.ok(body.indexOf('>Kaution<') < body.indexOf('>Rechtsschutz<'));
@@ -125,17 +125,17 @@ test('Liste: Art, Nebeninfo nach Art, Schuld, Minus-Hinweis, Summe und interne S
   // Kaution: negativer Stand rötlich, Reserve und Schuld, Minus-Hinweis
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF 1&#39;200.00<\/span><\/span>\s*<span class="posten-neben">Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a0-200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF\u00a01&#39;200.00<\/span><\/span>\s*<span class="posten-neben">Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span>/,
   );
   // Rechtsschutz: Rechnung, «Bis März 2027 fehlen CHF 160.00»
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-r">Rechtsschutz<\/a> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span>&nbsp;· <span class="neben-teil">Bis März 2027 fehlen CHF 160.00<\/span><\/span>\s*<\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-r">Rechtsschutz<\/a> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a00.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span>&nbsp;· <span class="neben-teil">Bis März 2027 fehlen CHF\u00a0160.00<\/span><\/span>\s*<\/span>/,
   );
   // Urlaub: Sparziel mit Fortschritt
   assert.match(
     body,
-    /<span class="neben-teil">Sparziel<\/span>&nbsp;· <span class="neben-teil">CHF 1&#39;000.00 von CHF 3&#39;000.00 \(33 %\)<\/span>/,
+    /<span class="neben-teil">Sparziel<\/span>&nbsp;· <span class="neben-teil">CHF\u00a01&#39;000.00 von CHF\u00a03&#39;000.00 \(33 %\)<\/span>/,
   );
   // Kein Minus-Hinweis bei den anderen
   assert.equal(body.match(/wäre der Topf im Minus/g).length, 1);
@@ -147,7 +147,7 @@ test('Liste: «Reicht bis …» (Kriterium 3), keine Schulden im Kopf ohne Schul
   await speicher.topfSpeichern(topf('t-r', 'Rechtsschutz', RECHTSSCHUTZ.id, { startbetrag: CHF(20000) }));
   const { body } = await seite(baseUrl);
   assert.match(body, /<span class="neben-teil">Reicht bis März 2027<\/span>/);
-  assert.match(body, /<p class="kopf-zahl">CHF 200.00<\/p>/);
+  assert.match(body, /<p class="kopf-zahl">CHF\u00a0200.00<\/p>/);
   assert.doesNotMatch(body, /Interne Schulden/);
   assert.doesNotMatch(body, /Schuld CHF/);
 });
@@ -163,7 +163,7 @@ test('Liste: Topf, der erst später startet, ohne Stand und nicht in der Summe',
     body,
     /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Startet im Februar 2027<\/span><\/span>/,
   );
-  assert.match(body, /<p class="kopf-zahl">CHF 0.00<\/p>/);
+  assert.match(body, /<p class="kopf-zahl">CHF\u00a00.00<\/p>/);
 });
 
 test('Kriterium 18: Name mit Script wird in der Liste als Text gezeigt', async (t) => {
@@ -248,7 +248,7 @@ test('«Neuer Topf» speichern: Werte übernommen, zurück zur Liste', async (t)
   assert.deepEqual(gespeichert.startschuld, CHF(0));
 
   const { body } = await seite(baseUrl);
-  assert.match(body, /CHF 800.00 von CHF 3&#39;000.00 \(26 %\)/);
+  assert.match(body, /CHF\u00a0800.00 von CHF\u00a03&#39;000.00 \(26 %\)/);
 });
 
 test('Kriterium 13: schon offene Schuld mit Begründung, ohne Begründung Meldung am Feld', async (t) => {
@@ -273,8 +273,8 @@ test('Kriterium 13: schon offene Schuld mit Begründung, ohne Begründung Meldun
   assert.deepEqual(gespeichert.startschuld, CHF(30000));
   assert.equal(gespeichert.startschuldText, 'Möbel vorgestreckt');
   const liste = (await seite(baseUrl)).body;
-  assert.match(liste, /Interne Schulden CHF 300.00/);
-  assert.match(liste, /<span class="neben-teil">Schuld CHF 300.00<\/span>/);
+  assert.match(liste, /Interne Schulden CHF\u00a0300.00/);
+  assert.match(liste, /<span class="neben-teil">Schuld CHF\u00a0300.00<\/span>/);
 });
 
 test('«Neuer Topf» mit Fehlern: Fehlerbox in Feldreihenfolge, nichts gespeichert, Werte escaped', async (t) => {

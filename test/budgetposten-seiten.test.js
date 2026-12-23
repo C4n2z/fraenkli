@@ -95,7 +95,7 @@ test('Kriterium 1: «Miete» monatlich ab Dezember 2026 wird gespeichert und ang
   // Leerzeichen zwischen Name und Betrag, damit beides nie zusammenklebt.
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/budgetposten\/[0-9a-f-]+\/bearbeiten">Miete<\/a> <span class="betrag">CHF 1&#39;500.00<\/span>/,
+    /<a class="posten-name posten-link" href="\/budgetposten\/[0-9a-f-]+\/bearbeiten">Miete<\/a> <span class="betrag">CHF\u00a01&#39;500.00<\/span>/,
   );
   assert.match(body, /<span class="posten-neben"><span class="neben-teil">Monatlich<\/span><\/span>/);
   assert.match(body, /<p class="kopf-nebeninfo">1 Posten<\/p>/);
@@ -118,7 +118,7 @@ test('Kriterium 2: «Versicherung» jährlich im März ab Januar 2027', async (t
   assert.equal(res.status, 303);
 
   const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
-  assert.match(body, /<span class="betrag">CHF 600.00<\/span>/);
+  assert.match(body, /<span class="betrag">CHF\u00a0600.00<\/span>/);
   // Ohne Schalter «ansparen» geschickt: ohne Ansparen
   assert.match(body, /Jährlich<\/span> · <span class="neben-teil">ohne Ansparen<\/span> · <span class="neben-teil">fällig im März 2027/);
   assert.match(body, /Startet im Januar 2027/);
@@ -235,9 +235,9 @@ test('Liste: alphabetisch, Beträge im Format CHF, geplante Änderung sichtbar (
     (m) => m[1],
   );
   assert.deepEqual(namen, ['lebensmittel', 'Miete', 'Streaming']);
-  assert.match(body, /CHF 25.90/);
-  assert.match(body, /CHF 1&#39;500.00/);
-  assert.match(body, /Ab April 2027: CHF 1&#39;600.00/);
+  assert.match(body, /CHF\u00a025.90/);
+  assert.match(body, /CHF\u00a01&#39;500.00/);
+  assert.match(body, /Ab April 2027: CHF\u00a01&#39;600.00/);
   assert.match(body, /<p class="kopf-nebeninfo">3 Posten<\/p>/);
 });
 
@@ -313,10 +313,10 @@ test('Spec 004, Kriterium 1: «Rechtsschutz» jährlich mit Ansparen über das F
 
   const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
   // Rechts der Rechnungsbetrag, darunter Rhythmus, Monatsanteil und Fälligkeit
-  assert.match(body, /Rechtsschutz<\/a> <span class="betrag">CHF 240.00<\/span>/);
+  assert.match(body, /Rechtsschutz<\/a> <span class="betrag">CHF\u00a0240.00<\/span>/);
   assert.match(
     body,
-    /<span class="posten-neben"><span class="neben-teil">Jährlich<\/span> · <span class="neben-teil">CHF 20.00 pro Monat<\/span> · <span class="neben-teil">fällig im März 2027<\/span><\/span>/,
+    /<span class="posten-neben"><span class="neben-teil">Jährlich<\/span> · <span class="neben-teil">CHF\u00a020.00 pro Monat<\/span> · <span class="neben-teil">fällig im März 2027<\/span><\/span>/,
   );
   assert.match(body, /Startet im Januar 2027/);
 });
@@ -328,8 +328,8 @@ test('Spec 004, Kriterium 3: «Strom» alle 3 Monate und ein Posten alle 6 Monat
   await absenden(baseUrl, { ...grund, name: 'Zahnarzt', zyklus: 'halbjahr', betrag: '300', faelligkeitsmonat: '6' });
 
   const body = await (await fetch(`${baseUrl}/budgetposten`)).text();
-  assert.match(body, /Alle 3 Monate<\/span> · <span class="neben-teil">CHF 85.00 pro Monat<\/span> · <span class="neben-teil">fällig im Februar 2027</);
-  assert.match(body, /Alle 6 Monate<\/span> · <span class="neben-teil">CHF 50.00 pro Monat<\/span> · <span class="neben-teil">fällig im Dezember 2026</);
+  assert.match(body, /Alle 3 Monate<\/span> · <span class="neben-teil">CHF\u00a085.00 pro Monat<\/span> · <span class="neben-teil">fällig im Februar 2027</);
+  assert.match(body, /Alle 6 Monate<\/span> · <span class="neben-teil">CHF\u00a050.00 pro Monat<\/span> · <span class="neben-teil">fällig im Dezember 2026</);
   // (Juni und Dezember sind fällig; der aktuelle Monat zählt mit)
 });
 

@@ -31,8 +31,8 @@ test('betragLesen lehnt ungültige Beträge mit Meldung ab (Kriterium 4)', () =>
     ['0.00', 'Bitte einen Betrag grösser als 0 eingeben.'],
     ['-5', 'Bitte einen Betrag ohne Minuszeichen eingeben.'],
     ['12.345', 'Bitte höchstens zwei Stellen nach dem Komma eingeben.'],
-    ['1000000.01', "Bitte höchstens CHF 1'000'000.00 eingeben."],
-    ['99999999999', "Bitte höchstens CHF 1'000'000.00 eingeben."],
+    ['1000000.01', "Bitte höchstens CHF\u00a01'000'000.00 eingeben."],
+    ['99999999999', "Bitte höchstens CHF\u00a01'000'000.00 eingeben."],
     ['', 'Bitte einen Betrag eingeben.'],
     ['   ', 'Bitte einen Betrag eingeben.'],
   ];
@@ -66,14 +66,14 @@ test('betragLesen erlaubt 0 nur mit nullErlaubt (für das Ist)', () => {
 });
 
 test('betragFormatieren schreibt immer CHF und zwei Nachkommastellen (Kriterium 13)', () => {
-  assert.equal(betragFormatieren(chf(0)), 'CHF 0.00');
-  assert.equal(betragFormatieren(chf(5)), 'CHF 0.05');
-  assert.equal(betragFormatieren(chf(60000)), 'CHF 600.00');
-  assert.equal(betragFormatieren(chf(125050)), "CHF 1'250.50");
-  assert.equal(betragFormatieren(chf(150000)), "CHF 1'500.00");
-  assert.equal(betragFormatieren(chf(100000000)), "CHF 1'000'000.00");
-  assert.equal(betragFormatieren(chf(-4500)), 'CHF -45.00');
-  assert.equal(betragFormatieren(chf(-125050)), "CHF -1'250.50");
+  assert.equal(betragFormatieren(chf(0)), 'CHF\u00a00.00');
+  assert.equal(betragFormatieren(chf(5)), 'CHF\u00a00.05');
+  assert.equal(betragFormatieren(chf(60000)), 'CHF\u00a0600.00');
+  assert.equal(betragFormatieren(chf(125050)), "CHF\u00a01'250.50");
+  assert.equal(betragFormatieren(chf(150000)), "CHF\u00a01'500.00");
+  assert.equal(betragFormatieren(chf(100000000)), "CHF\u00a01'000'000.00");
+  assert.equal(betragFormatieren(chf(-4500)), 'CHF\u00a0-45.00');
+  assert.equal(betragFormatieren(chf(-125050)), "CHF\u00a0-1'250.50");
 });
 
 test('betragFormatieren lehnt ungültige Beträge ab', () => {
@@ -84,8 +84,17 @@ test('betragFormatieren lehnt ungültige Beträge ab', () => {
 
 test('Lesen und Formatieren passen zusammen', () => {
   for (const eingabe of ["1'250.50", '0.05', "1'000'000.00", '600.00']) {
-    assert.equal(betragFormatieren(betragLesen(eingabe).betrag), `CHF ${eingabe}`);
+    assert.equal(betragFormatieren(betragLesen(eingabe).betrag), `CHF\u00a0${eingabe}`);
   }
+});
+
+test('betragFormatieren: zwischen CHF und Zahl steht ein geschütztes Leerzeichen', () => {
+  // Ein normales Leerzeichen dürfte der Browser umbrechen, U+00A0 nicht.
+  const text = betragFormatieren(chf(125050));
+  assert.equal(text.charCodeAt(3), 0xa0);
+  assert.equal(text.includes(' '), false);
+  // Auch die Meldung zum Höchstbetrag bricht nicht nach «CHF» um.
+  assert.equal(betragLesen('1000000.01').fehler.includes('CHF\u00a0'), true);
 });
 
 test('betraegeGleich vergleicht Rappen und Währung', () => {

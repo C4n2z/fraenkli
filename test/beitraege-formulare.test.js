@@ -50,7 +50,7 @@ test('Formular «Person hinzufügen»: beschriftete Felder, Hilfetexte, Vorgabe 
   assert.match(body, /<label for="feld-name">Name<\/label>\s*<input type="text" id="feld-name" name="name" maxlength="30"/);
   assert.match(body, /<label for="feld-betrag">Beitrag pro Monat in CHF<\/label>/);
   assert.match(body, /aria-describedby="hilfe-betrag"/);
-  assert.match(body, /id="hilfe-betrag">z. B. 2'800.00. Bei CHF 0.00 zahlt die Person in diesem Monat nichts ein.<\/p>/);
+  assert.match(body, /id="hilfe-betrag">z. B. 2'800.00. Bei CHF\u00a00.00 zahlt die Person in diesem Monat nichts ein.<\/p>/);
   assert.match(body, /<label for="feld-abMonat">Gilt ab<\/label>/);
   assert.match(body, /<option value="2026-12" selected>Dezember 2026<\/option>/);
   assert.match(body, /id="hilfe-abMonat">Vorher zählt die Person nicht.<\/p>/);
@@ -143,7 +143,7 @@ test('Formular «Person bearbeiten»: Werte der Person, Hinweis auf geplante Än
   assert.match(body, /aria-describedby="hilfe-abMonat hilfe-geplant"/);
   assert.match(
     body,
-    /id="hilfe-geplant">Schon geplant: ab April 2027 CHF 2&#39;000.00. Diese Änderung bleibt bestehen.<\/p>/,
+    /id="hilfe-geplant">Schon geplant: ab April 2027 CHF\u00a02&#39;000.00. Diese Änderung bleibt bestehen.<\/p>/,
   );
   // Kein Löschen (nicht im Umfang)
   assert.doesNotMatch(body, /löschen/i);

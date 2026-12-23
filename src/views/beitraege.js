@@ -14,7 +14,7 @@ const {
   textWert,
   monatsOptionen,
 } = require('./formular');
-const { betragFormatieren } = require('../betrag');
+const { betragFormatieren, WAEHRUNG } = require('../betrag');
 const { monatAnzeigen } = require('../monat');
 const {
   PERSON_NAME_MAX,
@@ -106,7 +106,7 @@ function personFormular({ eingabe, fehler, heute, action, abHilfe, geplant = '' 
       <div class="feld">
         <label for="feld-betrag">Beitrag pro Monat in CHF</label>
         <input type="text" id="feld-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="${escapeHtml(textWert(eingabe.betrag))}"${ariaAttribute('betrag', fehler, 'hilfe-betrag')}>
-        <p class="hilfe" id="hilfe-betrag">z. B. 2'800.00. Bei CHF 0.00 zahlt die Person in diesem Monat nichts ein.</p>${feldFehler('betrag', fehler)}
+        <p class="hilfe" id="hilfe-betrag">z. B. 2'800.00. Bei ${escapeHtml(betragFormatieren({ rappen: 0, waehrung: WAEHRUNG }))} zahlt die Person in diesem Monat nichts ein.</p>${feldFehler('betrag', fehler)}
       </div>
       <div class="feld">
         <label for="feld-abMonat">Gilt ab</label>

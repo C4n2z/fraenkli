@@ -75,7 +75,7 @@ function zeile(body, name) {
 }
 
 const TEIL = (text) => `<span class="neben-teil">${text}</span>`;
-const IM_TOPF_FEHLT_DEZEMBER = `${TEIL('Im Topf: CHF 0.00')}&nbsp;· ${TEIL('Bis März 2027 fehlen CHF 160.00')}`;
+const IM_TOPF_FEHLT_DEZEMBER = `${TEIL('Im Topf: CHF\u00a00.00')}&nbsp;· ${TEIL('Bis März 2027 fehlen CHF\u00a0160.00')}`;
 
 test('Kriterium 2: «Im Topf» und «Bis März 2027 fehlen» in der Postenzeile', async (t) => {
   const { baseUrl } = await starteApp(t);
@@ -89,7 +89,7 @@ test('Reicht es: «Reicht bis …» steht nicht in der Monatsansicht, nur der St
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.topfSpeichern(topf('t-rs', 'Rechtsschutz', RECHTSSCHUTZ.id, { startbetrag: CHF(20000) }));
   const rs = zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz');
-  assert.ok(rs.includes(`<span class="posten-neben">${TEIL('Im Topf: CHF 200.00')}</span>`), rs);
+  assert.ok(rs.includes(`<span class="posten-neben">${TEIL('Im Topf: CHF\u00a0200.00')}</span>`), rs);
   assert.doesNotMatch(rs, /Reicht bis/);
 });
 
@@ -97,7 +97,7 @@ test('Vor dem Startmonat keine Topf-Infos, danach nur der Stand (Reserve)', asyn
   const { baseUrl } = await starteApp(t);
   assert.doesNotMatch(zeile(await seite(baseUrl, '/monat/2027-03'), 'Kaution'), /Im Topf/);
   const april = zeile(await seite(baseUrl, '/monat/2027-04'), 'Kaution');
-  assert.ok(april.includes(`<span class="posten-neben">${TEIL('Im Topf: CHF 1&#39;000.00')}</span>`), april);
+  assert.ok(april.includes(`<span class="posten-neben">${TEIL('Im Topf: CHF\u00a01&#39;000.00')}</span>`), april);
 });
 
 test('Kriterium 5: Minus-Hinweis als eigene Nebenzeile; ein Ist lässt ihn verschwinden', async (t) => {
@@ -162,10 +162,10 @@ test('Kriterium 11: Ausgleich im Mai zählt dort zu «verplant», April bleibt',
   await speicher.bewegungSpeichern(bewegung('e1', 't-k', '2027-04', 'entnahme', 20000, 'Waschmaschine repariert'));
   await speicher.bewegungSpeichern(bewegung('a1', 't-k', '2027-05', 'ausgleich', 5000));
   // Verplant ohne Ausgleich: Kaution CHF 10.00 + Rechtsschutz CHF 20.00.
-  assert.match(await seite(baseUrl, '/monat/2027-04'), /verplant CHF 30\.00/);
+  assert.match(await seite(baseUrl, '/monat/2027-04'), /verplant CHF\u00a030\.00/);
   const mai = await seite(baseUrl, '/monat/2027-05');
-  assert.match(mai, /verplant CHF 80\.00/);
-  assert.match(mai, /Rest CHF 4&#39;920\.00/);
+  assert.match(mai, /verplant CHF\u00a080\.00/);
+  assert.match(mai, /Rest CHF\u00a04&#39;920\.00/);
 });
 
 test('Formular «Auszahlung erfassen»: ?monat= wählt den Monat vor, Ungültiges wird ignoriert', async (t) => {
