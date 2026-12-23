@@ -23,6 +23,9 @@
 //   Anlauf-Lücke), Strom (Rechnung, Auszahlung im November ohne Ist im
 //   November: Minus-Hinweis), Notgroschen (Reserve mit Entnahme und
 //   Ausgleich, also offener Schuld), Neues Velo (Sparziel)
+// - Spec 006, Monatsansicht: Strom mit Auszahlung im Februar 2027 (dort
+//   fällig: «Rechnung Februar 2027 bezahlt»); Rechtsschutz im März 2027
+//   fällig ohne Auszahlung (Block «Diesen Monat fällig»)
 // Die Summe «Übrig» im Dezember 2026 bleibt trotzdem positiv, damit die
 // Monatsansicht den normalen Kopf zeigt.
 //
@@ -36,6 +39,7 @@ const MONAT_OHNE_POSTEN = '2025-09';
 const MONAT_REST = '2027-02';
 const MONAT_REST_OHNE_BEITRAEGE = '2025-12';
 const MONAT_FEHLBETRAG = '2027-12';
+const MONAT_TOPF_FAELLIG = '2027-03';
 
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
 
@@ -63,6 +67,7 @@ const ID = {
   entnahme: '00000000-0000-4000-8000-000000000031',
   ausgleich: '00000000-0000-4000-8000-000000000032',
   auszahlung: '00000000-0000-4000-8000-000000000033',
+  auszahlungFebruar: '00000000-0000-4000-8000-000000000034',
 };
 
 // Ein Soll-Stand (Spec 004). Ohne Angaben: monatlich ab Januar 2026.
@@ -177,6 +182,7 @@ const BEWEGUNGEN = [
   bewegung(ID.auszahlung, ID.topfStrom, '2026-11', 'auszahlung', 25500, 'Rechnung November'),
   bewegung(ID.entnahme, ID.topfNotgroschen, '2026-11', 'entnahme', 20000, 'Waschmaschine repariert'),
   bewegung(ID.ausgleich, ID.topfNotgroschen, MONAT, 'ausgleich', 5000, ''),
+  bewegung(ID.auszahlungFebruar, ID.topfStrom, MONAT_REST, 'auszahlung', 25500, 'Rechnung Februar'),
 ];
 
 // Füllt einen frischen Speicher (siehe src/repository/speicher.js).
@@ -198,6 +204,7 @@ module.exports = {
   MONAT_REST,
   MONAT_REST_OHNE_BEITRAEGE,
   MONAT_FEHLBETRAG,
+  MONAT_TOPF_FAELLIG,
   ID,
   POSTEN,
   PERSONEN,

@@ -222,6 +222,11 @@ function ausgleicheIn(bewegungen, monat) {
   return chf(rappen);
 }
 
+// Ist im Monat schon eine Auszahlung erfasst?
+function auszahlungIn(bewegungen, monat) {
+  return bewegungen.some((b) => b.art === 'auszahlung' && b.monat === monat);
+}
+
 // Alles, was Liste und Detailseite über einen Topf im Monat zeigen.
 // daten: { topf, posten, ist, bewegungen } wie oben
 // monat: der angezeigte Monat ('JJJJ-MM'), meist der aktuelle
@@ -234,16 +239,24 @@ function ausgleicheIn(bewegungen, monat) {
 //   prozent:    Fortschritt bei «Sparziel» ab dem Start, sonst null
 //   schuld:     interne Schuld (alle erfassten Bewegungen)
 //   minusMonat: siehe ersterMinusMonat, oder null
+//   faelligJetzt: Art «Rechnung», und die nächste Fälligkeit ist monat
+//   bezahlt:    faelligJetzt, und in monat ist schon eine Auszahlung
+//               erfasst. Dann zeigt der Topf «Rechnung … bezahlt» statt
+//               «Reicht es?» (Ergänzung von Can, 23.12.2026).
 // }
 function topfZusammenfassung({ topf, posten, ist, bewegungen }, monat) {
   const gestartet = monat >= topf.startMonat;
   const art = topfArt(topf, posten, gestartet ? monat : topf.startMonat);
   const stand = standEnde(topf, ist, bewegungen, monat);
+  const reicht = reichtEs(topf, posten, ist, bewegungen, monat);
+  const faelligJetzt = reicht !== null && reicht.faellig === monat;
   return {
     gestartet,
     art,
     stand,
-    reicht: reichtEs(topf, posten, ist, bewegungen, monat),
+    reicht,
+    faelligJetzt,
+    bezahlt: faelligJetzt && auszahlungIn(bewegungen, monat),
     prozent: art === 'sparziel' && stand ? sparzielProzent(stand, topf.zielbetrag) : null,
     schuld: interneSchuld(topf, bewegungen),
     minusMonat: ersterMinusMonat(topf, ist, bewegungen, monat),

@@ -47,6 +47,12 @@ function reichtText(reicht) {
   return reicht.reicht ? `Reicht bis ${bis}` : `Bis ${bis} fehlen ${betragFormatieren(reicht.fehlt)}`;
 }
 
+// Im Fälligkeitsmonat nach einer Auszahlung: «Rechnung März 2027 bezahlt»
+// statt «Reicht es?» (Ergänzung von Can, 23.12.2026).
+function bezahltText(reicht) {
+  return `Rechnung ${monatAnzeigen(reicht.faellig)} bezahlt`;
+}
+
 // «CHF 550.00 von CHF 2'000.00 (27 %)»
 function sparzielText(topf, z) {
   return `${betragFormatieren(z.stand)} von ${betragFormatieren(topf.zielbetrag)} (${z.prozent} %)`;
@@ -58,6 +64,8 @@ function nebenTeile(topf, z) {
   const texte = [ARTEN[z.art]];
   if (!z.gestartet) {
     texte.push(`Startet im ${monatAnzeigen(topf.startMonat)}`);
+  } else if (z.bezahlt) {
+    texte.push(bezahltText(z.reicht));
   } else if (z.reicht) {
     texte.push(reichtText(z.reicht));
   } else if (z.prozent !== null) {
@@ -156,7 +164,8 @@ function kopfTopf(topf, posten, z, monat) {
       <p class="kopf-nebeninfo">Startet im ${monatAnzeigen(topf.startMonat)}</p>`;
   }
   const hinweise = [];
-  if (z.reicht) hinweise.push(reichtSatz(z.reicht));
+  if (z.bezahlt) hinweise.push(bezahltText(z.reicht));
+  else if (z.reicht) hinweise.push(reichtSatz(z.reicht));
   else if (z.prozent !== null) hinweise.push(sparzielText(topf, z));
   if (z.minusMonat) hinweise.push(minusHinweis(z.minusMonat));
   return `${titel}
@@ -339,7 +348,8 @@ function bewegungFelder(art) {
 //          später, ist es sein Startmonat.
 // offen:   beim Ausgleich die offene interne Schuld. Ist keine offen,
 //          steht statt des Formulars ein Hinweis.
-function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null }) {
+// vorgabe: vorgewählter Monat (schon geprüft) oder null
+function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null, vorgabe = null }) {
   const text = BEWEGUNG_FORMULAR[art];
   if (art === 'ausgleich' && offen.rappen <= 0) {
     return seite({
@@ -350,7 +360,7 @@ function seiteBewegungNeu({ topf, art, eingabe, fehler = {}, heute, offen = null
     <a class="knopf knopf-haupt" href="${topfAdresse(topf)}">Zurück zum Topf</a>`,
     });
   }
-  const werte = eingabe ?? { monat: heute < topf.startMonat ? topf.startMonat : heute };
+  const werte = eingabe ?? { monat: vorgabe ?? (heute < topf.startMonat ? topf.startMonat : heute) };
   const feld = (name) => escapeHtml(textWert(werte[name]));
   const betragHilfe =
     art === 'ausgleich'
@@ -558,4 +568,8 @@ module.exports = {
   seiteBewegungNeu,
   seiteBewegungLoeschen,
   ARTEN,
+  minusHinweis,
+  reichtText,
+  bezahltText,
+  topfAdresse,
 };

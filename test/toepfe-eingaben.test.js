@@ -209,8 +209,8 @@ test('Bewegung: gültige Entnahme wird angelegt (Kriterium 9)', () => {
 test('Bewegung: Entnahme ohne Begründung oder mit 2 Zeichen → Meldung am Feld (Kriterium 10)', () => {
   const pruefen = (text) =>
     bewegungEingabePruefen('entnahme', { monat: '2027-04', betrag: '200', text }, { topf: topf() }).fehler.text;
-  assert.equal(pruefen(''), 'Bitte eintragen, wofür du das Geld gebraucht hast.');
-  assert.equal(pruefen(undefined), 'Bitte eintragen, wofür du das Geld gebraucht hast.');
+  assert.equal(pruefen(''), 'Bitte eintragen, wofür ihr das Geld gebraucht habt.');
+  assert.equal(pruefen(undefined), 'Bitte eintragen, wofür ihr das Geld gebraucht habt.');
   assert.equal(pruefen('ab'), 'Bitte mindestens 3 Zeichen eingeben.');
   assert.equal(pruefen('x'.repeat(201)), 'Bitte höchstens 200 Zeichen eingeben.');
   assert.equal(pruefen('abc'), undefined);

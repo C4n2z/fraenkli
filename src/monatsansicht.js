@@ -22,7 +22,7 @@ const { WAEHRUNG } = require('./betrag');
 // Rückgabe:
 // {
 //   zeilen: [{ posten, stand, soll, ist, uebrig, ueberschritten, anteil,
-//              naechsteFaelligkeit, rest }],
+//              naechsteFaelligkeit, rest, topf }],
 //   summe:  { soll, ist, uebrig },
 //   budget: { beitrag, verplant, rest, fehlbetrag },
 // }
@@ -41,8 +41,23 @@ const { WAEHRUNG } = require('./betrag');
 // anteil ist der Anteil Ist am Soll für den Balken, von 0 bis höchstens 1.
 // naechsteFaelligkeit ist 'JJJJ-MM' ab diesem Monat (der Monat zählt mit)
 // oder null, zum Beispiel bei monatlichen Posten.
-function monatsUebersicht(posten, istJePosten, monat, { beitrag = null } = {}) {
-  const verplantBetrag = verplant(posten, monat);
+//
+// Töpfe (Spec 006):
+// ausgleich: Summe der Ausgleiche des Monats (ausgleicheIn in
+//            src/toepfe.js). Sie zählt zu «verplant», denn das Geld kommt
+//            vom gemeinsamen Konto. Vorgabe CHF 0.00.
+// toepfe:    Map postenId → { topf, zusammenfassung } (topfZusammenfassung
+//            für diesen Monat). Jede Zeile bekommt topf: der Eintrag, wenn
+//            der Topf in diesem Monat schon läuft, sonst null.
+function monatsUebersicht(
+  posten,
+  istJePosten,
+  monat,
+  { beitrag = null, ausgleich = chf(0), toepfe = new Map() } = {},
+) {
+  const nurPosten = verplant(posten, monat);
+  pruefeWaehrung(ausgleich);
+  const verplantBetrag = chf(nurPosten.rappen + ausgleich.rappen);
   const { rest, fehlbetrag } = restRechnen(beitrag, verplantBetrag);
 
   const zeilen = posten
@@ -67,6 +82,7 @@ function monatsUebersicht(posten, istJePosten, monat, { beitrag = null } = {}) {
         anteil: anteilAmSoll(istRappen, soll),
         naechsteFaelligkeit: naechsteFaelligkeit(p, monat),
         rest: istRest,
+        topf: laufenderTopf(toepfe.get(p.id)),
       };
     });
 
@@ -82,6 +98,11 @@ function monatsUebersicht(posten, istJePosten, monat, { beitrag = null } = {}) {
       fehlbetrag,
     },
   };
+}
+
+// Vor dem Startmonat zeigt die Monatsansicht nichts vom Topf (Spec 006).
+function laufenderTopf(eintrag) {
+  return eintrag && eintrag.zusammenfassung.gestartet ? eintrag : null;
 }
 
 // Anteil Ist am Soll für den Balken, von 0 bis höchstens 1. Ohne Soll

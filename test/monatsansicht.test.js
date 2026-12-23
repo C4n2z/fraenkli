@@ -192,3 +192,30 @@ test('Die Zeile gibt eine Kopie des Soll-Stands heraus', () => {
   z.stand.betrag.rappen = 1;
   assert.equal(RECHTSSCHUTZ.sollStaende[0].betrag.rappen, 24000);
 });
+
+// Spec 006, Kriterium 11: Ausgleiche des Monats zählen zu «verplant» und
+// machen den Rest kleiner.
+test('Ausgleich zählt zu verplant, der Rest wird kleiner', () => {
+  const beitrag = CHF(500000);
+  const ohne = monatsUebersicht([MIETE], new Map(), '2027-05', { beitrag });
+  const mit = monatsUebersicht([MIETE], new Map(), '2027-05', { beitrag, ausgleich: CHF(5000) });
+  assert.deepEqual(ohne.budget.verplant, CHF(150000));
+  assert.deepEqual(mit.budget.verplant, CHF(155000));
+  assert.deepEqual(mit.budget.rest, CHF(345000));
+  // Die Summe «Geplant» bleibt: der Ausgleich ist kein Posten.
+  assert.deepEqual(mit.summe.soll, ohne.summe.soll);
+  assert.throws(
+    () => monatsUebersicht([MIETE], new Map(), '2027-05', { ausgleich: { rappen: 1, waehrung: 'EUR' } }),
+    RangeError,
+  );
+});
+
+test('Topf in der Zeile erst ab dem Startmonat', () => {
+  const eintrag = (gestartet) => new Map([['m', { topf: { id: 't' }, zusammenfassung: { gestartet } }]]);
+  const [laeuft] = monatsUebersicht([MIETE], new Map(), '2026-12', { toepfe: eintrag(true) }).zeilen;
+  assert.equal(laeuft.topf.topf.id, 't');
+  const [spaeter] = monatsUebersicht([MIETE], new Map(), '2026-12', { toepfe: eintrag(false) }).zeilen;
+  assert.equal(spaeter.topf, null);
+  const [ohne] = monatsUebersicht([MIETE], new Map(), '2026-12').zeilen;
+  assert.equal(ohne.topf, null);
+});

@@ -22,7 +22,7 @@ const {
   bewegungLoeschbar,
 } = require('./toepfe-eingaben');
 const { topfZusammenfassung, letzterVerlauf, interneSchuld, BEWEGUNGSARTEN } = require('./toepfe');
-const { aktuellerMonat } = require('./monat');
+const { aktuellerMonat, istGueltigerMonat } = require('./monat');
 
 // Nur diese Felder werden aus dem Formular übernommen.
 function topfEingabeAusBody(body) {
@@ -36,6 +36,15 @@ function topfEingabeAusBody(body) {
     startschuld: daten.startschuld,
     startschuldText: daten.startschuldText,
   };
+}
+
+// Vorgewählter Monat im Formular einer Bewegung, aus ?monat=JJJJ-MM (der
+// Link «Auszahlung erfassen ›» der Monatsansicht schickt ihn mit). Nur ein
+// einzelner, gültiger Monat ab dem Startmonat zählt, sonst null (dann gilt
+// die übliche Vorgabe).
+function vorgabeMonat(wert, topf) {
+  if (typeof wert !== 'string' || !istGueltigerMonat(wert)) return null;
+  return wert >= topf.startMonat ? wert : null;
 }
 
 // speicher:        das Repository (siehe src/repository/speicher.js)
@@ -156,7 +165,8 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       const topf = await speicher.topfFinden(req.params.id);
       if (!topf) return next();
       const offen = interneSchuld(topf, await speicher.bewegungenZuTopf(topf.id));
-      res.type('html').send(seiteBewegungNeu({ topf, art, heute: heute(), offen }));
+      const vorgabe = vorgabeMonat(req.query.monat, topf);
+      res.type('html').send(seiteBewegungNeu({ topf, art, heute: heute(), offen, vorgabe }));
     });
 
     // Speichern und zur Detailseite. Ein Minus im Stand verhindert das
