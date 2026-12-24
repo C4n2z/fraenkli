@@ -236,17 +236,19 @@ a.blaettern:hover {
   margin-right: 0.25rem;
   font-size: 12px;
   vertical-align: -4px;
-  /* Den Einzug von .zustand-zeile nicht erben, sonst rutscht das Symbol
-     aus dem Kreis. */
-  text-indent: 0;
 }
 
 /* Eigene Zustandszeile (Liste «Töpfe», Minus-Hinweis der Monatsansicht):
-   Bricht der Text um, beginnt die nächste Zeile unter dem Text, nicht unter
-   dem Kreis (hängender Einzug: Kreis 18 px plus Abstand). */
+   Kreis links, Text daneben wie im Chip. Bricht der Text um, beginnt die
+   nächste Zeile unter dem Text, nicht unter dem Kreis. */
 .zustand-zeile {
-  padding-left: calc(18px + 0.25rem);
-  text-indent: calc(-18px - 0.25rem);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.zustand-zeile .zustand-klein {
+  margin: 1px 0 0;
 }
 
 /* Zustand in einer Nebenzeile: Der Text darf umbrechen (nur Kreis und

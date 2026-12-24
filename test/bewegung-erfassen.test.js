@@ -519,7 +519,7 @@ test('Rechnung bezahlt erfassen: Texte; Ist danach gelöscht → Minus-Hinweis s
   // In der Liste mit kleinem Kreis (Spec 006b, Teil 5c).
   assert.match(
     (await seite(baseUrl, '/toepfe')).body,
-    /<span class="zustand-kreis zustand-minus zustand-klein" aria-hidden="true">–<\/span>Ende<\/span> April 2027 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?/,
+    /<span class="zustand-kreis zustand-minus zustand-klein" aria-hidden="true">–<\/span><span>Ende April 2027 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?/,
   );
 });
 

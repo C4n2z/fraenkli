@@ -17,7 +17,7 @@ const { monatAnzeigen, monatVerschieben } = require('../monat');
 const { istAdresse } = require('./ist');
 // teile und TRENNER: Teile einer Zeile mit «·». Jeder bleibt ganz,
 // umgebrochen wird nur nach dem «·» (ein Zustand mit Kreis darf umbrechen).
-const { minusHinweis, topfTexte, topfAdresse, teile, TRENNER, zustandTeil } = require('./toepfe');
+const { minusHinweis, topfTexte, topfAdresse, teile, TRENNER, zustandZeile } = require('./toepfe');
 
 // Nachbarmonat oder null, wenn es keinen mehr gibt (nach 9999-12 oder vor
 // 1000-01). So stürzt die Seite am Rand nicht ab.
@@ -151,7 +151,7 @@ function topfZeilen(zeile) {
   const z = zeile.topf.zusammenfassung;
   const texte = topfTexte(z);
   const minus = z.minusMonat
-    ? `\n          <span class="posten-neben zustand-zeile">${zustandTeil('minus', minusHinweis(z.minusMonat))}</span>`
+    ? `\n          ${zustandZeile('minus', minusHinweis(z.minusMonat))}`
     : '';
   return `\n          <span class="posten-neben">${teile(texte)}</span>${minus}`;
 }

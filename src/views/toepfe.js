@@ -137,10 +137,10 @@ function topfZeile({ topf, zusammenfassung: z }) {
     : '';
   const zustand = listenZustand(topf, z);
   const zustandHtml = zustand
-    ? `\n          <span class="posten-neben zustand-zeile">${zustandTeil(zustand.zustand, zustand.text)}</span>`
+    ? `\n          ${zustandZeile(zustand.zustand, zustand.text)}`
     : '';
   const hinweis = z.minusMonat
-    ? `\n          <span class="posten-neben zustand-zeile">${zustandTeil('minus', minusHinweis(z.minusMonat))}</span>`
+    ? `\n          ${zustandZeile('minus', minusHinweis(z.minusMonat))}`
     : '';
   return `      <li class="posten">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(topf.name))}</span>
@@ -281,6 +281,13 @@ function zustandTeil(zustand, text) {
   const erstes = luecke < 0 ? text : text.slice(0, luecke);
   const rest = luecke < 0 ? '' : text.slice(luecke);
   return `<span class="neben-zustand"><span class="neben-teil">${zustandKreis(zustand, true)}${escapeHtml(erstes)}</span>${escapeHtml(rest)}</span>`;
+}
+
+// Zustand als eigene Nebenzeile (Liste «Töpfe», Minus-Hinweis der
+// Monatsansicht): Kreis links, Text daneben wie im Chip. Bricht der Text
+// um, beginnt die nächste Zeile unter dem Text, nicht unter dem Kreis.
+function zustandZeile(zustand, text) {
+  return `<span class="posten-neben zustand-zeile">${zustandKreis(zustand, true)}<span>${escapeHtml(text)}</span></span>`;
 }
 
 // Zustand nach Art: «Rechnung … bezahlt», «Reicht bis …», «Bis … fehlen …»
@@ -1042,6 +1049,7 @@ module.exports = {
   teile,
   TRENNER,
   zustandTeil,
+  zustandZeile,
   topfAdresse,
   leereMonateZusammenfassen,
 };

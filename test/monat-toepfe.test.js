@@ -80,6 +80,9 @@ function zeile(body, name) {
 const TEIL = (text) => `<span class="neben-teil">${text}</span>`;
 // Zustand mit kleinem Kreis (Spec 006b, Teil 5c): Kreis und erstes Wort
 // bleiben zusammen, der Rest darf umbrechen.
+// Eigene Zustandszeile: Kreis links, Text daneben.
+const ZEILE = (zustand, symbol, text) =>
+  `<span class="posten-neben zustand-zeile"><span class="zustand-kreis zustand-${zustand} zustand-klein" aria-hidden="true">${symbol}</span><span>${text}</span></span>`;
 const ZUSTAND = (zustand, symbol, erstes, rest) =>
   `<span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-${zustand} zustand-klein" aria-hidden="true">${symbol}</span>${erstes}</span>${rest}</span>`;
 const IM_TOPF_FEHLT_DEZEMBER = `${TEIL('Im Topf: CHF\u00a00.00')}&nbsp;· ${ZUSTAND('fehlt', '◔', 'Bis', ' März 2027 fehlen CHF\u00a0160.00')}`;
@@ -112,7 +115,7 @@ test('Vor dem Startmonat keine Topf-Infos, danach nur der Stand (Reserve)', asyn
 test('Kriterium 5: Minus-Hinweis als eigene Nebenzeile; ein Ist lässt ihn verschwinden', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.bewegungSpeichern(bewegung('b1', 't-rs', '2026-12', 'auszahlung', 1000));
-  const hinweis = `<span class="posten-neben zustand-zeile">${ZUSTAND('minus', '–', 'Ende', ' Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung?')}</span>`;
+  const hinweis = ZEILE('minus', '–', 'Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung?');
   assert.ok(zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz').includes(hinweis));
   await speicher.istSetzen(RECHTSSCHUTZ.id, '2026-12', CHF(2000));
   assert.ok(!zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz').includes(hinweis));
@@ -160,7 +163,7 @@ test('Liste und Detailseite zeigen «bezahlt» statt «Reicht es?» im Fälligke
   // (Entscheid von Can, 23.12.2026). Zustand auf eigener Zeile (Teil 5c).
   assert.ok(
     liste.includes(
-      `<span class="posten-neben">${TEIL('Rechnung')}</span>\n          <span class="posten-neben zustand-zeile">${ZUSTAND('bezahlt', '✓', 'März', ' 2027 bezahlt')}</span>`,
+      `<span class="posten-neben">${TEIL('Rechnung')}</span>\n          ${ZEILE('bezahlt', '✓', 'März 2027 bezahlt')}`,
     ),
     liste,
   );
