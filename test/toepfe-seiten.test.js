@@ -124,20 +124,25 @@ test('Liste: Art, Nebeninfo nach Art, Schuld, Minus-Hinweis, Summe und interne S
   assert.ok(body.indexOf('>Kaution<') < body.indexOf('>Rechtsschutz<'));
   assert.ok(body.indexOf('>Rechtsschutz<') < body.indexOf('>Urlaub<'));
   // Kaution: negativer Stand rötlich, Reserve und Schuld, Minus-Hinweis
+  // mit kleinem Kreis (Spec 006b, Teil 5c)
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a0-200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF\u00a01&#39;200.00<\/span><\/span>\s*<span class="posten-neben">Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF 1&#39;200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-minus zustand-klein" aria-hidden="true">–<\/span>Ende<\/span> Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span><\/span>/,
   );
-  // Rechtsschutz: Rechnung, «Bis März 2027 fehlen CHF 160.00»
+  // Rechtsschutz: Rechnung, darunter «◔ Bis März 2027 fehlen CHF 160.00»
+  // als eigene Zeile mit kleinem Kreis
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-r">Rechtsschutz<\/a> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF\u00a00.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span>&nbsp;· <span class="neben-teil">Bis März 2027 fehlen CHF\u00a0160.00<\/span><\/span>\s*<\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-r">Rechtsschutz<\/a> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span><\/span>\s*<span class="posten-neben"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-fehlt zustand-klein" aria-hidden="true">◔<\/span>Bis<\/span> März 2027 fehlen CHF 160.00<\/span><\/span>\s*<\/span>/,
   );
-  // Urlaub: Sparziel mit Fortschritt
+  // Urlaub: Sparziel, darunter der Fortschritt mit «gespart» wie im Chip
   assert.match(
     body,
-    /<span class="neben-teil">Sparziel<\/span>&nbsp;· <span class="neben-teil">CHF\u00a01&#39;000.00 von CHF\u00a03&#39;000.00 \(33 %\)<\/span>/,
+    /<span class="posten-neben"><span class="neben-teil">Sparziel<\/span><\/span>\s*<span class="posten-neben"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-sparziel zustand-klein" aria-hidden="true">◎<\/span>CHF 1&#39;000.00<\/span> von CHF 3&#39;000.00 gespart \(33 %\)<\/span><\/span>/,
   );
+  // Genau drei Zustände: Minus (Kaution, Reserve ohne Fälligkeit hat sonst
+  // keinen), fehlt (Rechtsschutz), Sparziel (Urlaub)
+  assert.equal(body.match(/zustand-klein/g).length, 3);
   // Kein Minus-Hinweis bei den anderen
   assert.equal(body.match(/wäre der Topf im Minus/g).length, 1);
 });
@@ -147,7 +152,10 @@ test('Liste: «Reicht bis …» (Kriterium 3), keine Schulden im Kopf ohne Schul
   await speicher.postenSpeichern(RECHTSSCHUTZ);
   await speicher.topfSpeichern(topf('t-r', 'Rechtsschutz', RECHTSSCHUTZ.id, { startbetrag: CHF(20000) }));
   const { body } = await seite(baseUrl);
-  assert.match(body, /<span class="neben-teil">Reicht bis März 2027<\/span>/);
+  assert.match(
+    body,
+    /<span class="posten-neben"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-reicht zustand-klein" aria-hidden="true">●<\/span>Reicht<\/span> bis März 2027<\/span><\/span>/,
+  );
   assert.match(body, /<p class="kopf-zahl">CHF\u00a0200.00<\/p>/);
   assert.doesNotMatch(body, /Interne Schulden/);
   assert.doesNotMatch(body, /Schuld CHF/);
@@ -162,8 +170,10 @@ test('Liste: Topf, der erst später startet, ohne Stand und nicht in der Summe',
   const { body } = await seite(baseUrl);
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Startet im Februar 2027<\/span><\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Startet im Februar 2027<\/span><\/span>\s*<\/span>/,
   );
+  // Vor dem Start kein Zustand
+  assert.doesNotMatch(body, /zustand-klein/);
   assert.match(body, /<p class="kopf-zahl">CHF\u00a00.00<\/p>/);
 });
 
@@ -249,7 +259,7 @@ test('«Neuer Topf» speichern: Werte übernommen, zurück zur Liste', async (t)
   assert.deepEqual(gespeichert.startschuld, CHF(0));
 
   const { body } = await seite(baseUrl);
-  assert.match(body, /CHF\u00a0800.00 von CHF\u00a03&#39;000.00 \(26 %\)/);
+  assert.match(body, /CHF\u00a0800.00<\/span> von CHF\u00a03&#39;000.00 gespart \(26 %\)/);
 });
 
 test('Kriterium 13: schon offene Schuld mit Begründung, ohne Begründung Meldung am Feld', async (t) => {

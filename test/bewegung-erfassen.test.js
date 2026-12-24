@@ -516,7 +516,11 @@ test('Rechnung bezahlt erfassen: Texte; Ist danach gelöscht → Minus-Hinweis s
   await speicher.istSetzen(KAUTION.id, '2027-04', null);
   const hinweis = /Ende April 2027 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?/;
   assert.match((await seite(baseUrl, '/toepfe/t-k')).body, hinweis);
-  assert.match((await seite(baseUrl, '/toepfe')).body, hinweis);
+  // In der Liste mit kleinem Kreis (Spec 006b, Teil 5c).
+  assert.match(
+    (await seite(baseUrl, '/toepfe')).body,
+    /<span class="zustand-kreis zustand-minus zustand-klein" aria-hidden="true">–<\/span>Ende<\/span> April 2027 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?/,
+  );
 });
 
 test('Monat vor dem Start oder ungültig: Meldung am Feld', async (t) => {

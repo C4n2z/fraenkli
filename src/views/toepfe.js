@@ -56,8 +56,14 @@ function bewegungWort(topf, b, namen) {
 // bleibt ganz.
 const TRENNER = '&nbsp;· ';
 
+// Ein Teil ist Text oder { zustand, text }. Ein Zustand bekommt vorne den
+// kleinen Kreis mit Symbol und darf umbrechen (zustandTeil).
 function teile(texte) {
-  return texte.map((t) => `<span class="neben-teil">${escapeHtml(t)}</span>`).join(TRENNER);
+  return texte
+    .map((t) =>
+      typeof t === 'string' ? `<span class="neben-teil">${escapeHtml(t)}</span>` : zustandTeil(t.zustand, t.text),
+    )
+    .join(TRENNER);
 }
 
 // Ruhiger Hinweis, wenn der Topf in einem Monat im Minus wäre.
@@ -81,35 +87,38 @@ function bezahltText(reicht) {
 //   «Im Topf: CHF 60.00» · «Bis März 2027 fehlen CHF 160.00»
 //   «Im Topf: CHF 40.00» · «Rechnung März 2027 bezahlt»
 // «Reicht bis …» steht hier nicht (Spec: nur der Hinweis, wenn es nicht
-// reicht). z: Ergebnis von topfZusammenfassung.
+// reicht). Der Zustand ist { zustand, text } und bekommt in teile() den
+// kleinen Kreis. z: Ergebnis von topfZusammenfassung.
 function topfTexte(z) {
   const texte = [`Im Topf: ${betragFormatieren(z.stand)}`];
-  if (z.bezahlt) texte.push(bezahltText(z.reicht));
-  else if (z.reicht && !z.reicht.reicht) texte.push(reichtText(z.reicht));
+  if (z.bezahlt) texte.push({ zustand: 'bezahlt', text: bezahltText(z.reicht) });
+  else if (z.reicht && !z.reicht.reicht) texte.push({ zustand: 'fehlt', text: reichtText(z.reicht) });
   return texte;
 }
 
-// «CHF 550.00 von CHF 2'000.00 (27 %)»
+// «CHF 550.00 von CHF 2'000.00 gespart (27 %)», gleich im Chip der
+// Detailseite und in der Liste.
 function sparzielText(topf, z) {
-  return `${betragFormatieren(z.stand)} von ${betragFormatieren(topf.zielbetrag)} (${z.prozent} %)`;
+  return `${betragFormatieren(z.stand)} von ${betragFormatieren(topf.zielbetrag)} gespart (${z.prozent} %)`;
 }
 
-// Teile der ersten Nebenzeile: Art, Nebeninfo nach Art, Schuld.
-// Startet der Topf erst später: Art und «Startet im …».
+// Teile der ersten Nebenzeile in der Liste: Art und Schuld. Startet der
+// Topf erst später: Art und «Startet im …». Der Zustand steht auf einer
+// eigenen Zeile (listenZustand).
 function nebenTeile(topf, z) {
   const texte = [ARTEN[z.art]];
-  if (!z.gestartet) {
-    texte.push(`Startet im ${monatAnzeigen(topf.startMonat)}`);
-  } else if (z.bezahlt) {
-    // «Rechnung» steht schon davor (Entscheid von Can, 23.12.2026).
-    texte.push(`${monatAnzeigen(z.reicht.faellig)} bezahlt`);
-  } else if (z.reicht) {
-    texte.push(reichtText(z.reicht));
-  } else if (z.prozent !== null) {
-    texte.push(sparzielText(topf, z));
-  }
+  if (!z.gestartet) texte.push(`Startet im ${monatAnzeigen(topf.startMonat)}`);
   if (z.schuld.rappen > 0) texte.push(`Schuld ${betragFormatieren(z.schuld)}`);
   return texte;
+}
+
+// Zustand für die eigene Nebenzeile in der Liste, oder null. Wie im Chip,
+// nur bei «bezahlt» ohne «Rechnung»: das steht schon in der Zeile darüber
+// (Entscheid von Can, 23.12.2026).
+function listenZustand(topf, z) {
+  if (!z.gestartet) return null;
+  if (z.bezahlt) return { zustand: 'bezahlt', text: `${monatAnzeigen(z.reicht.faellig)} bezahlt` };
+  return topfZustand(topf, z);
 }
 
 // Adresse eines Topfs, zum Beispiel /toepfe/<id>/bearbeiten.
@@ -126,14 +135,18 @@ function topfZeile({ topf, zusammenfassung: z }) {
   const betrag = z.stand
     ? ` <span class="betrag${minus}"><span class="nur-vorlesen">Stand: </span>${escapeHtml(betragFormatieren(z.stand))}</span>`
     : '';
+  const zustand = listenZustand(topf, z);
+  const zustandHtml = zustand
+    ? `\n          <span class="posten-neben">${zustandTeil(zustand.zustand, zustand.text)}</span>`
+    : '';
   const hinweis = z.minusMonat
-    ? `\n          <span class="posten-neben">${escapeHtml(minusHinweis(z.minusMonat))}</span>`
+    ? `\n          <span class="posten-neben">${zustandTeil('minus', minusHinweis(z.minusMonat))}</span>`
     : '';
   return `      <li class="posten">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(topf.name))}</span>
         <span class="posten-text">
           <span class="posten-kopf"><a class="posten-name posten-link" href="${topfAdresse(topf)}">${escapeHtml(topf.name)}</a>${betrag}</span>
-          <span class="posten-neben">${teile(nebenTeile(topf, z))}</span>${hinweis}
+          <span class="posten-neben">${teile(nebenTeile(topf, z))}</span>${zustandHtml}${hinweis}
         </span>
       </li>`;
 }
@@ -238,7 +251,8 @@ function vorschlagText(reicht) {
 
 // Zustände eines Topfs mit Symbol (Spec 006b, Leitsatz 12: Farbe + Symbol
 // + Wort). Die Farbe steckt in der Klasse zustand-<name> (style.css). Hier
-// an einer Stelle, damit die Liste «Töpfe» später dieselben verwendet.
+// an einer Stelle für den Chip der Detailseite, die Liste «Töpfe» und die
+// Topf-Nebenzeilen von Monatsansicht und «Ausgaben eintragen».
 const ZUSTAENDE = {
   reicht: '●',
   fehlt: '◔',
@@ -250,7 +264,23 @@ const ZUSTAENDE = {
 // Ein Zustand als Chip im Kopf: Kreis mit Symbol (nur fürs Auge) und das
 // Wort als Text.
 function zustandChip(zustand, text) {
-  return `<p class="zustand-chip"><span class="zustand-kreis zustand-${zustand}" aria-hidden="true">${ZUSTAENDE[zustand]}</span><span>${escapeHtml(text)}</span></p>`;
+  return `<p class="zustand-chip">${zustandKreis(zustand)}<span>${escapeHtml(text)}</span></p>`;
+}
+
+// Kreis mit Symbol, nur fürs Auge. klein: 18 px für Nebenzeilen.
+function zustandKreis(zustand, klein = false) {
+  return `<span class="zustand-kreis zustand-${zustand}${klein ? ' zustand-klein' : ''}" aria-hidden="true">${ZUSTAENDE[zustand]}</span>`;
+}
+
+// Zustand in einer Nebenzeile: kleiner Kreis und Wort. Der Text darf
+// umbrechen; Kreis und erstes Wort bleiben zusammen, damit der Kreis nie
+// allein am Zeilenende steht. Beträge bleiben ganz (geschütztes
+// Leerzeichen nach «CHF»).
+function zustandTeil(zustand, text) {
+  const luecke = text.indexOf(' ');
+  const erstes = luecke < 0 ? text : text.slice(0, luecke);
+  const rest = luecke < 0 ? '' : text.slice(luecke);
+  return `<span class="neben-zustand"><span class="neben-teil">${zustandKreis(zustand, true)}${escapeHtml(erstes)}</span>${escapeHtml(rest)}</span>`;
 }
 
 // Zustand nach Art: «Rechnung … bezahlt», «Reicht bis …», «Bis … fehlen …»
@@ -259,10 +289,7 @@ function zustandChip(zustand, text) {
 function topfZustand(topf, z) {
   if (z.bezahlt) return { zustand: 'bezahlt', text: bezahltText(z.reicht) };
   if (z.reicht) return { zustand: z.reicht.reicht ? 'reicht' : 'fehlt', text: reichtText(z.reicht) };
-  if (z.prozent !== null) {
-    const text = `${betragFormatieren(z.stand)} von ${betragFormatieren(topf.zielbetrag)} gespart (${z.prozent} %)`;
-    return { zustand: 'sparziel', text };
-  }
+  if (z.prozent !== null) return { zustand: 'sparziel', text: sparzielText(topf, z) };
   return null;
 }
 
@@ -448,12 +475,59 @@ function verlaufMonat(topf, z, heute, namen) {
       }),
     );
   }
-  // Der Stand bleibt ganz (Leitsatz 11); unter CHF 0.00 rötlich.
-  const minus = z.stand.rappen < 0 ? ' betrag-minus' : '';
   return `
-    <h3 class="verlauf-monat">${escapeHtml(monatAnzeigen(z.monat))} · Stand <span class="neben-teil${minus}">${escapeHtml(betragFormatieren(z.stand))}</span></h3>
+    ${verlaufKopf(monatAnzeigen(z.monat), z.stand)}
     <ul class="postenliste verlauf-liste">
 ${zeilen.join('\n')}
+    </ul>`;
+}
+
+// Ein Monat bis heute ohne Ist und ohne Bewegung (auch ohne Rückzahlung an
+// einen anderen Topf): Sein Stand ist derselbe wie im Monat davor.
+function leererMonat(z, heute) {
+  return z.monat <= heute && !z.einzahlung && z.bewegungen.length === 0;
+}
+
+// Fasst zwei oder mehr direkt aufeinanderfolgende leere Monate zu einer
+// Gruppe { von, bis, stand } zusammen (Annahme von Can, 23.12.2026). Andere
+// Monate bleiben, wie sie sind. monate: neueste oben, ohne Lücken.
+function leereMonateZusammenfassen(monate, heute) {
+  const ergebnis = [];
+  let i = 0;
+  while (i < monate.length) {
+    let j = i;
+    while (j < monate.length && leererMonat(monate[j], heute)) j += 1;
+    if (j - i >= 2) {
+      ergebnis.push({ von: monate[j - 1].monat, bis: monate[i].monat, stand: monate[i].stand });
+      i = j;
+    } else {
+      ergebnis.push(monate[i]);
+      i += 1;
+    }
+  }
+  return ergebnis;
+}
+
+// «Juli bis November 2026», über den Jahreswechsel «Dezember 2025 bis
+// Februar 2026».
+function monateBis(von, bis) {
+  const vonText = von.slice(0, 4) === bis.slice(0, 4) ? monatAnzeigen(von).replace(/ \d{4}$/, '') : monatAnzeigen(von);
+  return `${vonText} bis ${monatAnzeigen(bis)}`;
+}
+
+// Kopf einer Gruppe im Verlauf: «Dezember 2026 · Stand CHF 180.00». Der
+// Stand bleibt ganz (Leitsatz 11); unter CHF 0.00 rötlich.
+function verlaufKopf(titel, stand) {
+  const minus = stand.rappen < 0 ? ' betrag-minus' : '';
+  return `<h3 class="verlauf-monat">${escapeHtml(titel)} · Stand <span class="neben-teil${minus}">${escapeHtml(betragFormatieren(stand))}</span></h3>`;
+}
+
+// Zusammengefasste leere Monate: ein Kopf und eine ruhige Zeile.
+function verlaufLeereMonate({ von, bis, stand }) {
+  return `
+    ${verlaufKopf(monateBis(von, bis), stand)}
+    <ul class="postenliste verlauf-liste">
+      <li class="verlauf-leer">In diesen Monaten kein Ist eingetragen</li>
     </ul>`;
 }
 
@@ -484,7 +558,9 @@ function verlaufHtml(topf, { monate, aeltere, ganz }, heute, namen) {
     <a class="link-neben verlauf-mehr" href="${topfAdresse(topf, '?verlauf=alle')}">Ältere Monate zeigen<span aria-hidden="true">›</span></a>`
     : '';
   return `
-    <h2 class="zwischentitel">Verlauf</h2>${monate.map((z) => verlaufMonat(topf, z, heute, namen)).join('')}${mehr}${start}`;
+    <h2 class="zwischentitel">Verlauf</h2>${leereMonateZusammenfassen(monate, heute)
+      .map((g) => (g.von ? verlaufLeereMonate(g) : verlaufMonat(topf, g, heute, namen)))
+      .join('')}${mehr}${start}`;
 }
 
 // Bereich «Aktionen» (Leitsatz 14): genau ein Hauptknopf, je nach Art.
@@ -964,5 +1040,8 @@ module.exports = {
   bezahltText,
   topfTexte,
   teile,
+  TRENNER,
+  zustandTeil,
   topfAdresse,
+  leereMonateZusammenfassen,
 };

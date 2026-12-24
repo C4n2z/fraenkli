@@ -226,6 +226,24 @@ a.blaettern:hover {
   line-height: 1;
 }
 
+/* Kleiner Kreis vor dem Zustand in Nebenzeilen (Liste «Töpfe»,
+   Monatsansicht, «Ausgaben eintragen»): 18 px, sitzt auf der Zeile des
+   13-px-Nebentexts. */
+.zustand-klein {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  margin-right: 0.25rem;
+  font-size: 11px;
+  vertical-align: -4px;
+}
+
+/* Zustand in einer Nebenzeile: Der Text darf umbrechen (nur Kreis und
+   erstes Wort bleiben als .neben-teil zusammen). */
+.neben-zustand {
+  white-space: normal;
+}
+
 /* Symbol auf Kreis: reicht 6.5:1, fehlt 6.4:1, bezahlt und Sparziel
    7.2:1, Minus 6.4:1. */
 .zustand-reicht {
