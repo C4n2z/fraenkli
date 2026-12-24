@@ -236,6 +236,9 @@ a.blaettern:hover {
   margin-right: 0.25rem;
   font-size: 12px;
   vertical-align: -4px;
+  /* Den Einzug von .zustand-zeile nicht erben, sonst rutscht das Symbol
+     aus dem Kreis. */
+  text-indent: 0;
 }
 
 /* Eigene Zustandszeile (Liste «Töpfe», Minus-Hinweis der Monatsansicht):
