@@ -85,6 +85,15 @@ test('CSS: Verlauf mit Monatskopf, Kreisen je Art und ruhigen Zeilen', () => {
   assert.match(regel('.verlauf-leer'), /color: var\(--nebentext\);/);
 });
 
+test('CSS: kleiner Zustandskreis in Nebenzeilen, Zustandstext darf umbrechen (Spec 006b, Teil 5c)', () => {
+  assert.match(regel('.zustand-klein'), /width: 18px;\n  height: 18px;/);
+  assert.match(regel('.zustand-klein'), /display: inline-flex;/);
+  assert.match(regel('.zustand-klein'), /font-size: 12px;/);
+  assert.match(regel('.neben-zustand'), /white-space: normal;/);
+  // Eigene Zustandszeile: Kreis links, umgebrochener Text bleibt rechts davon.
+  assert.match(regel('.zustand-zeile'), /display: flex;\n  align-items: flex-start;/);
+});
+
 test('CSS: Link unter einem Link-Knopf hat denselben Abstand wie unter dem Löschknopf', () => {
   assert.match(regel('a.knopf + .link-zurueck'), /margin-top: 0.25rem;/);
   assert.match(regel('.knopf-loeschen'), /margin-bottom: 0.25rem;/);

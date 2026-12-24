@@ -69,13 +69,17 @@ function feldZeile(body, postenId) {
 }
 
 const TEIL = (text) => `<span class="neben-teil">${text}</span>`;
+// Zustand mit kleinem Kreis (Spec 006b, Teil 5c): Kreis und erstes Wort
+// bleiben zusammen, der Rest darf umbrechen.
+const ZUSTAND = (zustand, symbol, erstes, rest) =>
+  `<span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-${zustand} zustand-klein" aria-hidden="true">${symbol}</span>${erstes}</span>${rest}</span>`;
 
 test('Kriterium 2: «Im Topf» und «Bis März 2027 fehlen» unter dem Feld', async (t) => {
   const { baseUrl } = await starteApp(t);
   const rs = feldZeile(await seite(baseUrl, '/monat/2026-12/ist'), 'p-rs');
   assert.ok(
     rs.includes(
-      `<p class="hilfe" id="hilfe-topf-p-rs">${TEIL('Im Topf: CHF\u00a00.00')}&nbsp;· ${TEIL('Bis März 2027 fehlen CHF\u00a0160.00')}</p>`,
+      `<p class="hilfe" id="hilfe-topf-p-rs">${TEIL('Im Topf: CHF\u00a00.00')}&nbsp;· ${ZUSTAND('fehlt', '◔', 'Bis', ' März 2027 fehlen CHF\u00a0160.00')}</p>`,
     ),
     rs,
   );
@@ -106,7 +110,7 @@ test('Nach der Auszahlung im März: «Rechnung März 2027 bezahlt»', async (t) 
     text: '',
   });
   const rs = feldZeile(await seite(baseUrl, '/monat/2027-03/ist'), 'p-rs');
-  assert.ok(rs.includes(TEIL('Rechnung März 2027 bezahlt')), rs);
+  assert.ok(rs.includes(ZUSTAND('bezahlt', '✓', 'Rechnung', ' März 2027 bezahlt')), rs);
   assert.doesNotMatch(rs, /fehlen/);
 });
 

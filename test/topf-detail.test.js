@@ -209,6 +209,11 @@ test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate, dann «Älter
       startschuldText: 'Vorschuss',
     }),
   );
+  // Jeden Monat ein Ist, damit kein Monat leer ist (leere Monate würden
+  // zusammengefasst, Teil 5c).
+  for (let m = new Date(Date.UTC(2025, 2)); m <= new Date(Date.UTC(2026, 11)); m.setUTCMonth(m.getUTCMonth() + 1)) {
+    await speicher.istSetzen(KAUTION.id, m.toISOString().slice(0, 7), CHF(1000));
+  }
   const monateIn = (body) => [...body.matchAll(/<h3 class="verlauf-monat">([^<]+ \d{4}) · Stand/g)].map((m) => m[1]);
   const { body } = await seite(baseUrl, '/toepfe/t-k');
   const monate = monateIn(body);
@@ -233,6 +238,58 @@ test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate, dann «Älter
   assert.match(alle, /Schon offen beim Start/);
   // Ein anderer Wert wird ignoriert.
   assert.equal(monateIn((await seite(baseUrl, '/toepfe/t-k?verlauf=ALLE')).body).length, 12);
+});
+
+// Spec 006b, Teil 5c (Annahme von Can, 23.12.2026): aufeinanderfolgende
+// Monate ohne Ist und ohne Bewegung stehen als eine Gruppe.
+test('Detailseite: leere Monate hintereinander werden zu einer Gruppe zusammengefasst', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startMonat: '2026-06', startbetrag: CHF(30000) }));
+  await speicher.istSetzen(KAUTION.id, '2026-06', CHF(7000));
+  await speicher.istSetzen(KAUTION.id, '2026-12', CHF(15000));
+  const { body } = await seite(baseUrl, '/toepfe/t-k');
+  const koepfe = [...body.matchAll(/<h3 class="verlauf-monat">([^<]+) · Stand/g)].map((m) => m[1]);
+  assert.deepEqual(koepfe, ['Dezember 2026', 'Juli bis November 2026', 'Juni 2026']);
+  assert.match(
+    body,
+    /<h3 class="verlauf-monat">Juli bis November 2026 · Stand <span class="neben-teil">CHF 370.00<\/span><\/h3>\s*<ul class="postenliste verlauf-liste">\s*<li class="verlauf-leer">In diesen Monaten kein Ist eingetragen<\/li>\s*<\/ul>/,
+  );
+  assert.doesNotMatch(body, /<li class="verlauf-leer">Kein Ist eingetragen/);
+});
+
+test('leereMonateZusammenfassen: Einzelmonat bleibt, Jahreswechsel, Bewegung unterbricht', () => {
+  const { leereMonateZusammenfassen } = require('../src/views/toepfe');
+  const m = (monat, felder = {}) => ({ monat, einzahlung: null, bewegungen: [], stand: CHF(500), ...felder });
+  // Neueste oben. Februar 2026 bis Dezember 2025 leer; November 2025 mit
+  // einer Rückzahlung an einen anderen Topf (nicht leer); Oktober 2025 leer
+  // und allein.
+  const monate = [
+    m('2026-03', { einzahlung: CHF(100) }),
+    m('2026-02'),
+    m('2026-01'),
+    m('2025-12'),
+    m('2025-11', { bewegungen: [{ id: 'r1' }] }),
+    m('2025-10'),
+  ];
+  const ergebnis = leereMonateZusammenfassen(monate, '2026-03');
+  assert.equal(ergebnis.length, 4);
+  assert.equal(ergebnis[0], monate[0]);
+  assert.deepEqual(ergebnis[1], { von: '2025-12', bis: '2026-02', stand: CHF(500) });
+  assert.equal(ergebnis[2], monate[4]);
+  assert.equal(ergebnis[3], monate[5]);
+  // Spätere Monate zählen nicht als leer.
+  assert.equal(leereMonateZusammenfassen([m('2027-02'), m('2027-01')], '2026-12').length, 2);
+});
+
+test('Detailseite: Gruppe über den Jahreswechsel heisst «Dezember 2025 bis Februar 2026»', async (t) => {
+  const { speicher, baseUrl } = await starteApp(t);
+  await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startMonat: '2025-11' }));
+  for (const monat of ['2025-11', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']) {
+    await speicher.istSetzen(KAUTION.id, monat, CHF(1000));
+  }
+  // Dezember 2025 liegt vor den letzten 12 Monaten, darum ?verlauf=alle.
+  const { body } = await seite(baseUrl, '/toepfe/t-k?verlauf=alle');
+  assert.match(body, /<h3 class="verlauf-monat">Dezember 2025 bis Februar 2026 · Stand /);
 });
 
 test('Detailseite: spätere Bewegungen stehen schon im Verlauf, leere spätere Monate nicht', async (t) => {

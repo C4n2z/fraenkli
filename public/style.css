@@ -226,6 +226,37 @@ a.blaettern:hover {
   line-height: 1;
 }
 
+/* Kleiner Kreis vor dem Zustand in Nebenzeilen (Liste «Töpfe»,
+   Monatsansicht, «Ausgaben eintragen»): 18 px, sitzt auf der Zeile des
+   13-px-Nebentexts. */
+.zustand-klein {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  margin-right: 0.25rem;
+  font-size: 12px;
+  vertical-align: -4px;
+}
+
+/* Eigene Zustandszeile (Liste «Töpfe», Minus-Hinweis der Monatsansicht):
+   Kreis links, Text daneben wie im Chip. Bricht der Text um, beginnt die
+   nächste Zeile unter dem Text, nicht unter dem Kreis. */
+.zustand-zeile {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.zustand-zeile .zustand-klein {
+  margin: 1px 0 0;
+}
+
+/* Zustand in einer Nebenzeile: Der Text darf umbrechen (nur Kreis und
+   erstes Wort bleiben als .neben-teil zusammen). */
+.neben-zustand {
+  white-space: normal;
+}
+
 /* Symbol auf Kreis: reicht 6.5:1, fehlt 6.4:1, bezahlt und Sparziel
    7.2:1, Minus 6.4:1. */
 .zustand-reicht {

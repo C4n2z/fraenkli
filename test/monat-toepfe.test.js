@@ -78,12 +78,21 @@ function zeile(body, name) {
 }
 
 const TEIL = (text) => `<span class="neben-teil">${text}</span>`;
-const IM_TOPF_FEHLT_DEZEMBER = `${TEIL('Im Topf: CHF\u00a00.00')}&nbsp;· ${TEIL('Bis März 2027 fehlen CHF\u00a0160.00')}`;
+// Zustand mit kleinem Kreis (Spec 006b, Teil 5c): Kreis und erstes Wort
+// bleiben zusammen, der Rest darf umbrechen.
+// Eigene Zustandszeile: Kreis links, Text daneben.
+const ZEILE = (zustand, symbol, text) =>
+  `<span class="posten-neben zustand-zeile"><span class="zustand-kreis zustand-${zustand} zustand-klein" aria-hidden="true">${symbol}</span><span>${text}</span></span>`;
+const ZUSTAND = (zustand, symbol, erstes, rest) =>
+  `<span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-${zustand} zustand-klein" aria-hidden="true">${symbol}</span>${erstes}</span>${rest}</span>`;
+const IM_TOPF_FEHLT_DEZEMBER = `${TEIL('Im Topf: CHF\u00a00.00')}&nbsp;· ${ZUSTAND('fehlt', '◔', 'Bis', ' März 2027 fehlen CHF\u00a0160.00')}`;
 
 test('Kriterium 2: «Im Topf» und «Bis März 2027 fehlen» in der Postenzeile', async (t) => {
   const { baseUrl } = await starteApp(t);
   const rs = zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz');
   assert.ok(rs.includes(`<span class="posten-neben">${IM_TOPF_FEHLT_DEZEMBER}</span>`), rs);
+  // teile() kommt aus src/views/toepfe.js und kennt Zustände.
+  assert.doesNotMatch(rs, /\[object Object\]/);
   // Die Zeile bleibt ein einziger Link.
   assert.equal((rs.match(/<a /g) ?? []).length, 1);
 });
@@ -106,8 +115,7 @@ test('Vor dem Startmonat keine Topf-Infos, danach nur der Stand (Reserve)', asyn
 test('Kriterium 5: Minus-Hinweis als eigene Nebenzeile; ein Ist lässt ihn verschwinden', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.bewegungSpeichern(bewegung('b1', 't-rs', '2026-12', 'auszahlung', 1000));
-  const hinweis =
-    '<span class="posten-neben">Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung?</span>';
+  const hinweis = ZEILE('minus', '–', 'Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung?');
   assert.ok(zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz').includes(hinweis));
   await speicher.istSetzen(RECHTSSCHUTZ.id, '2026-12', CHF(2000));
   assert.ok(!zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz').includes(hinweis));
@@ -133,7 +141,7 @@ test('Nach der Auszahlung: «Rechnung März 2027 bezahlt» überall, kein Block,
   await speicher.bewegungSpeichern(bewegung('b1', 't-rs', '2027-03', 'auszahlung', 24000));
   const maerz = await seite(baseUrl, '/monat/2027-03');
   const rs = zeile(maerz, 'Rechtsschutz');
-  assert.ok(rs.includes(TEIL('Rechnung März 2027 bezahlt')), rs);
+  assert.ok(rs.includes(ZUSTAND('bezahlt', '✓', 'Rechnung', ' März 2027 bezahlt')), rs);
   assert.doesNotMatch(rs, /Rechnung diesen Monat fällig|fehlen/);
   assert.doesNotMatch(maerz, /Diesen Monat fällig/);
 });
@@ -151,8 +159,14 @@ test('Liste und Detailseite zeigen «bezahlt» statt «Reicht es?» im Fälligke
   const baseUrl = `http://localhost:${server.address().port}`;
 
   const liste = await seite(baseUrl, '/toepfe');
-  // Liste gekürzt, weil «Rechnung» schon davor steht (Entscheid von Can, 23.12.2026).
-  assert.ok(liste.includes(`${TEIL('Rechnung')}&nbsp;· ${TEIL('März 2027 bezahlt')}`), liste);
+  // Liste gekürzt, weil «Rechnung» schon in der Zeile darüber steht
+  // (Entscheid von Can, 23.12.2026). Zustand auf eigener Zeile (Teil 5c).
+  assert.ok(
+    liste.includes(
+      `<span class="posten-neben">${TEIL('Rechnung')}</span>\n          ${ZEILE('bezahlt', '✓', 'März 2027 bezahlt')}`,
+    ),
+    liste,
+  );
   assert.doesNotMatch(liste, /Rechnung März 2027 bezahlt/);
   const detail = await seite(baseUrl, '/toepfe/t-rs');
   // Spec 006b, Teil 5a: Zustand als Chip mit Symbol ✓ (Leitsatz 12).

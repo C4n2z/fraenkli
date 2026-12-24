@@ -15,7 +15,9 @@ const { anfangsbuchstabe, rechnungText } = require('./budgetposten');
 const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen, monatVerschieben } = require('../monat');
 const { istAdresse } = require('./ist');
-const { minusHinweis, topfTexte, topfAdresse } = require('./toepfe');
+// teile und TRENNER: Teile einer Zeile mit «·». Jeder bleibt ganz,
+// umgebrochen wird nur nach dem «·» (ein Zustand mit Kreis darf umbrechen).
+const { minusHinweis, topfTexte, topfAdresse, teile, TRENNER, zustandZeile } = require('./toepfe');
 
 // Nachbarmonat oder null, wenn es keinen mehr gibt (nach 9999-12 oder vor
 // 1000-01). So stürzt die Seite am Rand nicht ab.
@@ -41,16 +43,6 @@ function kachel(titel, betrag) {
           <span class="kachel-titel">${titel}</span>
           <span class="kachel-betrag">${escapeHtml(betragFormatieren(betrag))}</span>
         </div>`;
-}
-
-// Trenner zwischen den Teilen einer Zeile. Das geschützte Leerzeichen hält
-// das «·» am Ende der Zeile, eine neue Zeile beginnt nie mit «·».
-const TRENNER = '&nbsp;· ';
-
-// Teile einer Zeile mit «·»: Jeder bleibt ganz, umgebrochen wird nur nach
-// dem «·».
-function teile(texte) {
-  return texte.map((t) => `<span class="neben-teil">${escapeHtml(t)}</span>`).join(TRENNER);
 }
 
 // «Beiträge CHF 5'000.00 · verplant CHF 2'105.00 · Rest CHF 2'895.00 ›» als
@@ -152,13 +144,14 @@ function rechnungZeile(zeile, monat) {
 //   «Im Topf: CHF 60.00 · Bis März 2027 fehlen CHF 160.00»
 //   «Im Topf: CHF 40.00 · Rechnung März 2027 bezahlt»
 // (Texte aus topfTexte in src/views/toepfe.js). Ein allfälliger Minus-Hinweis folgt als eigene Nebenzeile.
-// Ruhig wie die anderen Nebenzeilen, ohne Farbe und Symbol.
+// Ruhig wie die anderen Nebenzeilen; nur der Zustand hat davor einen kleinen
+// Kreis mit Symbol (Spec 006b, Leitsatz 12), wie in der Liste «Töpfe».
 function topfZeilen(zeile) {
   if (!zeile.topf) return '';
   const z = zeile.topf.zusammenfassung;
   const texte = topfTexte(z);
   const minus = z.minusMonat
-    ? `\n          <span class="posten-neben">${escapeHtml(minusHinweis(z.minusMonat))}</span>`
+    ? `\n          ${zustandZeile('minus', minusHinweis(z.minusMonat))}`
     : '';
   return `\n          <span class="posten-neben">${teile(texte)}</span>${minus}`;
 }
