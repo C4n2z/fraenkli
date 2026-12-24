@@ -127,18 +127,18 @@ test('Liste: Art, Nebeninfo nach Art, Schuld, Minus-Hinweis, Summe und interne S
   // mit kleinem Kreis (Spec 006b, Teil 5c)
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF 1&#39;200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-minus zustand-klein" aria-hidden="true">–<\/span>Ende<\/span> Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span><\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-k">Kaution<\/a> <span class="betrag betrag-minus"><span class="nur-vorlesen">Stand: <\/span>CHF -200.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Reserve<\/span>&nbsp;· <span class="neben-teil">Schuld CHF 1&#39;200.00<\/span><\/span>\s*<span class="posten-neben zustand-zeile"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-minus zustand-klein" aria-hidden="true">–<\/span>Ende<\/span> Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?<\/span><\/span>/,
   );
   // Rechtsschutz: Rechnung, darunter «◔ Bis März 2027 fehlen CHF 160.00»
   // als eigene Zeile mit kleinem Kreis
   assert.match(
     body,
-    /<a class="posten-name posten-link" href="\/toepfe\/t-r">Rechtsschutz<\/a> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span><\/span>\s*<span class="posten-neben"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-fehlt zustand-klein" aria-hidden="true">◔<\/span>Bis<\/span> März 2027 fehlen CHF 160.00<\/span><\/span>\s*<\/span>/,
+    /<a class="posten-name posten-link" href="\/toepfe\/t-r">Rechtsschutz<\/a> <span class="betrag"><span class="nur-vorlesen">Stand: <\/span>CHF 0.00<\/span><\/span>\s*<span class="posten-neben"><span class="neben-teil">Rechnung<\/span><\/span>\s*<span class="posten-neben zustand-zeile"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-fehlt zustand-klein" aria-hidden="true">◔<\/span>Bis<\/span> März 2027 fehlen CHF 160.00<\/span><\/span>\s*<\/span>/,
   );
   // Urlaub: Sparziel, darunter der Fortschritt mit «gespart» wie im Chip
   assert.match(
     body,
-    /<span class="posten-neben"><span class="neben-teil">Sparziel<\/span><\/span>\s*<span class="posten-neben"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-sparziel zustand-klein" aria-hidden="true">◎<\/span>CHF 1&#39;000.00<\/span> von CHF 3&#39;000.00 gespart \(33 %\)<\/span><\/span>/,
+    /<span class="posten-neben"><span class="neben-teil">Sparziel<\/span><\/span>\s*<span class="posten-neben zustand-zeile"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-sparziel zustand-klein" aria-hidden="true">◎<\/span>CHF 1&#39;000.00<\/span> von CHF 3&#39;000.00 gespart \(33 %\)<\/span><\/span>/,
   );
   // Genau drei Zustände: Minus (Kaution, Reserve ohne Fälligkeit hat sonst
   // keinen), fehlt (Rechtsschutz), Sparziel (Urlaub)
@@ -154,7 +154,7 @@ test('Liste: «Reicht bis …» (Kriterium 3), keine Schulden im Kopf ohne Schul
   const { body } = await seite(baseUrl);
   assert.match(
     body,
-    /<span class="posten-neben"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-reicht zustand-klein" aria-hidden="true">●<\/span>Reicht<\/span> bis März 2027<\/span><\/span>/,
+    /<span class="posten-neben zustand-zeile"><span class="neben-zustand"><span class="neben-teil"><span class="zustand-kreis zustand-reicht zustand-klein" aria-hidden="true">●<\/span>Reicht<\/span> bis März 2027<\/span><\/span>/,
   );
   assert.match(body, /<p class="kopf-zahl">CHF\u00a0200.00<\/p>/);
   assert.doesNotMatch(body, /Interne Schulden/);

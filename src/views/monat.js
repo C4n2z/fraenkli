@@ -151,7 +151,7 @@ function topfZeilen(zeile) {
   const z = zeile.topf.zusammenfassung;
   const texte = topfTexte(z);
   const minus = z.minusMonat
-    ? `\n          <span class="posten-neben">${zustandTeil('minus', minusHinweis(z.minusMonat))}</span>`
+    ? `\n          <span class="posten-neben zustand-zeile">${zustandTeil('minus', minusHinweis(z.minusMonat))}</span>`
     : '';
   return `\n          <span class="posten-neben">${teile(texte)}</span>${minus}`;
 }

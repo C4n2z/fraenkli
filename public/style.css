@@ -234,8 +234,16 @@ a.blaettern:hover {
   width: 18px;
   height: 18px;
   margin-right: 0.25rem;
-  font-size: 11px;
+  font-size: 12px;
   vertical-align: -4px;
+}
+
+/* Eigene Zustandszeile (Liste «Töpfe», Minus-Hinweis der Monatsansicht):
+   Bricht der Text um, beginnt die nächste Zeile unter dem Text, nicht unter
+   dem Kreis (hängender Einzug: Kreis 18 px plus Abstand). */
+.zustand-zeile {
+  padding-left: calc(18px + 0.25rem);
+  text-indent: calc(-18px - 0.25rem);
 }
 
 /* Zustand in einer Nebenzeile: Der Text darf umbrechen (nur Kreis und

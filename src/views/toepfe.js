@@ -137,10 +137,10 @@ function topfZeile({ topf, zusammenfassung: z }) {
     : '';
   const zustand = listenZustand(topf, z);
   const zustandHtml = zustand
-    ? `\n          <span class="posten-neben">${zustandTeil(zustand.zustand, zustand.text)}</span>`
+    ? `\n          <span class="posten-neben zustand-zeile">${zustandTeil(zustand.zustand, zustand.text)}</span>`
     : '';
   const hinweis = z.minusMonat
-    ? `\n          <span class="posten-neben">${zustandTeil('minus', minusHinweis(z.minusMonat))}</span>`
+    ? `\n          <span class="posten-neben zustand-zeile">${zustandTeil('minus', minusHinweis(z.minusMonat))}</span>`
     : '';
   return `      <li class="posten">
         <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(topf.name))}</span>
