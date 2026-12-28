@@ -85,6 +85,9 @@ const ID = {
   reparaturen: '00000000-0000-4000-8000-000000000044',
   topfAuto: '00000000-0000-4000-8000-000000000045',
   auszahlungVignette: '00000000-0000-4000-8000-000000000046',
+  handyGeraet: '00000000-0000-4000-8000-000000000051',
+  handyTarif: '00000000-0000-4000-8000-000000000052',
+  topfHandy: '00000000-0000-4000-8000-000000000053',
 };
 
 // Ein Soll-Stand (Spec 004). Ohne Angaben: monatlich ab Januar 2026.
@@ -127,6 +130,8 @@ const POSTEN = [
     stand(80000),
     restStand(MONAT_REST),
   ]),
+  posten(ID.handyGeraet, 'Handy-Gerät', [stand(4000, FEST)]),
+  posten(ID.handyTarif, 'Handy-Tarif mit Ausland und Datenpaket', [stand(3900, FEST)]),
   posten(ID.miete, 'Miete', [stand(185000, FEST), stand(192000, { abMonat: '2027-04', ...FEST })]),
   posten(ID.mobilitaet, 'Mobilität', [stand(15000)]),
   posten(ID.velo, 'Neues Velo', [stand(15000, FEST)]),
@@ -155,6 +160,7 @@ const IST = [
   [ID.rechtsschutz, 2000],
   [ID.strom, 8500],
   [ID.zahnarzt, 5000],
+  [ID.handyTarif, 3900],
 ];
 
 // Ist-Beträge im Dezember 2027 (Fehlbetrag). Zusammen mehr als die Summe
@@ -191,6 +197,8 @@ const PERSONEN = [
 //   zurückgezahlt), Schuld CHF 100.00 schon beim Start, Schuldner «Privat
 //   Alex» (Spec 006b)
 // - Zahnarzt startet erst im Februar 2027 (kein Stand, kein Verlauf)
+// - Handy CHF 40.00 (Reserve): Handy-Gerät bis Februar 2027, danach
+//   Handy-Tarif (Spec 008, Teil 5b)
 // - Auto (Spec 008) CHF 460.00: Start CHF 400.00, Ist Dezember CHF 100.00
 //   von CHF 183.34, Vignette CHF 40.00 bezahlt; bis März 2027 fehlen
 //   CHF 189.98 für Autoversicherung
@@ -221,6 +229,17 @@ const TOEPFE = [
     startschuldText: 'Brille',
   }),
   topf(ID.topfZahnarzt, 'Zahnarzt', ID.zahnarzt, { startMonat: '2027-02', startbetrag: CHF(5000) }),
+  // Spec 008, Teil 5b: Das Gerät gehört bis Februar 2027 dazu, der Tarif
+  // ist ab März 2027 geplant (Formular «Posten hinzufügen oder
+  // herausnehmen» und Sperre «Monat ohne Posten» beim Löschen).
+  topf(ID.topfHandy, 'Handy', ID.handyGeraet, {
+    startMonat: '2026-11',
+    startbetrag: CHF(0),
+    zugehoerigkeiten: [
+      { postenId: ID.handyGeraet, abMonat: '2026-11', bisMonat: '2027-02' },
+      { postenId: ID.handyTarif, abMonat: '2027-03', bisMonat: null },
+    ],
+  }),
 ];
 // Entnahmen und Ausgleiche haben einen Schuldner (Spec 006b), ohne Angabe
 // das gemeinsame Konto.
@@ -262,6 +281,7 @@ async function testdatenEinfuellen(speicher) {
   for (const t of TOEPFE) await speicher.topfSpeichern(t);
   // Auto hat mehrere Posten: sein Ist gehört direkt dem Topf (Spec 008).
   await speicher.topfIstSetzen(ID.topfAuto, MONAT, CHF(10000));
+  await speicher.topfIstSetzen(ID.topfHandy, MONAT, CHF(4000));
   for (const b of BEWEGUNGEN) await speicher.bewegungSpeichern(b);
 }
 

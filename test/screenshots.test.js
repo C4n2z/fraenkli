@@ -180,10 +180,10 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
     );
     z[topf.name].arten = bewegungen.map((b) => b.art);
   }
-  assert.deepEqual(Object.keys(z), ['Auto', 'Neues Velo', 'Notgroschen', 'Rechtsschutz', 'Strom', 'Zahnarzt']);
+  assert.deepEqual(Object.keys(z), ['Auto', 'Handy', 'Neues Velo', 'Notgroschen', 'Rechtsschutz', 'Strom', 'Zahnarzt']);
   assert.deepEqual(
     Object.values(z).map((t) => t.art),
-    ['rechnung', 'sparziel', 'reserve', 'rechnung', 'rechnung', 'rechnung'],
+    ['rechnung', 'reserve', 'sparziel', 'reserve', 'rechnung', 'rechnung', 'rechnung'],
   );
   // Spec 008: Auto mit vier Posten, Vignette schon bezahlt, bis März 2027
   // fehlen CHF 189.98 für die Autoversicherung (je CHF 47.50 in 4 Monaten).
@@ -235,6 +235,7 @@ test('Testdaten: nach der Umstellung aufs Topf-Ist gleiche Stände und gleiches 
   }
   assert.deepEqual(staende, {
     Auto: 46000,
+    Handy: 4000,
     'Neues Velo': 52000,
     Notgroschen: 86000,
     Rechtsschutz: 2000,
@@ -253,14 +254,14 @@ test('Testdaten: nach der Umstellung aufs Topf-Ist gleiche Stände und gleiches 
   assert.equal(ist(ID.zahnarzt), 5000);
 });
 
-test('Ansichten: 60 eindeutige Ansichten, 4 Grössen nach Spec, 240 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 60);
+test('Ansichten: 67 eindeutige Ansichten, 4 Grössen nach Spec, 268 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 67);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 240);
+  assert.equal(new Set(namen).size, 268);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });

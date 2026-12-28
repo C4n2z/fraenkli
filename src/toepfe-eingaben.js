@@ -185,7 +185,101 @@ function postenAuswahlLesen(auswahl, waehlbar) {
   return { postenIds, fehler: null };
 }
 
+// Posten, die beim Formular «Posten hinzufügen oder herausnehmen» (Spec
+// 008, Teil 5b) ein Häkchen bekommen: die Teil-Posten dieses Topfs (in
+// irgendeinem Monat) und die Posten, die nie in einem Topf waren; nie der
+// Restposten. Ein Posten aus einem anderen Topf ist (noch) nicht wählbar.
+// Reihenfolge wie geliefert.
+function postenFuerAenderung(topf, postenListe, toepfe) {
+  const eigene = new Set(topf.zugehoerigkeiten.map((z) => z.postenId));
+  const fremd = new Set(
+    toepfe.filter((t) => t.id !== topf.id).flatMap((t) => t.zugehoerigkeiten.map((z) => z.postenId)),
+  );
+  return postenListe.filter((p) => eigene.has(p.id) || (!fremd.has(p.id) && !hatRestStaende(p)));
+}
+
+// Die Häkchen für «Posten hinzufügen oder herausnehmen», Stand im Monat:
+// zuerst die Teil-Posten (gesetzt), dann die übrigen wählbaren (leer), je
+// in der Reihenfolge von postenListe (alphabetisch). neben nennt eine schon
+// feste spätere Änderung: «bis Februar 2027» bei einem gesetzten,
+// «geplant ab April 2027» bei einem leeren Häkchen, sonst null.
+//
+// Rückgabe: [{ posten, gewaehlt, neben }]
+function postenZumAendern(topf, postenListe, toepfe, monat) {
+  const ids = teilPostenIds(topf, monat);
+  const eintraege = postenFuerAenderung(topf, postenListe, toepfe).map((posten) => {
+    const gewaehlt = ids.includes(posten.id);
+    const eigene = topf.zugehoerigkeiten.filter((z) => z.postenId === posten.id);
+    let neben = null;
+    if (gewaehlt) {
+      const jetzt = eigene.find((z) => z.abMonat <= monat && (z.bisMonat === null || monat <= z.bisMonat));
+      if (jetzt.bisMonat !== null) neben = `bis ${monatAnzeigen(jetzt.bisMonat)}`;
+    } else {
+      const spaeter = eigene.filter((z) => z.abMonat > monat).map((z) => z.abMonat).sort()[0];
+      if (spaeter) neben = `geplant ab ${monatAnzeigen(spaeter)}`;
+    }
+    return { posten, gewaehlt, neben };
+  });
+  return [...eintraege.filter((e) => e.gewaehlt), ...eintraege.filter((e) => !e.gewaehlt)];
+}
+
+// Prüft die Eingaben aus «Posten hinzufügen oder herausnehmen» (Spec 008,
+// Teil 5b, Kriterien 9 und 10).
+//
+// eingabe:    { abMonat, postenId } als Texte; postenId ein Text (ein
+//             Häkchen) oder eine Liste (mehrere)
+// topf:       der Topf
+// postenListe, toepfe: alle Posten und Töpfe (für die wählbaren Posten)
+// bewegungen: die Bewegungen des Topfs (für erfasste Rechnungen)
+// heute:      aktueller Monat. Frühere Monate lassen sich nicht ändern
+//             (Spec: «ohne Rückwirkung»), vor dem Start des Topfs auch
+//             nicht.
+//
+// Rückgabe: { werte: { abMonat, postenIds }, fehler } wie die anderen
+// Prüfungen; neue Zugehörigkeiten daraus macht zugehoerigkeitenAb.
+function postenAenderungPruefen(eingabe, { topf, postenListe = [], toepfe = [], bewegungen = [], heute }) {
+  const fehler = {};
+  const werte = {};
+
+  const frueh = fruehesterAenderungsMonat(topf, heute);
+  if (istGueltigerMonat(eingabe.abMonat) && eingabe.abMonat >= frueh) {
+    werte.abMonat = eingabe.abMonat;
+  } else {
+    fehler.abMonat = `Bitte einen Monat ab ${monatAnzeigen(frueh)} wählen.`;
+    werte.abMonat = null;
+  }
+
+  const gelesen = postenAuswahlLesen(eingabe.postenId, postenFuerAenderung(topf, postenListe, toepfe));
+  if (gelesen.fehler === POSTEN_KEINER) fehler.postenId = POSTEN_LETZTER;
+  else if (gelesen.fehler) fehler.postenId = gelesen.fehler;
+  werte.postenIds = gelesen.postenIds;
+
+  // Jede Rechnung ab dem Monat muss zu einem Posten gehören, der dann noch
+  // dazugehört (sonst lehnt auch der Speicher ab).
+  if (werte.abMonat && !fehler.postenId) {
+    const offen = bewegungen
+      .filter((b) => b.art === 'auszahlung' && b.monat >= werte.abMonat && !werte.postenIds.includes(b.postenId))
+      .sort((a, b) => (a.monat < b.monat ? -1 : a.monat > b.monat ? 1 : 0))[0];
+    if (offen) {
+      const name = postenListe.find((p) => p.id === offen.postenId)?.name ?? 'einen Posten';
+      fehler.abMonat =
+        `Im ${monatAnzeigen(offen.monat)} ist eine bezahlte Rechnung für ${name} erfasst. ` +
+        'Bitte einen späteren Monat wählen oder die Rechnung zuerst im Verlauf des Topfs löschen.';
+    }
+  }
+
+  return { werte, fehler };
+}
+
+// Ab wann sich die Posten eines Topfs ändern lassen: ab heute, startet der
+// Topf später, ab seinem Start.
+function fruehesterAenderungsMonat(topf, heute) {
+  return heute < topf.startMonat ? topf.startMonat : heute;
+}
+
 const POSTEN_KEINER = 'Bitte mindestens einen Budgetposten wählen.';
+const POSTEN_LETZTER =
+  'Bitte mindestens einen Posten wählen. Ein Topf gehört immer zu mindestens einem Budgetposten.';
 const POSTEN_NICHT_WAEHLBAR =
   'Ein gewählter Posten lässt sich nicht nehmen: Er hat schon einen Topf oder bekommt den Rest. Bitte die Auswahl prüfen.';
 
@@ -470,6 +564,9 @@ module.exports = {
   TOPF_NAME_MAX,
   TEXT_MAX,
   waehlbarePosten,
+  postenZumAendern,
+  postenAenderungPruefen,
+  fruehesterAenderungsMonat,
   topfEingabePruefen,
   neuerTopf,
   topfAendern,

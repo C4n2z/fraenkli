@@ -25,6 +25,7 @@ const {
   ZYKLUS_REST,
 } = require('../budgetposten');
 const { naechsteUnbezahlteFaelligkeit, topfInMonat } = require('../toepfe');
+const { fruehesterAenderungsMonat } = require('../toepfe-eingaben');
 
 // Text für einen Soll-Stand, der den Rest bekommt (Spec 005). Klein im Satz
 // («Ab Februar 2027: bekommt den Rest»), gross am Zeilenanfang.
@@ -378,7 +379,10 @@ function seitePostenBearbeiten({ posten, eingabe, fehler = {}, heute }) {
 //                 Verlauf, damit auch ältere Rechnungen zu sehen sind.
 //   'luecke':     der Topf hätte danach einen Monat ohne Posten. Die
 //                 Topf-Seite zeigt, welche Posten ab wann dazugehören.
-function sperreText(posten, topf, folgen, sperre) {
+//                 Liegt diese Lücke ab heute, führt der Knopf direkt zum
+//                 Formular «Posten hinzufügen oder herausnehmen».
+// heute: aktueller Monat
+function sperreText(posten, topf, folgen, sperre, heute) {
   if (sperre === 'schulden') {
     return `    <p>Zuerst die offenen Schulden zurückzahlen oder löschen.</p>
     <a class="knopf knopf-haupt" href="/toepfe/schulden">Interne Schulden ansehen</a>`;
@@ -398,8 +402,18 @@ function sperreText(posten, topf, folgen, sperre) {
     ziel = escapeHtml(`/toepfe/${id}?verlauf=alle`);
   } else {
     const monat = monatAnzeigen(folgen.luecke);
-    saetze = `    <p>Ohne ${name} hätte der Topf «${topfName}» im ${monat} keinen Posten.</p>
-    <p>Zuerst einen anderen Posten ab ${monat} zum Topf «${topfName}» nehmen.</p>`;
+    const ohne = `    <p>Ohne ${name} hätte der Topf «${topfName}» im ${monat} keinen Posten.</p>`;
+    // Ab heute (oder ab dem Start) lässt sich das im Formular «Posten
+    // hinzufügen oder herausnehmen» beheben (Spec 008, Teil 5b). Frühere
+    // Monate nicht mehr: dann keine Anleitung, die sich nicht befolgen
+    // lässt (Bild-Review Teil 5b).
+    if (folgen.luecke >= fruehesterAenderungsMonat(topf, heute)) {
+      return `${ohne}
+    <p>Zuerst einen anderen Posten ab ${monat} zum Topf «${topfName}» nehmen.</p>
+    <a class="knopf knopf-haupt" href="${escapeHtml(`/toepfe/${id}/posten`)}">Posten im Topf ${topfName} ändern</a>`;
+    }
+    saetze = `${ohne}
+    <p>Der ${monat} ist vorbei, dort lässt sich der Topf nicht mehr ändern. Darum bleibt ${name}.</p>`;
   }
   return `${saetze}
     <a class="knopf knopf-haupt" href="${ziel}">Topf ${topfName} ansehen</a>`;
@@ -415,10 +429,10 @@ function sperreText(posten, topf, folgen, sperre) {
 //       postenZumLoeschen in src/app.js): 'schulden' (Spec 006b),
 //       'rechnungen' oder 'luecke' (Spec 008). Dann gibt es keinen
 //       Löschknopf, nur den Grund und den Weg dorthin, wo man ihn behebt.
-function seitePostenLoeschen({ posten, topf = null, folgen = null, sperre = null }) {
+function seitePostenLoeschen({ posten, topf = null, folgen = null, sperre = null, heute }) {
   if (sperre) {
     const inhalt = `    <p>«${escapeHtml(posten.name)}» lässt sich noch nicht löschen.</p>
-${sperreText(posten, topf, folgen, sperre)}
+${sperreText(posten, topf, folgen, sperre, heute)}
     <a class="link-zurueck" href="${postenAdresse(posten, '/bearbeiten')}">Zurück zum Posten</a>`;
     return seite({ titel: 'Posten löschen?', aktiv: 'budgetposten', inhalt });
   }

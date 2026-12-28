@@ -277,7 +277,8 @@ test('Löschen: Topf hätte einen Monat ohne Posten → 409 mit Meldung, kein Se
   const { html } = await holen(basis, '/budgetposten/g/loeschen');
   assert.ok(html.includes('Ohne Vignette hätte der Topf «Auto» im Dezember 2026 keinen Posten.'));
   assert.ok(html.includes('Zuerst einen anderen Posten ab Dezember 2026 zum Topf «Auto» nehmen.'));
-  assert.ok(html.includes('href="/toepfe/t-l">Topf Auto ansehen</a>'));
+  // Die Lücke liegt ab heute: Der Knopf führt zum Formular (Spec 008, Teil 5b).
+  assert.ok(html.includes('href="/toepfe/t-l/posten">Posten im Topf Auto ändern</a>'));
   const antwort = await senden(basis, '/budgetposten/g/loeschen');
   assert.equal(antwort.status, 409);
   assert.equal((await speicher.postenFinden('g')).name, 'Vignette');

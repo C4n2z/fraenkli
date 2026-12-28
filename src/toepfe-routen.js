@@ -1,7 +1,7 @@
 // Routen der Seite «Töpfe» (Spec 006), alle unter /toepfe.
 //
-// Liste, «Neuer Topf», Detailseite, «Topf bearbeiten» sowie Bewegungen
-// erfassen und löschen.
+// Liste, «Neuer Topf», Detailseite, «Topf bearbeiten», «Posten hinzufügen
+// oder herausnehmen» sowie Bewegungen erfassen und löschen.
 
 const express = require('express');
 const {
@@ -9,12 +9,16 @@ const {
   seiteTopf,
   seiteNeuerTopf,
   seiteTopfBearbeiten,
+  seitePostenAendern,
   seiteBewegungNeu,
   seiteBewegungLoeschen,
   seiteInterneSchulden,
 } = require('./views/toepfe');
 const {
   waehlbarePosten,
+  postenZumAendern,
+  postenAenderungPruefen,
+  fruehesterAenderungsMonat,
   topfEingabePruefen,
   neuerTopf,
   topfAendern,
@@ -34,6 +38,7 @@ const {
   topfTeile,
   rechnungsAuswahl,
   teilPostenIds,
+  zugehoerigkeitenAb,
   BEWEGUNGSARTEN,
 } = require('./toepfe');
 const { aktuellerMonat, istGueltigerMonat } = require('./monat');
@@ -222,6 +227,52 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen, topfFormularGrenzen })
         .send(seiteTopfBearbeiten({ topf, posten, eingabe, fehler, heute: heute(), ...namen }));
     }
     await speicher.topfSpeichern(topfAendern(topf, werte));
+    res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);
+  });
+
+  // «Posten hinzufügen oder herausnehmen» (Spec 008, Teil 5b), erreichbar
+  // über «Topf bearbeiten». Die Häkchen zeigen den Stand im frühesten
+  // wählbaren Monat.
+  async function postenAendernDaten(topf) {
+    return {
+      postenListe: await speicher.postenAlle(),
+      toepfe: await speicher.toepfeAlle(),
+      bewegungen: await speicher.bewegungenZuTopf(topf.id),
+      heute: heute(),
+    };
+  }
+
+  function postenAendernSeite(topf, daten, { eingabe, fehler = {} } = {}) {
+    const monat = fruehesterAenderungsMonat(topf, daten.heute);
+    return seitePostenAendern({
+      topf,
+      haekchen: postenZumAendern(topf, daten.postenListe, daten.toepfe, monat),
+      monat,
+      heute: daten.heute,
+      eingabe,
+      fehler,
+    });
+  }
+
+  router.get('/:id/posten', async (req, res, next) => {
+    const topf = await speicher.topfFinden(req.params.id);
+    if (!topf) return next();
+    res.type('html').send(postenAendernSeite(topf, await postenAendernDaten(topf)));
+  });
+
+  // Speichern und zur Detailseite (dort steht das neue Soll). Bei Fehlern
+  // das Formular nochmals (400), gesetzte Häkchen bleiben.
+  router.post('/:id/posten', express.urlencoded(topfFormularGrenzen), async (req, res, next) => {
+    const topf = await speicher.topfFinden(req.params.id);
+    if (!topf) return next();
+    const daten = await postenAendernDaten(topf);
+    const eingabe = { abMonat: req.body?.abMonat, postenId: req.body?.postenId };
+    const { werte, fehler } = postenAenderungPruefen(eingabe, { topf, ...daten });
+    if (Object.keys(fehler).length > 0) {
+      return res.status(400).type('html').send(postenAendernSeite(topf, daten, { eingabe, fehler }));
+    }
+    const zugehoerigkeiten = zugehoerigkeitenAb(topf, werte.abMonat, werte.postenIds);
+    await speicher.topfSpeichern({ ...topf, zugehoerigkeiten });
     res.redirect(303, `/toepfe/${encodeURIComponent(topf.id)}`);
   });
 

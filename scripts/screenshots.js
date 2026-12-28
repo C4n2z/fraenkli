@@ -86,12 +86,15 @@ async function fokusSetzen(page, fokus) {
 
 // Füllt ein Feld aus wie eine Person: Textfeld tippen, in einer Auswahl
 // (select) den Eintrag wählen, bei Radioknöpfen den mit diesem Wert anklicken,
-// bei Häkchen jedes aus der Liste wert setzen.
+// bei Häkchen genau die aus der Liste wert setzen (alle anderen weg).
 async function feldAusfuellen(page, feld, wert) {
   const felder = page.locator(`[name="${feld}"]`);
   const art = await felder.first().evaluate((el) => (el.tagName === 'SELECT' ? 'select' : el.type));
   if (art === 'checkbox') {
-    for (const w of wert) await page.locator(`[name="${feld}"][value="${w}"]`).check();
+    for (const el of await felder.all()) {
+      if (wert.includes(await el.getAttribute('value'))) await el.check();
+      else await el.uncheck();
+    }
   } else if (art === 'radio') {
     await page.locator(`[name="${feld}"][value="${wert}"]`).check();
   } else if (art === 'select') {

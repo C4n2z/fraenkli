@@ -564,6 +564,39 @@ function postenLoeschFolgen(topf, postenId, bewegungen) {
   return { topfBleibt: true, rechnungen, luecke: ersterMonatOhnePosten({ ...topf, zugehoerigkeiten: andere }) };
 }
 
+// Neue Zugehörigkeiten, wenn ab abMonat genau die Posten postenIds zum Topf
+// gehören (Spec 008, «Posten hinzufügen oder herausnehmen»). Monate davor
+// bleiben, wie sie sind:
+// - endet eine Zugehörigkeit vor dem Vormonat, bleibt sie;
+// - beginnt sie erst ab abMonat, fällt sie weg (auch eine geplante);
+// - reicht sie bis in den Vormonat oder weiter, endet sie dort, ausser ihr Posten ist
+//   gewählt: dann läuft sie offen weiter (kein Stückeln);
+// - jeder andere gewählte Posten gehört ab abMonat offen dazu.
+// Der übergebene Topf bleibt unverändert.
+function zugehoerigkeitenAb(topf, abMonat, postenIds) {
+  const vormonat = monatVerschieben(abMonat, -1);
+  const gewaehlt = new Set(postenIds);
+  const weiter = new Set();
+  const liste = [];
+  for (const z of topf.zugehoerigkeiten) {
+    if (z.abMonat >= abMonat) continue;
+    // Endet sie genau im Vormonat und ist ihr Posten gewählt, läuft sie
+    // ebenfalls weiter.
+    if (z.bisMonat !== null && z.bisMonat < vormonat) {
+      liste.push({ ...z });
+    } else if (gewaehlt.has(z.postenId)) {
+      liste.push({ ...z, bisMonat: null });
+      weiter.add(z.postenId);
+    } else {
+      liste.push({ ...z, bisMonat: vormonat });
+    }
+  }
+  for (const postenId of postenIds) {
+    if (!weiter.has(postenId)) liste.push({ postenId, abMonat, bisMonat: null });
+  }
+  return liste;
+}
+
 // «Reicht der Stand für die Rechnungen des Topfs?» für den Monat M (Spec
 // 006, für mehrere Teil-Posten Spec 008).
 // Nur bei Art «Rechnung» und ab dem Startmonat, sonst null. Ebenso null, wenn
@@ -855,5 +888,6 @@ module.exports = {
   rechnungsAuswahl,
   naechsteUnbezahlteFaelligkeit,
   postenLoeschFolgen,
+  zugehoerigkeitenAb,
   standSumme,
 };
