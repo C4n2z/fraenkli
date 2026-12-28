@@ -158,8 +158,19 @@ const ANSICHTEN = [
   { name: 'topf-detail-mehrere', pfad: `/toepfe/${ID.topfAuto}`, status: 200 },
   { name: 'topf-detail-mehrere-offen', pfad: `/toepfe/${ID.topfAuto}`, fokus: 'aufgeklappt', status: 200 },
   { name: 'topf-bearbeiten-mehrere', pfad: `/toepfe/${ID.topfAuto}/bearbeiten`, status: 200 },
-  // Bis Teil 4b: «Rechnung bezahlt erfassen» bei Auto meldet ruhig, dass
-  // die Auswahl «Welche Rechnung?» noch fehlt.
+  // Spec 008, Teil 4b: «Rechnung bezahlt erfassen» bei Auto mit der
+  // Auswahl «Welche Rechnung?» als erstem Feld; ohne Wahl gespeichert
+  // erscheint «Bitte wählen, welche Rechnung es war.» (Kriterium 6).
+  { name: 'auszahlung-mehrere', pfad: `/toepfe/${ID.topfAuto}/auszahlung/neu`, status: 200 },
+  // Mit gewählter Rechnung (längster Text «Autoversicherung · fällig März
+  // 2027»), ohne Betrag: Die Wahl bleibt nach dem Fehler stehen. So ist zu
+  // sehen, ob der Text auf 320 px ganz in die Auswahl passt.
+  {
+    name: 'auszahlung-mehrere-gewaehlt',
+    pfad: `/toepfe/${ID.topfAuto}/auszahlung/neu`,
+    formular: { postenId: ID.autoversicherung },
+    status: 400,
+  },
   {
     name: 'auszahlung-mehrere-fehler',
     pfad: `/toepfe/${ID.topfAuto}/auszahlung/neu`,

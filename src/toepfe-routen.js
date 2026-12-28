@@ -32,6 +32,7 @@ const {
   schuldetAn,
   offeneSchulden,
   topfTeile,
+  rechnungsAuswahl,
   teilPostenIds,
   BEWEGUNGSARTEN,
 } = require('./toepfe');
@@ -222,12 +223,14 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
   });
 
   // Alles, was das Formular einer Bewegung braucht: die Töpfe und Personen
-  // für «Wer schuldet es zurück?», und für Sperre und Hilfe am Betrag der
-  // Topf mit Ist und allen Bewegungen, die seinen Stand betreffen.
+  // für «Wer schuldet es zurück?», die Posten für «Welche Rechnung?» (Spec
+  // 008), und für Sperre und Hilfe am Betrag der Topf mit Ist und allen
+  // Bewegungen, die seinen Stand betreffen.
   async function bewegungKontext(topf) {
     return {
       toepfe: await speicher.toepfeAlle(),
       personen: await speicher.personenAlle(),
+      postenListe: await speicher.postenAlle(),
       eigene: await speicher.bewegungenZuTopf(topf.id),
       stand: await standDaten(topf),
     };
@@ -265,6 +268,13 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     return heute() < topf.startMonat ? topf.startMonat : heute();
   }
 
+  // Auswahl «Welche Rechnung?» (Spec 008, Teil 4b), nur bei einer
+  // Auszahlung; Fälligkeiten ab dem vorgewählten oder gewählten Monat.
+  function rechnungenFuer(art, topf, kontext, monat) {
+    if (art !== 'auszahlung') return [];
+    return rechnungsAuswahl({ topf, postenListe: kontext.postenListe, bewegungen: kontext.eigene }, monat);
+  }
+
   // Bewegung erfassen: /toepfe/:id/auszahlung/neu, …/entnahme/neu,
   // …/ausgleich/neu. Die Art kommt nur aus dieser festen Liste; jede andere
   // Adresse führt zur 404-Seite.
@@ -282,6 +292,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
           offene: offeneSchulden(topf, kontext.eigene),
           vorgabe,
           verfuegbar: verfuegbarFuer(art, kontext, formularMonat(req.query.monat, topf)),
+          rechnungen: rechnungenFuer(art, topf, kontext, formularMonat(req.query.monat, topf)),
           toepfe: kontext.toepfe,
           personen: kontext.personen,
         }),
@@ -301,12 +312,14 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
         text: daten.text,
         schuldner: daten.schuldner,
         schuldnerText: daten.schuldnerText,
+        postenId: daten.postenId,
       };
       const { werte, fehler } = bewegungEingabePruefen(art, eingabe, {
         topf,
         bewegungen: kontext.eigene,
         toepfe: kontext.toepfe,
         personen: kontext.personen,
+        postenListe: kontext.postenListe,
       });
       let sperre = null;
       // Beim Zurückzahlen hängt die Sperre davon ab, wer zahlt.
@@ -329,6 +342,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
               offene: offeneSchulden(topf, kontext.eigene),
               verfuegbar: verfuegbarFuer(art, kontext, formularMonat(eingabe.monat, topf)),
               sperre: sperre ? sperre.monat : null,
+              rechnungen: rechnungenFuer(art, topf, kontext, formularMonat(eingabe.monat, topf)),
               toepfe: kontext.toepfe,
               personen: kontext.personen,
             }),

@@ -764,8 +764,10 @@ function bewegungFelder(art) {
         ]
       : [];
   const zahler = art === 'ausgleich' ? [{ name: 'schuldner', ziel: 'feld-schuldner', text: 'Wer zahlt zurück' }] : [];
+  const rechnung = art === 'auszahlung' ? [{ name: 'postenId', ziel: 'feld-postenId', text: 'Welche Rechnung' }] : [];
   return [
     ...zahler,
+    ...rechnung,
     { name: 'monat', ziel: 'feld-monat', text: 'Monat' },
     { name: 'betrag', ziel: 'feld-betrag', text: 'Betrag in CHF' },
     ...schuldner,
@@ -843,6 +845,35 @@ function zahlerFeld(offene, namen, gewaehlt, fehler) {
       </div>`;
 }
 
+// Text einer Option von «Welche Rechnung?» (Spec 008, Teil 4b):
+// «Vignette · fällig Januar 2028», «Reparaturen · ohne Fälligkeit» oder
+// «Autosteuer · keine Fälligkeit offen». Reiner Text, noch nicht escaped.
+function rechnungOptionText({ posten, rechnung, faellig }) {
+  if (!rechnung) return `${posten.name} · ohne Fälligkeit`;
+  if (!faellig) return `${posten.name} · keine Fälligkeit offen`;
+  return `${posten.name} · fällig ${monatAnzeigen(faellig)}`;
+}
+
+// Feld «Welche Rechnung?»: ein Radioknopf je Posten aus rechnungsAuswahl
+// (src/toepfe.js), wie «Wie oft?» bei den Budgetposten. Radioknöpfe statt
+// einer Auswahlliste, weil ein langer Text wie «Autoversicherung · fällig
+// März 2027» dort auf dem schmalen Handy abgeschnitten würde; hier bricht
+// er um (Bild-Review Teil 4b). Keine Vorauswahl: Eine falsche Vorgabe wäre
+// schlimmer als ein Klick mehr. Der erste Knopf hat die id für den Link
+// der Fehlerbox.
+// gewaehlt: die ID aus dem Formular oder ''
+function rechnungFeld(auswahl, gewaehlt, fehler) {
+  const knoepfe = auswahl.map((e, i) => {
+    const id = i === 0 ? 'feld-postenId' : `feld-postenId-${i + 1}`;
+    const checked = e.posten.id === gewaehlt ? ' checked' : '';
+    return `\n        <label class="auswahl"><input type="radio" name="postenId" id="${id}" value="${escapeHtml(e.posten.id)}"${checked}${ariaAttribute('postenId', fehler)}> <span>${escapeHtml(rechnungOptionText(e))}</span></label>`;
+  });
+  return `
+      <fieldset class="feld">
+        <legend>Welche Rechnung?</legend>${knoepfe.join('')}${feldFehler('postenId', fehler)}
+      </fieldset>`;
+}
+
 // Hilfe am Betrag: beim Zurückzahlen die Obergrenze (mit Betrag, wenn es
 // nur einen Schuldner gibt), sonst was ab dem gewählten Monat verfügbar
 // ist (gleiche Rechnung wie die Sperre). Unter CHF 0.00 zeigt sie
@@ -877,6 +908,8 @@ function istEintragenLink(monat) {
 // sperre:     Monat für «Ist eintragen ›», wenn die Sperre gegen Minus
 //             gegriffen hat, sonst null
 // toepfe, personen: für die Auswahl «Wer schuldet es zurück?»
+// rechnungen: bei «Rechnung bezahlt erfassen» die Auswahl «Welche
+//             Rechnung?» (rechnungsAuswahl); leer heisst kein Feld
 function seiteBewegungNeu({
   topf,
   art,
@@ -889,6 +922,7 @@ function seiteBewegungNeu({
   sperre = null,
   toepfe = [],
   personen = [],
+  rechnungen = [],
 }) {
   const text = BEWEGUNG_FORMULAR[art];
   if (art === 'ausgleich' && offene.length === 0) {
@@ -911,8 +945,10 @@ function seiteBewegungNeu({
   const textHilfe = text.textHilfe ? `\n        <p class="hilfe" id="hilfe-text">${text.textHilfe}</p>` : '';
   const schuldner = art === 'entnahme' ? schuldnerFelder(topf, { toepfe, personen }, werte, fehler) : '';
   const zahler = art === 'ausgleich' ? zahlerFeld(offene, { toepfe, personen }, textWert(werte.schuldner), fehler) : '';
+  const rechnung =
+    art === 'auszahlung' && rechnungen.length > 0 ? rechnungFeld(rechnungen, textWert(werte.postenId), fehler) : '';
   const inhalt = `${fehlerbox(bewegungFelder(art), fehler)}    <p class="nebentext">${text.erklaerung}</p>
-    <form class="formular" method="post" action="${topfAdresse(topf, `/${art}`)}" novalidate>${zahler}
+    <form class="formular" method="post" action="${topfAdresse(topf, `/${art}`)}" novalidate>${zahler}${rechnung}
       <div class="feld">
         <label for="feld-monat">Monat</label>
         <select id="feld-monat" name="monat"${ariaAttribute('monat', fehler)}>${monatsOptionen(textWert(werte.monat), heute, topf.startMonat)}

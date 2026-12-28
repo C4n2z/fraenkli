@@ -638,6 +638,34 @@ function topfTeile({ topf, postenListe, bewegungen }, monat) {
   return { teile: nachName(teile, (t) => t.posten.name), summe: topfSoll(topf, postenListe, m) };
 }
 
+// Die Auswahl «Welche Rechnung?» im Formular «Rechnung bezahlt erfassen»
+// (Spec 008, Teil 4b). Ohne JavaScript kann sie nicht auf den gewählten
+// Monat reagieren: Darum stehen alle Posten darin, die irgendwann zum Topf
+// gehören; ob der gewählte im Monat dazugehört, prüft
+// bewegungEingabePruefen.
+// daten: { topf, postenListe, bewegungen } wie bei topfZusammenfassung
+// monat: der vorgewählte oder gewählte Monat, für die Fälligkeit
+//
+// Rückgabe: [{ posten, rechnung, faellig }] alphabetisch nach Name
+//   rechnung: der Posten hat im Monat eine Fälligkeit (sonst «ohne
+//             Fälligkeit»)
+//   faellig:  nächste offene Fälligkeit ab dem Monat, oder null
+// Gehören weniger als zwei Posten zum Topf, ist die Liste leer: Dann gibt
+// es kein Feld, der Posten wird automatisch gesetzt.
+function rechnungsAuswahl({ topf, postenListe, bewegungen }, monat) {
+  const posten = alleTeilPosten(topf, postenListe);
+  if (posten.length < 2) return [];
+  const liste = posten.map((p) => {
+    const rechnung = hatFaelligkeitIn(p, monat);
+    return {
+      posten: { ...p },
+      rechnung,
+      faellig: rechnung ? naechsteOffeneFaelligkeit(topf, p, bewegungen, monat) : null,
+    };
+  });
+  return nachName(liste, (e) => e.posten.name);
+}
+
 // Fortschritt eines Sparziels in ganzen Prozent, abgerundet (33.3 % → 33).
 // Ein Stand unter CHF 0.00 zählt als 0 %. Über dem Ziel geht es über 100 %.
 function sparzielProzent(stand, zielbetrag) {
@@ -769,5 +797,6 @@ module.exports = {
   ausgleicheIn,
   topfZusammenfassung,
   topfTeile,
+  rechnungsAuswahl,
   standSumme,
 };

@@ -239,19 +239,3 @@ test('«Bewegung löschen?» nennt den Posten der Rechnung', async (t) => {
   assert.equal(status, 200);
   assert.ok(html.includes('Rechnung bezahlt · Vignette, Dezember 2026, über'));
 });
-
-test('Rechnung bezahlt erfassen bei mehreren Posten: ruhige Meldung am Monat, nichts gespeichert (bis Teil 4b)', async (t) => {
-  const speicher = await speicherMitAuto();
-  const basis = await starteApp(t, speicher);
-  const antwort = await fetch(`${basis}/toepfe/${AUTO.id}/auszahlung`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ monat: '2027-01', betrag: '40', text: '' }).toString(),
-    redirect: 'manual',
-  });
-  assert.equal(antwort.status, 400);
-  const html = await antwort.text();
-  assert.ok(html.includes('In diesem Monat gehören mehrere Posten zum Topf.'));
-  assert.ok(html.includes('aria-invalid="true"'));
-  assert.equal((await speicher.bewegungenZuTopf(AUTO.id)).length, 1);
-});

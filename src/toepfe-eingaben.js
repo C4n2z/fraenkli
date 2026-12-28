@@ -21,12 +21,6 @@ const {
   teilPostenIds,
 } = require('./toepfe');
 
-// Übergang bis Spec 008, Teil 4b: Hat der Topf im Monat mehrere Posten,
-// braucht eine Rechnung die Auswahl «Welche Rechnung?». Bis es sie gibt,
-// lieber eine ruhige Meldung als eine Fehlerseite.
-const MELDUNG_MEHRERE_POSTEN =
-  'In diesem Monat gehören mehrere Posten zum Topf. Die Auswahl «Welche Rechnung?» kommt bald; bis dahin lässt sich hier keine Rechnung erfassen.';
-
 // Name eines Schuldners in der Oberfläche (Spec 006b): ein Topf mit seinem
 // Namen, eine Person als «Privat Alex», das Konto als «Gemeinsames Konto»,
 // «Sonstiges» als «Velo-Reparatur (Sonstiges)». Reiner Text, noch nicht
@@ -206,17 +200,25 @@ function topfFelder(werte, zugehoerigkeiten) {
 //
 // art:        'auszahlung', 'entnahme' oder 'ausgleich' (kommt aus der
 //             Route, nicht vom Benutzer; unbekannt ist ein Programmfehler)
-// eingabe:    { monat, betrag, text, schuldner, schuldnerText } als Texte;
-//             schuldner zählt bei Entnahme («Wer schuldet es zurück?») und
-//             Ausgleich («Wer zahlt zurück?», ein Schuldner-Schlüssel),
-//             schuldnerText nur bei einer Entnahme
+// eingabe:    { monat, betrag, text, schuldner, schuldnerText, postenId }
+//             als Texte; schuldner zählt bei Entnahme («Wer schuldet es
+//             zurück?») und Ausgleich («Wer zahlt zurück?», ein
+//             Schuldner-Schlüssel), schuldnerText nur bei einer Entnahme,
+//             postenId («Welche Rechnung?», Spec 008) nur bei einer
+//             Auszahlung
 // topf:       der Topf
 // bewegungen: die schon erfassten Bewegungen des Topfs
 // toepfe, personen: alle Töpfe und Personen, für die Auswahl und die Namen
 //             in Meldungen
+// postenListe: alle Posten, für den Namen in der Meldung zu «Welche
+//             Rechnung?»
+//
+// werte.postenId gibt es nur bei einer Auszahlung: der gewählte Posten,
+// oder null, wenn im Monat nur ein Posten dazugehört (dann setzt ihn der
+// Speicher).
 //
 // Ob genug im Topf liegt, prüft sperrePruefen (braucht Ist und Monat).
-function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = [], personen = [] }) {
+function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = [], personen = [], postenListe = [] }) {
   if (!BEWEGUNGSARTEN.includes(art)) throw new RangeError('Unbekannte Art der Bewegung');
   const fehler = {};
   const werte = { art };
@@ -228,11 +230,15 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = 
   } else if (eingabe.monat < topf.startMonat) {
     fehler.monat = `Bitte einen Monat ab ${monatAnzeigen(topf.startMonat)} wählen.`;
     werte.monat = null;
-  } else if (art === 'auszahlung' && teilPostenIds(topf, eingabe.monat).length >= 2) {
-    fehler.monat = MELDUNG_MEHRERE_POSTEN;
-    werte.monat = null;
   } else {
     werte.monat = eingabe.monat;
+  }
+
+  // Welche Rechnung? Nur bei einer Auszahlung (Spec 008).
+  if (art === 'auszahlung') {
+    const rechnung = rechnungsPostenLesen(eingabe.postenId, werte.monat, { topf, postenListe });
+    if (rechnung.fehler) fehler.postenId = rechnung.fehler;
+    werte.postenId = rechnung.postenId;
   }
 
   // Betrag: grösser als 0, gleiche Formate wie beim Soll.
@@ -278,6 +284,42 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = 
   }
 
   return { werte, fehler };
+}
+
+// Liest die Auswahl «Welche Rechnung?» (Spec 008, Teil 4b).
+//
+// auswahl: die ID eines Postens oder '' («Bitte wählen»). Ein doppelt
+//          geschicktes Feld (Liste) gilt als nicht gewählt.
+// monat:   der geprüfte Monat, oder null, wenn er einen Fehler hat. Dann
+//          meldet die Auswahl nur, wenn bei mehreren Posten nichts
+//          gewählt ist.
+//
+// Rückgabe: { postenId, fehler } mit postenId oder null und fehler als
+// Text oder null.
+// - Gewählt und im Monat Teil-Posten: dieser Posten.
+// - Gewählt, aber im Monat nicht dabei: Fehler mit Name und Monat.
+// - Nicht gewählt und im Monat genau ein Teil-Posten: null ohne Fehler
+//   (automatisch, Spec: «Ist im Monat nur ein Teil-Posten dabei»).
+// - Sonst: «Bitte wählen, welche Rechnung es war.» (Kriterium 6)
+function rechnungsPostenLesen(auswahl, monat, { topf, postenListe }) {
+  const id = typeof auswahl === 'string' ? auswahl : '';
+  const imTopf = id !== '' && topf.zugehoerigkeiten.some((z) => z.postenId === id);
+  const leer = { postenId: null, fehler: 'Bitte wählen, welche Rechnung es war.' };
+  if (monat === null) {
+    const mehrere = new Set(topf.zugehoerigkeiten.map((z) => z.postenId)).size >= 2;
+    return !imTopf && mehrere ? leer : { postenId: null, fehler: null };
+  }
+  const ids = teilPostenIds(topf, monat);
+  if (imTopf) {
+    if (ids.includes(id)) return { postenId: id, fehler: null };
+    const name = postenListe.find((p) => p.id === id)?.name ?? 'Dieser Posten';
+    return {
+      postenId: null,
+      fehler: `${name} gehört im ${monatAnzeigen(monat)} nicht zum Topf. Bitte eine andere Rechnung oder einen anderen Monat wählen.`,
+    };
+  }
+  if (ids.length === 1) return { postenId: null, fehler: null };
+  return leer;
 }
 
 // Liest die Auswahl «Wer schuldet es zurück?» (Spec 006b).
@@ -362,6 +404,9 @@ function neueBewegung(topfId, werte) {
     betrag: { ...werte.betrag },
     text: werte.text,
     schuldner: werte.schuldner ? { ...werte.schuldner } : null,
+    // Welche Rechnung (Spec 008). Ohne Wahl setzt der Speicher den
+    // einzigen Posten des Monats. Andere Arten haben keinen Posten.
+    ...(werte.art === 'auszahlung' && werte.postenId ? { postenId: werte.postenId } : {}),
   };
 }
 
