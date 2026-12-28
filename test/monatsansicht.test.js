@@ -211,7 +211,9 @@ test('Ausgleich zählt zu verplant, der Rest wird kleiner', () => {
 });
 
 test('Topf in der Zeile erst ab dem Startmonat', () => {
-  const eintrag = (gestartet) => new Map([['m', { topf: { id: 't' }, zusammenfassung: { gestartet } }]]);
+  // Spec 008: ein Topf mit einem Teil-Posten (Miete) bleibt eine Postenzeile.
+  const topf = { id: 't', zugehoerigkeiten: [{ postenId: 'm', abMonat: '2026-12', bisMonat: null }] };
+  const eintrag = (gestartet) => new Map([['m', { topf, zusammenfassung: { gestartet } }]]);
   const [laeuft] = monatsUebersicht([MIETE], new Map(), '2026-12', { toepfe: eintrag(true) }).zeilen;
   assert.equal(laeuft.topf.topf.id, 't');
   const [spaeter] = monatsUebersicht([MIETE], new Map(), '2026-12', { toepfe: eintrag(false) }).zeilen;

@@ -9,7 +9,9 @@ const {
   geltenderSollStand,
   naechsteFaelligkeit,
   bekommtRestIn,
+  nameVergleichswert,
 } = require('./budgetposten');
+const { teilPostenIds, topfSoll } = require('./toepfe');
 const { verplant, restRechnen } = require('./rest');
 const { WAEHRUNG } = require('./betrag');
 
@@ -21,8 +23,9 @@ const { WAEHRUNG } = require('./betrag');
 //
 // Rückgabe:
 // {
-//   zeilen: [{ posten, stand, soll, ist, uebrig, ueberschritten, anteil,
-//              naechsteFaelligkeit, rest, topf }],
+//   zeilen: [{ art, schluessel, name, posten, stand, soll, ist, uebrig,
+//              ueberschritten, anteil, naechsteFaelligkeit, rest, topf,
+//              teile }],
 //   summe:  { soll, ist, uebrig },
 //   budget: { beitrag, verplant, rest, fehlbetrag },
 // }
@@ -49,18 +52,30 @@ const { WAEHRUNG } = require('./betrag');
 // toepfe:    Map postenId → { topf, zusammenfassung } (topfZusammenfassung
 //            für diesen Monat). Jede Zeile bekommt topf: der Eintrag, wenn
 //            der Topf in diesem Monat schon läuft, sonst null.
+//
+// Töpfe mit mehreren Posten (Spec 008):
+// istJeTopf: Map topfId → Ist-Betrag des Topfs in diesem Monat.
+// Hat ein Topf im Monat zwei oder mehr Teil-Posten, gibt es statt ihrer
+// Zeilen eine Topf-Zeile (art 'topf'): name ist der Topfname, soll das Soll
+// des Topfs (topfSoll), ist das Ist des Topfs, teile die Postenzeilen der
+// Teil-Posten (alphabetisch, mit ihrem Soll-Stand). posten, stand und
+// naechsteFaelligkeit sind dort null. Die Topf-Zeile steht alphabetisch nach ihrem Namen zwischen den Posten. Ein
+// Topf mit genau einem Teil-Posten bleibt eine Postenzeile wie bisher.
+// schluessel ist bei Postenzeilen die Posten-ID, bei Topf-Zeilen «topf-»
+// und die Topf-ID (für Formularfelder und Sprunglinks). teile ist bei
+// Postenzeilen null.
 function monatsUebersicht(
   posten,
   istJePosten,
   monat,
-  { beitrag = null, ausgleich = chf(0), toepfe = new Map() } = {},
+  { beitrag = null, ausgleich = chf(0), toepfe = new Map(), istJeTopf = new Map() } = {},
 ) {
   const nurPosten = verplant(posten, monat);
   pruefeWaehrung(ausgleich);
   const verplantBetrag = chf(nurPosten.rappen + ausgleich.rappen);
   const { rest, fehlbetrag } = restRechnen(beitrag, verplantBetrag);
 
-  const zeilen = posten
+  const postenZeilen = posten
     .map((p) => {
       const istRest = bekommtRestIn(p, monat);
       return { p, istRest, soll: istRest ? rest : monatsSoll(p, monat) };
@@ -73,6 +88,9 @@ function monatsUebersicht(
       if (ist) pruefeWaehrung(ist);
       const uebrig = soll ? soll.rappen - istRappen : null;
       return {
+        art: 'posten',
+        schluessel: p.id,
+        name: p.name,
         posten: p,
         stand: geltenderSollStand(p, monat),
         soll: soll ? { ...soll } : null,
@@ -83,8 +101,10 @@ function monatsUebersicht(
         naechsteFaelligkeit: naechsteFaelligkeit(p, monat),
         rest: istRest,
         topf: laufenderTopf(toepfe.get(p.id)),
+        teile: null,
       };
     });
+  const zeilen = mitTopfZeilen(postenZeilen, posten, istJeTopf, monat);
 
   const summeSoll = zeilen.reduce((s, z) => s + (z.soll ? z.soll.rappen : 0), 0);
   const summeIst = zeilen.reduce((s, z) => s + (z.ist ? z.ist.rappen : 0), 0);
@@ -98,6 +118,66 @@ function monatsUebersicht(
       fehlbetrag,
     },
   };
+}
+
+// Fasst die Zeilen der Teil-Posten eines Topfs mit mehreren Teil-Posten zu
+// einer Topf-Zeile zusammen (Spec 008). Die Topf-Zeile kommt nur, wenn
+// mindestens ein Teil-Posten im Monat erscheint.
+function mitTopfZeilen(postenZeilen, posten, istJeTopf, monat) {
+  const gruppen = new Map();
+  const uebrige = [];
+  for (const z of postenZeilen) {
+    const eintrag = z.topf;
+    if (!eintrag || teilPostenIds(eintrag.topf, monat).length < 2) {
+      uebrige.push(z);
+      continue;
+    }
+    if (!gruppen.has(eintrag.topf.id)) gruppen.set(eintrag.topf.id, { eintrag, zeilen: [] });
+    gruppen.get(eintrag.topf.id).zeilen.push(z);
+  }
+  const topfZeilen = [...gruppen.values()].map(({ eintrag, zeilen }) =>
+    topfZeile(eintrag, zeilen, posten, istJeTopf.get(eintrag.topf.id) ?? null, monat),
+  );
+  return einsortieren(uebrige, topfZeilen);
+}
+
+function topfZeile(eintrag, zeilen, posten, ist, monat) {
+  const soll = topfSoll(eintrag.topf, posten, monat);
+  if (ist) pruefeWaehrung(ist);
+  const uebrig = soll.rappen - (ist ? ist.rappen : 0);
+  return {
+    art: 'topf',
+    schluessel: `topf-${eintrag.topf.id}`,
+    name: eintrag.topf.name,
+    posten: null,
+    stand: null,
+    soll,
+    ist: ist ? { ...ist } : null,
+    uebrig: chf(uebrig),
+    ueberschritten: uebrig < 0,
+    anteil: anteilAmSoll(ist ? ist.rappen : 0, soll),
+    naechsteFaelligkeit: null,
+    rest: false,
+    topf: eintrag,
+    teile: [...zeilen].sort((a, b) => nachName(a.posten, b.posten)),
+  };
+}
+
+function nachName(a, b) {
+  return nameVergleichswert(a.name).localeCompare(nameVergleichswert(b.name), 'de-CH');
+}
+
+// Topf-Zeilen alphabetisch zwischen die Postenzeilen setzen. Die Reihenfolge
+// der Postenzeilen bleibt, wie sie geliefert wurde (alphabetisch aus dem
+// Speicher).
+function einsortieren(postenZeilen, topfZeilen) {
+  const ergebnis = [...postenZeilen];
+  for (const t of [...topfZeilen].sort(nachName)) {
+    const stelle = ergebnis.findIndex((z) => z.art === 'posten' && nachName(z, t) > 0);
+    if (stelle === -1) ergebnis.push(t);
+    else ergebnis.splice(stelle, 0, t);
+  }
+  return ergebnis;
 }
 
 // Vor dem Startmonat zeigt die Monatsansicht nichts vom Topf (Spec 006).

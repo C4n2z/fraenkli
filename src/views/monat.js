@@ -127,6 +127,7 @@ function nebenzeile(zeile) {
 // Beim Restposten steht hier stattdessen «Bekommt den Rest» (Spec 005).
 function rechnungZeile(zeile, monat) {
   if (zeile.rest) return `\n          <span class="posten-neben">${teile(['Bekommt den Rest'])}</span>`;
+  if (zeile.art === 'topf') return teilPostenZeile(zeile);
   if (zeile.stand.zyklus === 'monatlich') return '';
   const texte = [rechnungText(zeile.stand)];
   // Schon bezahlt (Topf mit Auszahlung, Spec 006): «fällig» entfällt, die
@@ -138,6 +139,15 @@ function rechnungZeile(zeile, monat) {
     texte.push(`fällig im ${monatAnzeigen(zeile.naechsteFaelligkeit)}`);
   }
   return `\n          <span class="posten-neben"><span class="nur-vorlesen">Rechnung: </span>${teile(texte)}</span>`;
+}
+
+// Topf-Zeile mit mehreren Posten (Spec 008): statt der Rechnungs-Nebenzeile
+// klein die Namen der Teil-Posten, alphabetisch, z. B. «Autosteuer ·
+// Autoversicherung · Reparaturen · Vignette». Die Fälligkeiten gehören zu
+// den einzelnen Posten; «Reicht es?» steht in der Topf-Nebenzeile darunter.
+function teilPostenZeile(zeile) {
+  const namen = zeile.teile.map((z) => z.posten.name);
+  return `\n          <span class="posten-neben"><span class="nur-vorlesen">Posten: </span>${teile(namen)}</span>`;
 }
 
 // Topf-Nebenzeilen (Spec 006), nur bei Posten mit laufendem Topf:
@@ -188,11 +198,11 @@ function postenZeile(zeile, monat) {
   const klasse = zeile.ueberschritten ? 'posten posten-ueberschritten' : 'posten';
   const [ziel, zielText] = ohneBeitraege(zeile)
     ? ['/beitraege', 'Beiträge erfassen']
-    : [istAdresse(monat, zeile.posten.id), 'Ausgaben eintragen'];
+    : [istAdresse(monat, zeile.schluessel), 'Ausgaben eintragen'];
   return `      <li class="${klasse}">
-        <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(zeile.posten.name))}</span>
+        <span class="kreis" aria-hidden="true">${escapeHtml(anfangsbuchstabe(zeile.name))}</span>
         <span class="posten-text">
-          <span class="posten-kopf"><a class="posten-name posten-link" href="${ziel}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, ${zielText}</span></a> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${betragOderStrich(zeile.uebrig, 'kein Rest berechnet')}</span></span>
+          <span class="posten-kopf"><a class="posten-name posten-link" href="${ziel}">${escapeHtml(zeile.name)}<span class="nur-vorlesen">, ${zielText}</span></a> <span class="betrag"><span class="nur-vorlesen">Übrig: </span>${betragOderStrich(zeile.uebrig, 'kein Rest berechnet')}</span></span>
           ${balken(zeile.anteil)}
           <span class="posten-neben">${nebenzeile(zeile)}</span>${rechnungZeile(zeile, monat)}${topfZeilen(zeile)}
         </span>

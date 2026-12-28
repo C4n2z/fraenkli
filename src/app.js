@@ -25,7 +25,7 @@ const {
   bewegungenFuerTopf,
   inOffenerSchuld,
   topfInMonat,
-  einzigerPostenId,
+  teilPostenIds,
 } = require('./toepfe');
 
 // Sicherheits-Header für jede Antwort.
@@ -46,14 +46,16 @@ const SICHERHEITS_HEADER = {
 // der Parser mit 413 ab, kaputte mit 400 (siehe src/fehlerbehandlung.js).
 const FORMULAR_GRENZEN = { extended: false, limit: '10kb', parameterLimit: 20 };
 
-// «Ausgaben eintragen» hat ein Feld pro Posten des Monats, darum reichen die
-// 20 Felder oben dort nicht. Ein Haushalt hat etwa 30 bis 50 Posten; mit
-// 200 Feldern bleibt viel Reserve. Ein Feld besteht aus «ist-» und der ID
-// (40 Zeichen), «=», dem Betrag und «&». Ein üblicher Betrag wie
-// 1'000'000.00 ist mit kodierten Apostrophen (%27) 16 Zeichen lang, das Feld
-// also 58. Der längste gültige Betrag (20 Zeichen, siehe betragLesen, z. B.
-// 0'000'001'000'000.00) ist kodiert 28 Zeichen lang, das Feld also 70.
-// 200 Felder sind damit höchstens rund 14 KB, also 20 KB.
+// «Ausgaben eintragen» hat ein Feld pro Zeile des Monats (Posten oder Topf
+// mit mehreren Posten, Spec 008), darum reichen die 20 Felder oben dort
+// nicht. Ein Haushalt hat etwa 30 bis 50 Posten; mit 200 Feldern bleibt
+// viel Reserve. Ein Feld besteht aus «ist-» und der ID (40 Zeichen, bei
+// einem Topf mit «topf-» 45), «=», dem Betrag und «&». Ein üblicher Betrag
+// wie 1'000'000.00 ist mit kodierten Apostrophen (%27) 16 Zeichen lang, das
+// Feld also höchstens 63. Der längste gültige Betrag (20 Zeichen, siehe
+// betragLesen, z. B. 0'000'001'000'000.00) ist kodiert 28 Zeichen lang, das
+// Feld also höchstens 75. 200 Felder sind damit höchstens rund 15 KB, also
+// 20 KB.
 // Mehr Felder oder mehr Daten lehnt der Parser mit 413 ab.
 const IST_FORMULAR_GRENZEN = { extended: false, limit: '20kb', parameterLimit: 200 };
 
@@ -103,18 +105,21 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   // Soll, Ist und Übrig aller Posten eines Monats aus dem Speicher. Der
   // gemeinsame Beitrag aller Personen ergibt den Rest (Spec 005).
   // Gehört ein Posten im Monat zu einem Topf, ist sein Ist das Ist des
-  // Topfs (Spec 008). Bis Teil 3 hat ein Topf genau einen Posten, darum
-  // bleibt die Zeile beim Posten (toepfeJePosten prüft das mit
-  // einzigerPostenId).
+  // Topfs (Spec 008). Hat der Topf im Monat mehrere Teil-Posten, macht
+  // monatsUebersicht daraus eine Topf-Zeile mit dem Ist aus istJeTopf; bei
+  // genau einem bleibt die Zeile beim Posten, mit dem Ist des Topfs.
   async function uebersichtLaden(monat) {
     const posten = await speicher.postenAlle();
     const toepfe = await speicher.toepfeAlle();
+    const istJeTopf = new Map();
+    for (const topf of toepfe) {
+      const ist = (await speicher.topfIstVerlauf(topf.id)).get(monat);
+      if (ist) istJeTopf.set(topf.id, ist);
+    }
     const istJePosten = new Map();
     for (const p of posten) {
       const topf = topfInMonat(toepfe, p.id, monat);
-      const ist = topf
-        ? (await speicher.topfIstVerlauf(topf.id)).get(monat)
-        : await speicher.istFinden(p.id, monat);
+      const ist = topf ? istJeTopf.get(topf.id) : await speicher.istFinden(p.id, monat);
       if (ist) istJePosten.set(p.id, ist);
     }
     const beitrag = gemeinsamerBeitrag(await speicher.personenAlle(), monat);
@@ -122,28 +127,32 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     return monatsUebersicht(posten, istJePosten, monat, {
       beitrag,
       ausgleich,
-      toepfe: await toepfeJePosten(posten, monat),
+      toepfe: await toepfeJePosten(posten, toepfe, monat),
+      istJeTopf,
     });
   }
 
-  // Map postenId → { topf, zusammenfassung } für die Töpfe der Posten
-  // (Spec 006). Die Zusammenfassung gilt für den angezeigten Monat. Der
-  // Stand zählt auch Rückzahlungen eines Topfs an andere Töpfe (Spec 006b).
-  async function toepfeJePosten(posten, monat) {
-    const toepfe = new Map();
+  // Map postenId → { topf, zusammenfassung } für alle Posten, die im Monat
+  // Teil-Posten eines Topfs sind (Spec 006, 008). Die Zusammenfassung gilt
+  // für den angezeigten Monat. Der Stand zählt auch Rückzahlungen eines
+  // Topfs an andere Töpfe (Spec 006b). Vor dem Start gehört kein Posten zum
+  // Topf, darum fehlt er dann.
+  async function toepfeJePosten(posten, toepfe, monat) {
+    const jePosten = new Map();
     const alle = await speicher.bewegungenAlle();
-    for (const topf of await speicher.toepfeAlle()) {
-      const p = posten.find((x) => x.id === einzigerPostenId(topf));
-      if (!p) continue;
+    for (const topf of toepfe) {
+      const ids = teilPostenIds(topf, monat);
+      if (ids.length === 0) continue;
       const daten = {
         topf,
         postenListe: posten,
         ist: await speicher.topfIstVerlauf(topf.id),
         bewegungen: bewegungenFuerTopf(topf.id, alle),
       };
-      toepfe.set(p.id, { topf, zusammenfassung: topfZusammenfassung(daten, monat) });
+      const eintrag = { topf, zusammenfassung: topfZusammenfassung(daten, monat) };
+      for (const id of ids) jePosten.set(id, eintrag);
     }
-    return toepfe;
+    return jePosten;
   }
 
   app.get('/monat/:monat', async (req, res, next) => {
@@ -175,7 +184,7 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     const uebersicht = await uebersichtLaden(monat);
     const { zeilen } = uebersicht;
     const { eingabe, werte, fehler } = istEingabePruefen(
-      zeilen.map((z) => z.posten),
+      zeilen.map((z) => ({ id: z.schluessel })),
       req.body,
     );
     const markiert = markiertLesen(zeilen, eingabe, req.body?.vorgeschlagen);
@@ -191,12 +200,15 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
         .type('html')
         .send(seiteIstEintragen({ monat, uebersicht, eingabe, fehler, markiert }));
     }
-    // Das Ist eines Topf-Postens gehört in diesem Monat dem Topf (Spec 008).
+    // Das Ist eines Topf-Postens gehört in diesem Monat dem Topf (Spec 008),
+    // ebenso das Ist einer Topf-Zeile.
     const toepfe = await speicher.toepfeAlle();
-    for (const [postenId, betrag] of werte) {
-      const topf = topfInMonat(toepfe, postenId, monat);
+    for (const z of zeilen) {
+      if (!werte.has(z.schluessel)) continue;
+      const betrag = werte.get(z.schluessel);
+      const topf = z.art === 'topf' ? z.topf.topf : topfInMonat(toepfe, z.posten.id, monat);
       if (topf) await speicher.topfIstSetzen(topf.id, monat, betrag);
-      else await speicher.istSetzen(postenId, monat, betrag);
+      else await speicher.istSetzen(z.posten.id, monat, betrag);
     }
     res.redirect(303, `/monat/${monat}`);
   });
