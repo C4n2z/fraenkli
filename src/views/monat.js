@@ -130,8 +130,10 @@ function rechnungZeile(zeile, monat) {
   if (zeile.art === 'topf') return teilPostenZeile(zeile);
   if (zeile.stand.zyklus === 'monatlich') return '';
   const texte = [rechnungText(zeile.stand)];
-  // Schon bezahlt (Topf mit Auszahlung, Spec 006): «fällig» entfällt, die
-  // Topf-Zeile darunter sagt «Rechnung … bezahlt».
+  // Schon bezahlt (Topf mit Auszahlung, Spec 006): «diesen Monat fällig»
+  // entfällt, die Topf-Zeile darunter sagt «Rechnung … bezahlt». Eine
+  // bezahlte Rechnung zählt für naechsteFaelligkeit nicht mehr; dann steht
+  // hier die nächste («fällig im März 2028», Spec 008, Teil 4c).
   const bezahlt = Boolean(zeile.topf?.zusammenfassung.bezahlt);
   if (zeile.naechsteFaelligkeit === monat) {
     if (!bezahlt) texte.push('Rechnung diesen Monat fällig');

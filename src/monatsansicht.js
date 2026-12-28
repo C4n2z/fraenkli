@@ -11,7 +11,7 @@ const {
   bekommtRestIn,
   nameVergleichswert,
 } = require('./budgetposten');
-const { teilPostenIds, topfSoll } = require('./toepfe');
+const { teilPostenIds, topfSoll, naechsteUnbezahlteFaelligkeit } = require('./toepfe');
 const { verplant, restRechnen } = require('./rest');
 const { WAEHRUNG } = require('./betrag');
 
@@ -43,14 +43,16 @@ const { WAEHRUNG } = require('./betrag');
 // ist ist null, wenn nichts eingetragen ist. Dann ist Übrig gleich dem Soll.
 // anteil ist der Anteil Ist am Soll für den Balken, von 0 bis höchstens 1.
 // naechsteFaelligkeit ist 'JJJJ-MM' ab diesem Monat (der Monat zählt mit)
-// oder null, zum Beispiel bei monatlichen Posten.
+// oder null, zum Beispiel bei monatlichen Posten. Bei einem Posten in einem
+// Topf zählt eine dort schon bezahlte Rechnung nicht (Spec 008, Teil 4c).
 //
 // Töpfe (Spec 006):
 // ausgleich: Summe der Ausgleiche des Monats (ausgleicheIn in
 //            src/toepfe.js). Sie zählt zu «verplant», denn das Geld kommt
 //            vom gemeinsamen Konto. Vorgabe CHF 0.00.
-// toepfe:    Map postenId → { topf, zusammenfassung } (topfZusammenfassung
-//            für diesen Monat). Jede Zeile bekommt topf: der Eintrag, wenn
+// toepfe:    Map postenId → { topf, bewegungen, zusammenfassung }
+//            (topfZusammenfassung für diesen Monat; bewegungen sind die
+//            des Topfs und dürfen fehlen). Jede Zeile bekommt topf: der Eintrag, wenn
 //            der Topf in diesem Monat schon läuft, sonst null.
 //
 // Töpfe mit mehreren Posten (Spec 008):
@@ -99,7 +101,7 @@ function monatsUebersicht(
         uebrig: uebrig === null ? null : chf(uebrig),
         ueberschritten: uebrig !== null && uebrig < 0,
         anteil: anteilAmSoll(istRappen, soll),
-        naechsteFaelligkeit: naechsteFaelligkeit(p, monat),
+        naechsteFaelligkeit: faelligkeitDerZeile(p, toepfe.get(p.id), monat),
         rest: istRest,
         topf: laufenderTopf(toepfe.get(p.id)),
         teile: null,
@@ -179,6 +181,15 @@ function einsortieren(postenZeilen, topfZeilen) {
     else ergebnis.splice(stelle, 0, t);
   }
   return ergebnis;
+}
+
+// Nächste Fälligkeit einer Posten-Zeile. Gehört der Posten zu einem Topf,
+// wird eine dort schon bezahlte Rechnung übersprungen, gleich wie auf der
+// Topf-Seite (Spec 008, Teil 4c). Sonst nach Kalender.
+// eintrag: { topf, bewegungen } aus toepfe oder undefined
+function faelligkeitDerZeile(posten, eintrag, monat) {
+  if (!eintrag?.bewegungen) return naechsteFaelligkeit(posten, monat);
+  return naechsteUnbezahlteFaelligkeit(posten, [eintrag], monat);
 }
 
 // Vor dem Startmonat zeigt die Monatsansicht nichts vom Topf (Spec 006).

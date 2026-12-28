@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und vierundfünfzig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und achtundfünfzig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -259,6 +259,11 @@ const ANSICHTEN = [
   // Spec 006b, Teil 3: Notgroschen hat noch offene Schulden, darum
   // gesperrt mit Weg zu «Interne Schulden» (Kriterium 11).
   { name: 'posten-loeschen-gesperrt', pfad: `/budgetposten/${ID.notgroschen}/loeschen`, status: 200 },
+  // Spec 008, Teil 4c: Reparaturen gehört zum Topf «Auto» mit drei anderen
+  // Posten, der Topf bleibt. Vignette hat eine bezahlte Rechnung im Topf,
+  // darum gesperrt mit Weg zum Topf (Kriterium 11).
+  { name: 'posten-loeschen-teil', pfad: `/budgetposten/${ID.reparaturen}/loeschen`, status: 200 },
+  { name: 'posten-loeschen-rechnung', pfad: `/budgetposten/${ID.vignette}/loeschen`, status: 200 },
   // Monatsansicht (Teil 5a): Rechtsschutz im März 2027 fällig, Block «Diesen
   // Monat fällig» mit Link; das Formular mit vorgewähltem Monat. Strom zeigt
   // in «monat-rest» (Februar 2027) «Rechnung Februar 2027 bezahlt».

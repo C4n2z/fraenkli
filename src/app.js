@@ -26,6 +26,7 @@ const {
   inOffenerSchuld,
   topfInMonat,
   teilPostenIds,
+  postenLoeschFolgen,
 } = require('./toepfe');
 
 // Sicherheits-Header für jede Antwort.
@@ -149,7 +150,8 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
         ist: await speicher.topfIstVerlauf(topf.id),
         bewegungen: bewegungenFuerTopf(topf.id, alle),
       };
-      const eintrag = { topf, zusammenfassung: topfZusammenfassung(daten, monat) };
+      // bewegungen auch für «fällig im …» der Postenzeile (Spec 008, Teil 4c).
+      const eintrag = { topf, bewegungen: daten.bewegungen, zusammenfassung: topfZusammenfassung(daten, monat) };
       for (const id of ids) jePosten.set(id, eintrag);
     }
     return jePosten;
@@ -213,9 +215,20 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     res.redirect(303, `/monat/${monat}`);
   });
 
+  // Alle Töpfe mit ihren eigenen Bewegungen: für «Im Topf …», «fällig im …»
+  // (bezahlte Rechnungen) und die Löschsperren.
+  async function toepfeMitBewegungen() {
+    const eintraege = [];
+    for (const topf of await speicher.toepfeAlle()) {
+      eintraege.push({ topf, bewegungen: await speicher.bewegungenZuTopf(topf.id) });
+    }
+    return eintraege;
+  }
+
   app.get('/budgetposten', async (req, res) => {
     const posten = await speicher.postenAlle();
-    res.type('html').send(seitePostenliste({ posten, monat: aktuellerMonat(jetzt()) }));
+    const toepfe = await toepfeMitBewegungen();
+    res.type('html').send(seitePostenliste({ posten, toepfe, monat: aktuellerMonat(jetzt()) }));
   });
 
   app.get('/budgetposten/neu', (req, res) => {
@@ -270,22 +283,30 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     res.redirect(303, '/budgetposten');
   });
 
-  // Posten, Topf und ob die Löschsperre gilt: Der Topf hat noch offene
-  // Schulden oder schuldet einem anderen Topf (Spec 006b, «Löschen»).
+  // Posten, Topf, was mit dem Topf passiert (folgen, siehe
+  // postenLoeschFolgen) und welche Sperre gilt, oder null:
+  //   'rechnungen' für den Posten ist im Topf eine Rechnung erfasst, der
+  //                Topf bleibt (Spec 008, Kriterium 11)
+  //   'luecke'     der Topf hätte danach einen Monat ohne Posten
+  //   'schulden'   der Topf wird mitgelöscht und hat noch offene Schulden
+  //                oder schuldet einem anderen Topf (Spec 006b, «Löschen»)
   // null, wenn es den Posten nicht gibt.
   async function postenZumLoeschen(id) {
     const posten = await speicher.postenFinden(id);
     if (!posten) return null;
     const topf = await speicher.topfZuPosten(posten.id);
-    let gesperrt = false;
-    if (topf) {
-      const eintraege = [];
-      for (const t of await speicher.toepfeAlle()) {
-        eintraege.push({ topf: t, bewegungen: await speicher.bewegungenZuTopf(t.id) });
-      }
-      gesperrt = inOffenerSchuld({ art: 'topf', id: topf.id }, eintraege);
+    if (!topf) return { posten, topf, folgen: null, sperre: null };
+    const eintraege = await toepfeMitBewegungen();
+    const eigene = eintraege.find((e) => e.topf.id === topf.id).bewegungen;
+    const folgen = postenLoeschFolgen(topf, posten.id, eigene);
+    let sperre = null;
+    if (folgen.topfBleibt) {
+      if (folgen.rechnungen > 0) sperre = 'rechnungen';
+      else if (folgen.luecke !== null) sperre = 'luecke';
+    } else if (inOffenerSchuld({ art: 'topf', id: topf.id }, eintraege)) {
+      sperre = 'schulden';
     }
-    return { posten, topf, gesperrt };
+    return { posten, topf, folgen, sperre };
   }
 
   // Bestätigungsseite. Ein GET löscht nie etwas.
@@ -296,12 +317,13 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   });
 
   // Löschen ausführen: Posten, alle seine Ist-Einträge und ein allfälliger
-  // Topf mit seinen Bewegungen (Spec 006). Gilt die Löschsperre, wird
-  // nichts gelöscht: 409 mit derselben Seite.
+  // Topf mit seinen Bewegungen (Spec 006). Hat der Topf noch andere Posten,
+  // bleibt er (Spec 008). Gilt eine Sperre, wird nichts gelöscht: 409 mit
+  // derselben Seite.
   app.post('/budgetposten/:id/loeschen', async (req, res, next) => {
     const daten = await postenZumLoeschen(req.params.id);
     if (!daten) return next();
-    if (daten.gesperrt) {
+    if (daten.sperre) {
       return res.status(409).type('html').send(seitePostenLoeschen(daten));
     }
     await speicher.postenLoeschen(daten.posten.id);
