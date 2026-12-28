@@ -289,8 +289,9 @@ function erstelleSpeicher() {
       return betrag ? { ...betrag } : null;
     },
 
-    // Alle Ist-Einträge eines Postens als Map 'JJJJ-MM' → Betrag, ältester
-    // Monat zuerst (für den Stand eines Topfs, Spec 006).
+    // Alle eigenen Ist-Einträge eines Postens (ohne die Monate, in denen er
+    // zu einem Topf gehört) als Map 'JJJJ-MM' → Betrag, ältester Monat
+    // zuerst. Den Stand eines Topfs rechnet topfIstVerlauf.
     async istVerlauf(postenId) {
       return verlaufAus(ist, postenId);
     },

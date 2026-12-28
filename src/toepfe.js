@@ -17,8 +17,9 @@
 // ist:        Map 'JJJJ-MM' → Ist-Betrag des Topfs (fehlt = kein Ist)
 // bewegungen: alle Bewegungen, die den Topf betreffen (siehe
 //             bewegungenFuerTopf), je { id, topfId, monat, art, betrag,
-//             text, schuldner }; art ist 'auszahlung', 'entnahme' oder
-//             'ausgleich'. Das sind die eigenen Bewegungen (topfId ist
+//             text, schuldner, postenId }; art ist 'auszahlung', 'entnahme'
+//             oder 'ausgleich'. postenId (welche Rechnung, Spec 008) hat
+//             nur eine Auszahlung. Das sind die eigenen Bewegungen (topfId ist
 //             dieser Topf) und die Rückzahlungen dieses Topfs an andere
 //             Töpfe (Spec 006b).
 // schuldner:  wer eine Entnahme zurückschuldet oder einen Ausgleich zahlt,
@@ -65,6 +66,7 @@ function teilPostenIds(topf, monat) {
 function ersterMonatOhnePosten(topf) {
   const kandidaten = [topf.startMonat];
   for (const z of topf.zugehoerigkeiten) {
+    // Nach dem letzten gültigen Monat gibt es keinen weiteren.
     if (z.bisMonat !== null && z.bisMonat !== '9999-12') kandidaten.push(monatVerschieben(z.bisMonat, 1));
   }
   const luecken = kandidaten
@@ -135,7 +137,7 @@ function pruefenBis(topf, ist, bewegungen, heute) {
 
 // Verlauf vom Startmonat bis und mit bisMonat, ältester Monat zuerst:
 // [{ monat, einzahlung, bewegungen, stand }]
-//   einzahlung: Ist des Postens im Monat oder null (kein Ist)
+//   einzahlung: Ist des Topfs im Monat oder null (kein Ist)
 //   bewegungen: die Bewegungen dieses Monats
 //   stand:      Stand Ende des Monats (kann unter CHF 0.00 liegen)
 // Liegt bisMonat vor dem Startmonat, ist der Verlauf leer.
