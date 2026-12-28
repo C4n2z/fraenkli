@@ -85,8 +85,9 @@ function topfInMonat(toepfe, postenId, monat) {
   );
 }
 
-// Übergang bis Spec 008, Teil 3 und 4: Detailseite, Liste, Monatsansicht
-// und «Ausgaben eintragen» rechnen noch mit genau einem Posten pro Topf.
+// Übergang bis Spec 008, Teil 4: Detailseite und Liste rechnen noch mit
+// genau einem Posten pro Topf (Monatsansicht und «Ausgaben eintragen» seit
+// Teil 3 nicht mehr).
 // Einen Topf mit mehreren Posten kann man in der Oberfläche noch nicht
 // anlegen. Käme einer doch vor, lieber ein lauter Fehler als falsche Zahlen.
 function einzigerPostenId(topf) {

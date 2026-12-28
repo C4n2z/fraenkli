@@ -15,25 +15,34 @@ const { betragFuerEingabe, rechnungText } = require('./budgetposten');
 const { istFeldname, hatFesteBetraege } = require('../ist');
 const { topfTexte, teile } = require('./toepfe');
 
-// id des Eingabefelds eines Postens. Auch das Ziel der Sprunglinks aus der
-// Monatsansicht und aus der Fehlerbox.
-function istFeldId(postenId) {
-  return `feld-ist-${postenId}`;
+// Beschriftung einer Zeile: der Postenname, bei einer Topf-Zeile (Spec 008)
+// der Topfname mit der Zahl der Posten, z. B. «Auto (4 Posten)». Gleich im
+// Label und in der Fehlerbox.
+function feldName(zeile) {
+  if (zeile.art === 'topf') return `${zeile.name} (${zeile.teile.length} Posten)`;
+  return zeile.name;
 }
 
-// Adresse der Seite. Mit postenId: springt direkt zum Feld dieses Postens.
-function istAdresse(monat, postenId = null) {
-  const anker = postenId ? `#${encodeURIComponent(istFeldId(postenId))}` : '';
+// id des Eingabefelds einer Zeile. Auch das Ziel der Sprunglinks aus der
+// Monatsansicht und aus der Fehlerbox.
+function istFeldId(schluessel) {
+  return `feld-ist-${schluessel}`;
+}
+
+// Adresse der Seite. Mit schluessel (Posten-ID oder «topf-» und Topf-ID):
+// springt direkt zum Feld dieser Zeile.
+function istAdresse(monat, schluessel = null) {
+  const anker = schluessel ? `#${encodeURIComponent(istFeldId(schluessel))}` : '';
   return escapeHtml(`/monat/${monat}/ist${anker}`);
 }
 
 function fehlerbox(zeilen, fehler) {
-  const mitFehler = zeilen.filter((z) => fehler[z.posten.id]);
+  const mitFehler = zeilen.filter((z) => fehler[z.schluessel]);
   if (mitFehler.length === 0) return '';
   const links = mitFehler
     .map(
       (z) =>
-        `        <li><a href="#${escapeHtml(istFeldId(z.posten.id))}">${escapeHtml(z.posten.name)}: ${escapeHtml(fehler[z.posten.id])}</a></li>`,
+        `        <li><a href="#${escapeHtml(istFeldId(z.schluessel))}">${escapeHtml(feldName(z))}: ${escapeHtml(fehler[z.schluessel])}</a></li>`,
     )
     .join('\n');
   return `    <div class="fehlerbox">
@@ -48,7 +57,7 @@ ${links}
 // eingegeben wurde, sonst das gespeicherte Ist ohne Währung («645.00»),
 // sonst leer. Vorschläge gibt es nur für leere Felder.
 function feldWert(zeile, eingabe, vorschlaege) {
-  const id = zeile.posten.id;
+  const id = zeile.schluessel;
   if (vorschlaege.has(id)) return betragFuerEingabe(vorschlaege.get(id));
   if (Object.hasOwn(eingabe, id)) return eingabe[id];
   return zeile.ist ? betragFuerEingabe(zeile.ist) : '';
@@ -67,7 +76,11 @@ function vorschlagHinweis(vorschlag) {
   let text;
   let link = '';
   const anzahl = vorschlag.vorschlaege.size;
-  if (vorschlag.festAnzahl === 0) {
+  if (vorschlag.festAnzahl === 0 && vorschlag.teilweiseFest > 0) {
+    // Nur in Töpfen sind einzelne Posten fest (Spec 008): Ein Topf wird
+    // nur vorgefüllt, wenn alle seine Posten fest sind.
+    text = 'Nichts eingesetzt. Ein Topf wird nur vorgefüllt, wenn alle seine Posten einen festen Betrag haben.';
+  } else if (vorschlag.festAnzahl === 0) {
     text = 'Noch kein Posten hat einen festen Betrag. Das stellst du beim Posten ein.';
     link = `\n      <a class="link-neben" href="/budgetposten">Zu den Budgetposten<span aria-hidden="true">›</span></a>`;
   } else if (anzahl === 0) {
@@ -104,6 +117,8 @@ function geplantText(zeile) {
     );
   }
   const geplant = `Geplant: ${betragFormatieren(zeile.soll)}`;
+  // Topf-Zeile (Spec 008): das Soll des Topfs, ohne «Anteil von …».
+  if (zeile.art === 'topf') return escapeHtml(geplant);
   if (zeile.stand.zyklus === 'monatlich' || !zeile.stand.ansparen) return escapeHtml(geplant);
   const anteil = `(Anteil von ${rechnungText(zeile.stand)})`;
   return `<span class="neben-teil">${escapeHtml(geplant)}</span> <span class="neben-teil">${escapeHtml(anteil)}</span>`;
@@ -120,7 +135,7 @@ function topfZeile(zeile, topfId) {
 }
 
 function feldZeile(zeile, { eingabe, fehler, vorschlaege, markiert }) {
-  const id = zeile.posten.id;
+  const id = zeile.schluessel;
   const feldId = escapeHtml(istFeldId(id));
   const hilfeId = escapeHtml(`hilfe-ist-${id}`);
   const markeId = escapeHtml(`marke-ist-${id}`);
@@ -144,7 +159,7 @@ function feldZeile(zeile, { eingabe, fehler, vorschlaege, markiert }) {
     : '';
   return `      <div class="ist-zeile">
         <div class="ist-kopf">
-          <label class="ist-name" for="${feldId}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, ausgegeben in CHF</span></label>
+          <label class="ist-name" for="${feldId}">${escapeHtml(feldName(zeile))}<span class="nur-vorlesen">, ausgegeben in CHF</span></label>
           <span class="${rahmenKlasse}">
             <span class="feld-waehrung" aria-hidden="true">CHF</span>
             <input type="text" id="${feldId}" name="${escapeHtml(istFeldname(id))}" inputmode="decimal" autocomplete="off" value="${escapeHtml(feldWert(zeile, eingabe, vorschlaege))}"${invalid} aria-describedby="${beschrieben}">
@@ -156,9 +171,9 @@ function feldZeile(zeile, { eingabe, fehler, vorschlaege, markiert }) {
 
 // monat:      'JJJJ-MM' (schon geprüft)
 // uebersicht: Ergebnis von monatsUebersicht (src/monatsansicht.js)
-// eingabe:    { postenId: 'Text' } nach einem Fehler, sonst leer
-// fehler:     { postenId: 'Meldung' }
-// markiert:   Set der postenIds mit Marke «wie geplant» aus einem früheren
+// eingabe:    { schluessel: 'Text' } nach einem Fehler, sonst leer
+// fehler:     { schluessel: 'Meldung' }
+// markiert:   Set der Schlüssel mit Marke «wie geplant» aus einem früheren
 //             Vorschlag (markiertLesen in src/ist.js)
 // vorschlag:  nach «Wie geplant übernehmen» das Ergebnis von
 //             wieGeplantVorschlagen, sonst null
@@ -195,7 +210,7 @@ function seiteIstEintragen({
   // Die Reihenfolge der Marken folgt den Zeilen, damit die Seite immer
   // gleich aussieht.
   const markenText = zeilen
-    .map((z) => z.posten.id)
+    .map((z) => z.schluessel)
     .filter((id) => alleMarken.has(id))
     .join(',');
   const markenFeld = markenText
