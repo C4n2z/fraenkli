@@ -87,6 +87,13 @@ const ANSICHTEN = [
     pfad: `/budgetposten/${ID.rechtsschutz}/bearbeiten`,
     status: 200,
   },
+  {
+    // Spec 007, Kriterium 4: jährlich ohne Ansparen. Der Schalter «Fester
+    // Betrag jeden Monat» ist ausgeblendet.
+    name: 'posten-bearbeiten-ohne-ansparen',
+    pfad: `/budgetposten/${ID.versicherung}/bearbeiten`,
+    status: 200,
+  },
   { name: 'posten-loeschen', pfad: `/budgetposten/${ID.miete}/loeschen`, status: 200 },
   // Spec 005: Seite «Beiträge» und ihre Formulare. Sam hat eine geplante
   // Änderung (Nebenzeile in der Liste, Hinweis im Formular).
