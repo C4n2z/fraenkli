@@ -189,3 +189,39 @@ test('Verspätet bezahlt: Rechnung März 2026 im April bezahlt, März 2027 bleib
   assert.equal(topfZusammenfassung(daten([auszahlung('2026-09', 'v', 24000)]), '2027-03').bezahlt, false);
   assert.equal(topfZusammenfassung(daten([auszahlung('2026-10', 'v', 24000)]), '2027-03').bezahlt, true);
 });
+
+test('Schon im Voraus erfasste Zahlung: «Reicht es?» zielt auf die nächste offene Rechnung', () => {
+  // Wie Strom in den Screenshot-Testdaten: Die Rechnung im März ist schon
+  // erfasst, im Dezember zählt darum die Rechnung im März 2028.
+  const rechtsschutz = jaehrlich('v', 'Rechtsschutz', 24000, 3);
+  const topf = auto({ zugehoerigkeiten: [dazu('v')] });
+  const ohne = reichtEs(topf, [rechtsschutz], OHNE_IST, [], '2026-12');
+  assert.equal(ohne.faellig, '2027-03');
+  const mit = reichtEs(topf, [rechtsschutz], OHNE_IST, [auszahlung('2027-03', 'v', 24000)], '2026-12');
+  assert.equal(mit.faellig, '2028-03');
+  assert.equal(mit.monate, 16);
+});
+
+test('Kriterium 9: herausgenommener Posten zählt nach dem Herausnehmen nicht für «Reicht es?»', () => {
+  // Vignette und Autosteuer; die Steuer gehört nur bis Februar dazu.
+  const mitSteuer = auto({ zugehoerigkeiten: [dazu('g'), dazu('s')] });
+  const bisFebruar = auto({ zugehoerigkeiten: [dazu('g'), dazu('s', '2026-12', '2027-02')] });
+  // Mit der Steuer fehlt im Juni Geld …
+  const voll = reichtEs(mitSteuer, ALLE, OHNE_IST, [], '2026-12');
+  assert.equal(voll.postenId, 's');
+  assert.equal(voll.reicht, false);
+  // … ohne sie (ab März) gilt nur noch die Vignette im Januar.
+  const ohne = reichtEs(bisFebruar, ALLE, OHNE_IST, [], '2026-12');
+  assert.equal(ohne.reicht, true);
+  assert.equal(ohne.faellig, '2027-01');
+  assert.equal(ohne.postenId, 'g');
+});
+
+test('Reicht es: ein Posten, der nach seiner Fälligkeit dazukommt, zählt ab der nächsten', () => {
+  // Vignette (fällig Januar) erst ab Februar 2027 im Topf.
+  const topf = auto({ zugehoerigkeiten: [dazu('r'), dazu('g', '2027-02')] });
+  const februar = reichtEs(topf, ALLE, OHNE_IST, [], '2027-02');
+  assert.equal(februar.faellig, '2028-01');
+  assert.equal(februar.postenId, 'g');
+  assert.equal(februar.monate, 12);
+});
