@@ -87,12 +87,14 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     return eintraege;
   }
 
-  // Ein Topf mit Posten, Ist und Bewegungen. Bis Spec 008, Teil 2 hat ein
-  // Topf genau einen Posten (einzigerPostenId).
+  // Ein Topf mit Posten, Ist und Bewegungen. postenListe sind alle Posten
+  // für die Regeln (Spec 008). Die Anzeige zeigt bis Spec 008, Teil 4 noch
+  // genau einen Posten (einzigerPostenId).
   async function topfDaten(topf) {
     return {
       topf,
       posten: await speicher.postenFinden(einzigerPostenId(topf)),
+      postenListe: await speicher.postenAlle(),
       ist: await speicher.topfIstVerlauf(topf.id),
       bewegungen: await bewegungenDesTopfs(topf),
     };

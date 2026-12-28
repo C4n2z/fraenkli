@@ -78,9 +78,10 @@ function reichtText(reicht) {
 }
 
 // Im Fälligkeitsmonat nach einer Auszahlung: «Rechnung März 2027 bezahlt»
-// statt «Reicht es?» (Ergänzung von Can, 23.12.2026).
-function bezahltText(reicht) {
-  return `Rechnung ${monatAnzeigen(reicht.faellig)} bezahlt`;
+// statt «Reicht es?» (Ergänzung von Can, 23.12.2026). Der Monat ist der
+// der Zusammenfassung; «Reicht es?» zeigt dann schon die nächste Rechnung.
+function bezahltText(z) {
+  return `Rechnung ${monatAnzeigen(z.monat)} bezahlt`;
 }
 
 // Teile der Topf-Zeile in der Monatsansicht und auf «Ausgaben eintragen»:
@@ -91,7 +92,7 @@ function bezahltText(reicht) {
 // kleinen Kreis. z: Ergebnis von topfZusammenfassung.
 function topfTexte(z) {
   const texte = [`Im Topf: ${betragFormatieren(z.stand)}`];
-  if (z.bezahlt) texte.push({ zustand: 'bezahlt', text: bezahltText(z.reicht) });
+  if (z.bezahlt) texte.push({ zustand: 'bezahlt', text: bezahltText(z) });
   else if (z.reicht && !z.reicht.reicht) texte.push({ zustand: 'fehlt', text: reichtText(z.reicht) });
   return texte;
 }
@@ -117,7 +118,7 @@ function nebenTeile(topf, z) {
 // (Entscheid von Can, 23.12.2026).
 function listenZustand(topf, z) {
   if (!z.gestartet) return null;
-  if (z.bezahlt) return { zustand: 'bezahlt', text: `${monatAnzeigen(z.reicht.faellig)} bezahlt` };
+  if (z.bezahlt) return { zustand: 'bezahlt', text: `${monatAnzeigen(z.monat)} bezahlt` };
   return topfZustand(topf, z);
 }
 
@@ -294,7 +295,7 @@ function zustandZeile(zustand, text) {
 // oder der Sparziel-Fortschritt; bei einer Reserve ohne Fälligkeit keiner.
 // Rückgabe: { zustand, text } oder null.
 function topfZustand(topf, z) {
-  if (z.bezahlt) return { zustand: 'bezahlt', text: bezahltText(z.reicht) };
+  if (z.bezahlt) return { zustand: 'bezahlt', text: bezahltText(z) };
   if (z.reicht) return { zustand: z.reicht.reicht ? 'reicht' : 'fehlt', text: reichtText(z.reicht) };
   if (z.prozent !== null) return { zustand: 'sparziel', text: sparzielText(topf, z) };
   return null;

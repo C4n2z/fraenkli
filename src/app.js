@@ -137,7 +137,7 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
       if (!p) continue;
       const daten = {
         topf,
-        posten: p,
+        postenListe: posten,
         ist: await speicher.topfIstVerlauf(topf.id),
         bewegungen: bewegungenFuerTopf(topf.id, alle),
       };
