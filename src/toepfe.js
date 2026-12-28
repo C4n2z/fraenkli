@@ -85,17 +85,6 @@ function topfInMonat(toepfe, postenId, monat) {
   );
 }
 
-// Übergang bis Spec 008, Teil 4: Detailseite und Liste rechnen noch mit
-// genau einem Posten pro Topf (Monatsansicht und «Ausgaben eintragen» seit
-// Teil 3 nicht mehr).
-// Einen Topf mit mehreren Posten kann man in der Oberfläche noch nicht
-// anlegen. Käme einer doch vor, lieber ein lauter Fehler als falsche Zahlen.
-function einzigerPostenId(topf) {
-  const ids = new Set(topf.zugehoerigkeiten.map((z) => z.postenId));
-  if (ids.size !== 1) throw new RangeError('Töpfe mit mehreren Posten werden hier noch nicht unterstützt');
-  return [...ids][0];
-}
-
 // Ist die Bewegung ein Ausgleich in einem anderen Topf, den der Topf mit
 // topfId bezahlt hat? Dann sinkt sein Stand. Gespeichert ist dafür keine
 // zweite Bewegung (Spec 006b).
@@ -598,15 +587,55 @@ function reichtErgebnis({ faellig, postenId, rechnung, erwartet, monate }, reich
 }
 
 // Die Rechnungen, die im Monat fällig sind, je Teil-Posten:
-// [{ postenId, rechnung, bezahlt }] in der Reihenfolge der Zugehörigkeiten.
+// [{ postenId, name, rechnung, bezahlt }] in der Reihenfolge der
+// Zugehörigkeiten. name ist der Name des Postens (für die Anzeige).
 function rechnungenIn(topf, postenListe, bewegungen, monat) {
   const liste = [];
   for (const p of alleTeilPosten(topf, postenListe)) {
     const rechnung = rechnungIn(topf, p, monat);
     if (!rechnung) continue;
-    liste.push({ postenId: p.id, rechnung: { ...rechnung }, bezahlt: rechnungBezahlt(topf, p, bewegungen, monat) });
+    liste.push({
+      postenId: p.id,
+      name: p.name,
+      rechnung: { ...rechnung },
+      bezahlt: rechnungBezahlt(topf, p, bewegungen, monat),
+    });
   }
   return liste;
+}
+
+// Nach Name sortiert, gleiche Regel wie die Postenliste.
+function nachName(liste, name = (e) => e.name) {
+  return [...liste].sort((a, b) => nameVergleichswert(name(a)).localeCompare(nameVergleichswert(name(b)), 'de-CH'));
+}
+
+// Die Teil-Posten für die Karte «Posten in diesem Topf» der Detailseite
+// (Spec 008, «Anzeige»), im Monat; vor dem Start im Startmonat.
+// daten: { topf, postenListe, bewegungen } wie bei topfZusammenfassung
+//
+// Rückgabe: { teile, summe }
+//   teile: [{ posten, soll, faellig }] alphabetisch nach Name
+//          soll:    Monatsanteil (monatsSoll), CHF 0.00, wenn der Posten im
+//                   Monat nicht erscheint
+//          faellig: nächste offene Fälligkeit ab dem Monat (eine bezahlte
+//                   Rechnung zählt nicht mehr), oder null: bei einem
+//                   Reserve-Teil (rechnung false) oder wenn im Topf keine
+//                   mehr offen ist
+//          rechnung: der Posten hat im Monat eine Fälligkeit
+//   summe: Soll des Topfs (topfSoll)
+function topfTeile({ topf, postenListe, bewegungen }, monat) {
+  const m = monat < topf.startMonat ? topf.startMonat : monat;
+  const teile = teilPostenIn(topf, postenListe, m).map((posten) => {
+    const rechnung = hatFaelligkeitIn(posten, m);
+    const soll = istRestStand(geltenderSollStand(posten, m)) ? null : monatsSoll(posten, m);
+    return {
+      posten: { ...posten },
+      soll: soll ? { ...soll } : chf(0),
+      rechnung,
+      faellig: rechnung ? naechsteOffeneFaelligkeit(topf, posten, bewegungen, m) : null,
+    };
+  });
+  return { teile: nachName(teile, (t) => t.posten.name), summe: topfSoll(topf, postenListe, m) };
 }
 
 // Fortschritt eines Sparziels in ganzen Prozent, abgerundet (33.3 % → 33).
@@ -654,6 +683,13 @@ function ausgleicheIn(bewegungen, monat) {
 //               Dann zeigt der Topf «Rechnung … bezahlt» statt «Reicht
 //               es?» (Ergänzung von Can, 23.12.2026). reicht zeigt dann
 //               schon auf die nächste offene Rechnung.
+//   anzahlPosten: wie viele Teil-Posten der Topf im Monat hat (vor dem
+//               Start im Startmonat)
+//   mehrere:    anzahlPosten ist 2 oder mehr. Dann nennen die Texte die
+//               Posten (Spec 008, Teil 4a); mit einem Posten bleibt alles
+//               wie vorher.
+//   reichtName: Name des Postens, um dessen Rechnung es bei reicht geht,
+//               oder null
 // }
 function topfZusammenfassung({ topf, postenListe, ist, bewegungen }, monat) {
   const gestartet = monat >= topf.startMonat;
@@ -662,11 +698,15 @@ function topfZusammenfassung({ topf, postenListe, ist, bewegungen }, monat) {
   const reicht = reichtEs(topf, postenListe, ist, bewegungen, monat);
   const rechnungenJetzt = gestartet ? rechnungenIn(topf, postenListe, bewegungen, monat) : [];
   const faelligJetzt = art === 'rechnung' && rechnungenJetzt.length > 0;
+  const anzahlPosten = teilPostenIds(topf, gestartet ? monat : topf.startMonat).length;
   return {
     gestartet,
     art,
     stand,
     reicht,
+    reichtName: reicht ? postenNachId(postenListe, reicht.postenId).name : null,
+    anzahlPosten,
+    mehrere: anzahlPosten >= 2,
     monat,
     rechnungenJetzt,
     faelligJetzt,
@@ -703,7 +743,6 @@ module.exports = {
   teilPostenIds,
   ersterMonatOhnePosten,
   topfInMonat,
-  einzigerPostenId,
   BEWEGUNGSARTEN,
   SCHULDNER_ARTEN,
   bewegungenFuerTopf,
@@ -729,5 +768,6 @@ module.exports = {
   sparzielProzent,
   ausgleicheIn,
   topfZusammenfassung,
+  topfTeile,
   standSumme,
 };

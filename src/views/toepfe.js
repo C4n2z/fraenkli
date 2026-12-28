@@ -38,12 +38,28 @@ function istRueckzahlung(topf, b) {
   return b.topfId !== topf.id;
 }
 
+// Gehören (irgendwann) mehrere Posten zum Topf? Dann nennt eine
+// Auszahlung ihren Posten (Spec 008).
+function mitMehrerenPosten(topf) {
+  return new Set(topf.zugehoerigkeiten.map((z) => z.postenId)).size > 1;
+}
+
+// Wort einer Bewegung ohne Richtung: «Ausgeliehen», «Rechnung bezahlt»,
+// bei einem Topf mit mehreren Posten «Rechnung bezahlt · Vignette».
+// namen.postenListe: alle Posten, für den Namen
+function grundWort(topf, b, namen) {
+  const wort = BEWEGUNGSWOERTER[b.art];
+  if (b.art !== 'auszahlung' || !b.postenId || !mitMehrerenPosten(topf)) return wort;
+  const posten = (namen.postenListe ?? []).find((p) => p.id === b.postenId);
+  return posten ? `${wort} · ${posten.name}` : wort;
+}
+
 // Wort einer Bewegung mit Richtung (Spec 006b): «Zurückgezahlt von Auto»
 // in den Topf, «Zurückgezahlt an Notgroschen» aus diesem Topf hinaus.
 // Sonst nur das Wort. Text, noch nicht escaped.
 // namen: { toepfe, personen } für die Namen
 function bewegungWort(topf, b, namen) {
-  const wort = BEWEGUNGSWOERTER[b.art];
+  const wort = grundWort(topf, b, namen);
   if (istRueckzahlung(topf, b)) {
     return `${wort} an ${schuldnerName({ art: 'topf', id: b.topfId }, namen)}`;
   }
@@ -71,17 +87,57 @@ function minusHinweis(monat) {
   return `Ende ${monatAnzeigen(monat)} wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung?`;
 }
 
-// «Reicht bis März 2027» oder «Bis März 2027 fehlen CHF 160.00».
-function reichtText(reicht) {
+// «Reicht bis März 2027» oder «Bis März 2027 fehlen CHF 160.00». Hat der
+// Topf mehrere Posten (Spec 008), steht der Posten dabei: «Reicht bis März
+// 2027 für Autoversicherung», «Bis März 2027 fehlen CHF 189.98 für
+// Autoversicherung». z: Ergebnis von topfZusammenfassung.
+function reichtText(z) {
+  const { reicht } = z;
   const bis = monatAnzeigen(reicht.faellig);
-  return reicht.reicht ? `Reicht bis ${bis}` : `Bis ${bis} fehlen ${betragFormatieren(reicht.fehlt)}`;
+  const fuer = z.mehrere && z.reichtName ? ` für ${z.reichtName}` : '';
+  return reicht.reicht ? `Reicht bis ${bis}${fuer}` : `Bis ${bis} fehlen ${betragFormatieren(reicht.fehlt)}${fuer}`;
+}
+
+// Namen als Aufzählung: «Vignette», «Vignette und Autosteuer»,
+// «Autosteuer, Vignette und Zoll».
+function aufzaehlung(namen) {
+  if (namen.length <= 1) return namen.join('');
+  return `${namen.slice(0, -1).join(', ')} und ${namen.at(-1)}`;
+}
+
+// Die Namen der Rechnungen, die im Monat der Zusammenfassung fällig sind,
+// alphabetisch: «Vignette und Autosteuer».
+function rechnungsNamen(z) {
+  const namen = z.rechnungenJetzt.map((r) => r.name);
+  return aufzaehlung(namen.sort((a, b) => nameVergleichswert(a).localeCompare(nameVergleichswert(b), 'de-CH')));
+}
+
+// Im Monat bezahlt, ohne «Rechnung»: «März 2027 bezahlt», bei mehreren
+// Posten mit den Namen: «Vignette Januar 2027 bezahlt» (Spec 008).
+function bezahltKurz(z) {
+  const monat = `${monatAnzeigen(z.monat)} bezahlt`;
+  return z.mehrere ? `${rechnungsNamen(z)} ${monat}` : monat;
 }
 
 // Im Fälligkeitsmonat nach einer Auszahlung: «Rechnung März 2027 bezahlt»
 // statt «Reicht es?» (Ergänzung von Can, 23.12.2026). Der Monat ist der
 // der Zusammenfassung; «Reicht es?» zeigt dann schon die nächste Rechnung.
+// Bei mehreren Posten: «Vignette Januar 2027 bezahlt».
 function bezahltText(z) {
-  return `Rechnung ${monatAnzeigen(z.monat)} bezahlt`;
+  return z.mehrere ? bezahltKurz(z) : `Rechnung ${bezahltKurz(z)}`;
+}
+
+// Fehlt bis zur nächsten offenen Rechnung Geld?
+function fehltGeld(z) {
+  return Boolean(z.reicht && !z.reicht.reicht);
+}
+
+// Zeigt der Topf «bezahlt»? Bei einem Posten ja, sobald alle Rechnungen des
+// Monats bezahlt sind. Bei mehreren Posten darf «bezahlt» nicht verdecken,
+// dass für eine andere Rechnung Geld fehlt (Spec 008, Teil 4a): dann
+// kommt «fehlt» zuerst.
+function zeigtBezahlt(z) {
+  return z.bezahlt && !(z.mehrere && fehltGeld(z));
 }
 
 // Teile der Topf-Zeile in der Monatsansicht und auf «Ausgaben eintragen»:
@@ -92,8 +148,8 @@ function bezahltText(z) {
 // kleinen Kreis. z: Ergebnis von topfZusammenfassung.
 function topfTexte(z) {
   const texte = [`Im Topf: ${betragFormatieren(z.stand)}`];
-  if (z.bezahlt) texte.push({ zustand: 'bezahlt', text: bezahltText(z) });
-  else if (z.reicht && !z.reicht.reicht) texte.push({ zustand: 'fehlt', text: reichtText(z.reicht) });
+  if (zeigtBezahlt(z)) texte.push({ zustand: 'bezahlt', text: bezahltText(z) });
+  else if (fehltGeld(z)) texte.push({ zustand: 'fehlt', text: reichtText(z) });
   return texte;
 }
 
@@ -108,6 +164,7 @@ function sparzielText(topf, z) {
 // eigenen Zeile (listenZustand).
 function nebenTeile(topf, z) {
   const texte = [ARTEN[z.art]];
+  if (z.mehrere) texte.push(`${z.anzahlPosten} Posten`);
   if (!z.gestartet) texte.push(`Startet im ${monatAnzeigen(topf.startMonat)}`);
   if (z.schuld.rappen > 0) texte.push(`Schuld ${betragFormatieren(z.schuld)}`);
   return texte;
@@ -118,7 +175,7 @@ function nebenTeile(topf, z) {
 // (Entscheid von Can, 23.12.2026).
 function listenZustand(topf, z) {
   if (!z.gestartet) return null;
-  if (z.bezahlt) return { zustand: 'bezahlt', text: `${monatAnzeigen(z.monat)} bezahlt` };
+  if (zeigtBezahlt(z)) return { zustand: 'bezahlt', text: bezahltKurz(z) };
   return topfZustand(topf, z);
 }
 
@@ -295,8 +352,8 @@ function zustandZeile(zustand, text) {
 // oder der Sparziel-Fortschritt; bei einer Reserve ohne Fälligkeit keiner.
 // Rückgabe: { zustand, text } oder null.
 function topfZustand(topf, z) {
-  if (z.bezahlt) return { zustand: 'bezahlt', text: bezahltText(z) };
-  if (z.reicht) return { zustand: z.reicht.reicht ? 'reicht' : 'fehlt', text: reichtText(z.reicht) };
+  if (zeigtBezahlt(z)) return { zustand: 'bezahlt', text: bezahltText(z) };
+  if (z.reicht) return { zustand: z.reicht.reicht ? 'reicht' : 'fehlt', text: reichtText(z) };
   if (z.prozent !== null) return { zustand: 'sparziel', text: sparzielText(topf, z) };
   return null;
 }
@@ -305,9 +362,13 @@ function topfZustand(topf, z) {
 // gross, darunter der Zustand als Chip, bei «fehlen» der Vorschlag und ein
 // allfälliger Minus-Hinweis als zweiter Chip. Startet der Topf erst
 // später, steht statt des Stands «Startet im …».
-function kopfTopf(topf, posten, z, monat) {
+// Mit mehreren Posten steht statt des Postennamens «4 Posten»; die Namen
+// zeigt die Karte «Posten in diesem Topf» (Spec 008).
+// teile: topfTeile, die Teil-Posten im Monat
+function kopfTopf(topf, teileImMonat, z, monat) {
+  const posten = z.mehrere ? `${z.anzahlPosten} Posten` : `Posten «${teileImMonat.teile[0].posten.name}»`;
   const titel = `<h1>${escapeHtml(topf.name)}</h1>
-      <p class="kopf-nebeninfo">${teile([ARTEN[z.art], `Posten «${posten.name}»`])}</p>`;
+      <p class="kopf-nebeninfo">${teile([ARTEN[z.art], posten])}</p>`;
   if (!z.gestartet) {
     return `${titel}
       <p class="kopf-nebeninfo">Startet im ${monatAnzeigen(topf.startMonat)}</p>`;
@@ -368,7 +429,7 @@ function bewegungLoeschenAdresse(b) {
 // («Ausgeliehen an Auto»). Für Vorlesetexte, damit gleiche Zeilen im
 // selben Monat unterscheidbar sind.
 function verlaufWort(topf, b, namen) {
-  if (b.art === 'entnahme' && b.schuldner) return `${BEWEGUNGSWOERTER[b.art]} an ${schuldnerName(b.schuldner, namen)}`;
+  if (b.art === 'entnahme' && b.schuldner) return `${grundWort(topf, b, namen)} an ${schuldnerName(b.schuldner, namen)}`;
   return bewegungWort(topf, b, namen);
 }
 
@@ -381,6 +442,35 @@ function loeschenLink(topf, b, namen) {
   const titel = escapeHtml(`${verlaufWort(topf, b, namen)}, ${monatAnzeigen(b.monat)}, ${betrag}`);
   const von = istRueckzahlung(topf, b) ? `?von=${encodeURIComponent(topf.id)}` : '';
   return `<a class="link-neben link-bewegung" href="${bewegungLoeschenAdresse(b)}${von}"><span class="nur-vorlesen">${titel} </span>Löschen<span aria-hidden="true">›</span></a>`;
+}
+
+// Karte «Posten in diesem Topf» oben im Blatt (Spec 008, «Anzeige»), nur
+// bei mehreren Posten: je Posten eine Zeile mit Name und nächster offener
+// Fälligkeit links, Monatsanteil rechts; zuletzt fett die Summe, das Soll
+// des Topfs. Kompakt, damit die Hauptaktion auf dem Handy oben bleibt
+// (Design-Review). Die Zeilen sind keine Links.
+// teile: topfTeile, { teile, summe }
+function postenKarte(z, { teile: liste, summe }) {
+  if (!z.mehrere) return '';
+  const zeilen = liste.map(({ posten, soll, rechnung, faellig }) => {
+    let neben = '';
+    if (!rechnung) neben = 'ohne Fälligkeit';
+    else if (faellig) neben = `fällig ${monatAnzeigen(faellig)}`;
+    // Die Fälligkeit bleibt ganz («fällig März 2027»), umgebrochen wird nur
+    // nach dem «·».
+    const nebenHtml = neben
+      ? `<span class="posten-karte-neben">${TRENNER}<span class="neben-teil">${escapeHtml(neben)}</span></span>`
+      : '';
+    return `        <li class="posten"><span class="posten-text"><span class="posten-kopf"><span class="posten-name">${escapeHtml(posten.name)}${nebenHtml}</span> <span class="betrag">${escapeHtml(betragFormatieren(soll))}</span></span></span></li>`;
+  });
+  return `    <section class="schulden-karte posten-karte">
+      <h2 class="karte-titel">Posten in diesem Topf</h2>
+      <ul class="postenliste karte-liste">
+${zeilen.join('\n')}
+        <li class="posten posten-karte-summe"><span class="posten-text"><span class="posten-kopf"><span class="posten-name">Zusammen im Monat</span> <span class="betrag">${escapeHtml(betragFormatieren(summe))}</span></span></span></li>
+      </ul>
+    </section>
+`;
 }
 
 // Karte «Interne Schulden» oben im Blatt (Teil des Überblicks): wer diesem
@@ -476,7 +566,7 @@ function verlaufMonat(topf, z, heute, namen) {
         art,
         // Bei einer Rückzahlung an einen anderen Topf steht das Ziel im
         // Wort («Zurückgezahlt an Notgroschen»), sonst in der Nebenzeile.
-        wort: rueck ? bewegungWort(topf, b, namen) : BEWEGUNGSWOERTER[b.art],
+        wort: rueck ? bewegungWort(topf, b, namen) : grundWort(topf, b, namen),
         betrag: b.betrag,
         nebenHtml: bewegungNeben(topf, b, namen),
         linkHtml: loeschenLink(topf, b, namen),
@@ -605,7 +695,9 @@ ${zeilen.join('\n')}
 // Detailseite eines Topfs, in Bereichen (Spec 006b, Leitsatz 13): oben der
 // Überblick (Kopf und Karte «Interne Schulden»), dann die Aktionen, dann
 // der Verlauf nach Monat.
-// topf, posten:             aus dem Speicher
+// topf:                     aus dem Speicher
+// teile:                    topfTeile für monat (Teil-Posten und Summe)
+// postenListe:              alle Posten, für die Namen im Verlauf
 // zusammenfassung:          topfZusammenfassung für monat
 // verlauf:                  verlaufFuerSeite bis monat
 // monat:                    aktueller Monat ('JJJJ-MM')
@@ -615,7 +707,8 @@ ${zeilen.join('\n')}
 //                           Schuldner
 function seiteTopf({
   topf,
-  posten,
+  teile: teileImMonat,
+  postenListe = [],
   zusammenfassung: z,
   verlauf,
   monat,
@@ -624,12 +717,12 @@ function seiteTopf({
   toepfe = [],
   personen = [],
 }) {
-  const namen = { toepfe, personen };
+  const namen = { toepfe, personen, postenListe };
   return seite({
     titel: topf.name,
-    kopf: kopfTopf(topf, posten, z, monat),
+    kopf: kopfTopf(topf, teileImMonat, z, monat),
     aktiv: 'toepfe',
-    inhalt: `${schuldenKarte(offen, schuldet, namen)}${aktionenHtml(topf, z)}${verlaufHtml(topf, verlauf, monat, namen)}`,
+    inhalt: `${postenKarte(z, teileImMonat)}${schuldenKarte(offen, schuldet, namen)}${aktionenHtml(topf, z)}${verlaufHtml(topf, verlauf, monat, namen)}`,
   });
 }
 
@@ -847,12 +940,13 @@ function seiteBewegungNeu({
 // von:       der Topf, der zurückgezahlt hat, wenn man von seiner Seite
 //            kam (?von=, Spec 006b, Teil 5b), sonst null. Dann führen
 //            Abbrechen und der Rückweg dorthin, und der Satz nennt beide.
-function seiteBewegungLoeschen({ topf, bewegung, loeschbar, von = null, toepfe = [], personen = [] }) {
+// postenListe: alle Posten, für «Rechnung bezahlt · Vignette» (Spec 008)
+function seiteBewegungLoeschen({ topf, bewegung, loeschbar, von = null, toepfe = [], personen = [], postenListe = [] }) {
   // «Ausgeliehen, November 2026, über CHF 150.00» oder «Zurückgezahlt von
   // Auto, …», mit von «Zurückgezahlt von Auto an Rechtsschutz, …». Der
   // Betrag bleibt ganz: kein Umbruch zwischen «CHF» und der Zahl
   // (Leitsatz 11).
-  const wort = bewegungWort(topf, bewegung, { toepfe, personen });
+  const wort = bewegungWort(topf, bewegung, { toepfe, personen, postenListe });
   const titel = `${von ? `${wort} an ${topf.name}` : wort}, ${monatAnzeigen(bewegung.monat)},`;
   const zurueck = topfAdresse(von ?? topf);
   const aktion = `${bewegungLoeschenAdresse(bewegung)}${von ? `?von=${encodeURIComponent(von.id)}` : ''}`;
@@ -897,12 +991,14 @@ function postenOptionen(waehlbar, gewaehlt) {
   );
 }
 
-// Feld «Posten»: beim Anlegen eine Auswahl, beim Ändern ein fester Text.
+// Feld «Posten»: beim Anlegen eine Auswahl, beim Ändern ein fester Text
+// mit allen Teil-Posten (Spec 008; Teil 5 bringt dafür Häkchen).
 function postenFeld({ eingabe, fehler, waehlbar, posten }) {
   if (posten) {
+    const hilfe = posten.length > 1 ? 'Die Posten lassen sich nicht ändern.' : 'Der Posten lässt sich nicht ändern.';
     return `      <div class="feld">
-        <p class="feld-fest">Posten: ${escapeHtml(posten.name)}</p>
-        <p class="hilfe">Der Posten lässt sich nicht ändern.</p>
+        <p class="feld-fest">Posten: ${escapeHtml(posten.map((p) => p.name).join(', '))}</p>
+        <p class="hilfe">${hilfe}</p>
       </div>`;
   }
   return `      <div class="feld">
@@ -915,7 +1011,7 @@ function postenFeld({ eingabe, fehler, waehlbar, posten }) {
 // Formular für «Neuer Topf» und «Topf bearbeiten».
 // aktion:    Adresse, an die das Formular geht
 // abbrechen: Adresse für «Abbrechen»
-// posten:    beim Ändern der verknüpfte Posten (fest), sonst null. Davon
+// posten:    beim Ändern die Teil-Posten (fest, als Liste), sonst null. Davon
 //            hängt auch der Hilfetext beim Startbetrag ab.
 // topf:      beim Ändern der Topf (er ist nicht sein eigener Schuldner)
 // namen:     { toepfe, personen } für «Wer schuldet es zurück?»
@@ -1013,7 +1109,7 @@ function topfAlsEingabe(topf) {
   };
 }
 
-// Formular «Topf bearbeiten». Der Posten steht als Text da.
+// Formular «Topf bearbeiten». Die Posten stehen als Text da (posten: Liste).
 // eingabe: beim ersten Aufruf leer, dann gelten die gespeicherten Werte
 function seiteTopfBearbeiten({ topf, posten, eingabe, fehler = {}, heute, toepfe = [], personen = [] }) {
   return seite({

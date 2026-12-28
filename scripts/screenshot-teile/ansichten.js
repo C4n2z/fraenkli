@@ -150,6 +150,20 @@ const ANSICHTEN = [
   // Monate zeigen ›». Dazu der ganze Verlauf bis zum Startmonat.
   { name: 'topf-detail-minus', pfad: `/toepfe/${ID.topfStrom}`, status: 200 },
   { name: 'topf-detail-alle', pfad: `/toepfe/${ID.topfStrom}?verlauf=alle`, status: 200 },
+  // Spec 008, Teil 4a: Topf «Auto» mit vier Posten. Kopf «Rechnung · 4
+  // Posten», «… fehlen CHF 189.98 für Autoversicherung», Karte «Posten in
+  // diesem Topf», im Verlauf «Rechnung bezahlt · Vignette».
+  { name: 'topf-detail-mehrere', pfad: `/toepfe/${ID.topfAuto}`, status: 200 },
+  { name: 'topf-bearbeiten-mehrere', pfad: `/toepfe/${ID.topfAuto}/bearbeiten`, status: 200 },
+  // Bis Teil 4b: «Rechnung bezahlt erfassen» bei Auto meldet ruhig, dass
+  // die Auswahl «Welche Rechnung?» noch fehlt.
+  {
+    name: 'auszahlung-mehrere-fehler',
+    pfad: `/toepfe/${ID.topfAuto}/auszahlung/neu`,
+    formular: { betrag: '40' },
+    fokus: 'fehlerfeld',
+    status: 400,
+  },
   // Spec 006b, Teil 2b: Sparziel mit schon offener Schuld, der gespeicherte
   // Schuldner «Privat Alex» ist vorgewählt.
   { name: 'topf-bearbeiten', pfad: `/toepfe/${ID.topfVelo}/bearbeiten`, status: 200 },
@@ -219,6 +233,12 @@ const ANSICHTEN = [
   {
     name: 'bewegung-loeschen-gesperrt',
     pfad: `/toepfe/${ID.topfNotgroschen}/bewegungen/${ID.entnahme}/loeschen`,
+    status: 200,
+  },
+  // Spec 008: «Rechnung bezahlt · Vignette, Dezember 2026, über CHF 40.00».
+  {
+    name: 'bewegung-loeschen-rechnung',
+    pfad: `/toepfe/${ID.topfAuto}/bewegungen/${ID.auszahlungVignette}/loeschen`,
     status: 200,
   },
   { name: 'posten-loeschen-topf', pfad: `/budgetposten/${ID.rechtsschutz}/loeschen`, status: 200 },

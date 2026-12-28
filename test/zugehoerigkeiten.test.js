@@ -10,7 +10,6 @@ const {
   teilPostenIds,
   ersterMonatOhnePosten,
   topfInMonat,
-  einzigerPostenId,
 } = require('../src/toepfe');
 
 const chf = (rappen) => ({ rappen, waehrung: 'CHF' });
@@ -84,14 +83,12 @@ test('ersterMonatOhnePosten: Lücke, Ende ohne Nachfolger, kein Posten am Start'
   assert.equal(ersterMonatOhnePosten(topf('t', [z('a', '2027-01')])), '2026-12');
 });
 
-test('topfInMonat und einzigerPostenId', () => {
+test('topfInMonat', () => {
   const auto = topf('auto', [z('a', '2026-12', '2027-02'), z('b', '2026-12')]);
   const handy = topf('handy', [z('a', '2027-04')]);
   assert.equal(topfInMonat([auto, handy], 'a', '2027-01').id, 'auto');
   assert.equal(topfInMonat([auto, handy], 'a', '2027-03'), null);
   assert.equal(topfInMonat([auto, handy], 'a', '2027-04').id, 'handy');
-  assert.equal(einzigerPostenId(handy), 'a');
-  assert.throws(() => einzigerPostenId(auto), RangeError);
 });
 
 // --- Zugehörigkeiten im Speicher ---

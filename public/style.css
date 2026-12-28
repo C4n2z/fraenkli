@@ -312,6 +312,20 @@ a.blaettern:hover {
   white-space: nowrap;
 }
 
+/* Karte «Posten in diesem Topf» (Spec 008): die Fälligkeit hinter dem
+   Namen grau und kleiner wie eine Nebenzeile, die Summe fett. Die Linie
+   über der Summe ist die Linie der Zeile davor. */
+.posten-karte-neben {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--nebentext);
+}
+
+.posten-karte-summe .posten-name,
+.posten-karte-summe .betrag {
+  font-weight: 700;
+}
+
 /* Seite «Interne Schulden»: je Schuldner ein eigener Bereich mit Abstand
    und Trennlinie (Leitsatz 13). Der Kopf nennt Schuldner und Summe, ein
    langer Name bricht um, der Betrag bleibt ganz. */

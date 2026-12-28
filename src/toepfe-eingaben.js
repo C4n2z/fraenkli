@@ -18,7 +18,14 @@ const {
   schuldJeSchuldner,
   offeneSchulden,
   schuldnerSchluessel,
+  teilPostenIds,
 } = require('./toepfe');
+
+// Übergang bis Spec 008, Teil 4b: Hat der Topf im Monat mehrere Posten,
+// braucht eine Rechnung die Auswahl «Welche Rechnung?». Bis es sie gibt,
+// lieber eine ruhige Meldung als eine Fehlerseite.
+const MELDUNG_MEHRERE_POSTEN =
+  'In diesem Monat gehören mehrere Posten zum Topf. Die Auswahl «Welche Rechnung?» kommt bald; bis dahin lässt sich hier keine Rechnung erfassen.';
 
 // Name eines Schuldners in der Oberfläche (Spec 006b): ein Topf mit seinem
 // Namen, eine Person als «Privat Alex», das Konto als «Gemeinsames Konto»,
@@ -220,6 +227,9 @@ function bewegungEingabePruefen(art, eingabe, { topf, bewegungen = [], toepfe = 
     werte.monat = null;
   } else if (eingabe.monat < topf.startMonat) {
     fehler.monat = `Bitte einen Monat ab ${monatAnzeigen(topf.startMonat)} wählen.`;
+    werte.monat = null;
+  } else if (art === 'auszahlung' && teilPostenIds(topf, eingabe.monat).length >= 2) {
+    fehler.monat = MELDUNG_MEHRERE_POSTEN;
     werte.monat = null;
   } else {
     werte.monat = eingabe.monat;
