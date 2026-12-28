@@ -463,12 +463,18 @@ function postenKarte(z, { teile: liste, summe }) {
       : '';
     return `        <li class="posten"><span class="posten-text"><span class="posten-kopf"><span class="posten-name">${escapeHtml(posten.name)}${nebenHtml}</span> <span class="betrag">${escapeHtml(betragFormatieren(soll))}</span></span></span></li>`;
   });
+  // Zugeklappt nur eine Zeile «4 Posten · CHF 183.34 im Monat», damit der
+  // Hauptknopf auch auf schmalen Handys ohne Scrollen sichtbar ist
+  // (Design-Review, Bilder Runde 1). Aufklappen geht ohne JavaScript.
   return `    <section class="schulden-karte posten-karte">
       <h2 class="karte-titel">Posten in diesem Topf</h2>
-      <ul class="postenliste karte-liste">
-${zeilen.join('\n')}
-        <li class="posten posten-karte-summe"><span class="posten-text"><span class="posten-kopf"><span class="posten-name">Zusammen im Monat</span> <span class="betrag">${escapeHtml(betragFormatieren(summe))}</span></span></span></li>
-      </ul>
+      <details class="posten-karte-details">
+        <summary class="posten-karte-kopf"><span class="posten-name">${liste.length} Posten</span> <span class="betrag">${escapeHtml(betragFormatieren(summe))} im Monat<span class="posten-karte-pfeil" aria-hidden="true">›</span></span></summary>
+        <ul class="postenliste karte-liste">
+${zeilen.map((z) => `  ${z}`).join('\n')}
+          <li class="posten posten-karte-summe"><span class="posten-text"><span class="posten-kopf"><span class="posten-name">Zusammen im Monat</span> <span class="betrag">${escapeHtml(betragFormatieren(summe))}</span></span></span></li>
+        </ul>
+      </details>
     </section>
 `;
 }

@@ -73,6 +73,10 @@ async function fokusSetzen(page, fokus) {
       }
     }
     throw new Error(`Nach ${MAX_TABS} Tabs keine Postenzeile im Fokus`);
+  } else if (fokus === 'aufgeklappt') {
+    // Wie eine Person, die auf die erste zugeklappte Zeile tippt
+    // (details/summary, Spec 008).
+    await page.locator('summary').first().click();
   } else if (fokus !== undefined) {
     throw new Error(`Unbekannter Fokus «${fokus}»`);
   }

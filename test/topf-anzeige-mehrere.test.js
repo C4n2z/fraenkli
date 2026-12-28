@@ -193,7 +193,11 @@ test('Detailseite: Kopf «4 Posten», Karte «Posten in diesem Topf» mit Summe 
   assert.ok(html.includes('<h2 class="karte-titel">Posten in diesem Topf</h2>'));
   const karte = html.slice(html.indexOf('Posten in diesem Topf'), html.indexOf('</section>', html.indexOf('Posten in diesem Topf')));
   const namen = [...karte.matchAll(/<span class="posten-name">([^<]+)/g)].map((m) => m[1]);
-  assert.deepEqual(namen, ['Autosteuer', 'Autoversicherung', 'Reparaturen', 'Vignette', 'Zusammen im Monat']);
+  assert.deepEqual(namen, ['4 Posten', 'Autosteuer', 'Autoversicherung', 'Reparaturen', 'Vignette', 'Zusammen im Monat']);
+  // Zugeklappt eine Zeile mit der Summe; aufklappen geht ohne JavaScript.
+  assert.ok(karte.includes('<details class="posten-karte-details">'));
+  assert.ok(karte.includes(`<span class="betrag">${chf('183.34')} im Monat<span class="posten-karte-pfeil" aria-hidden="true">›</span></span></summary>`));
+  assert.ok(!html.includes('<script'));
   assert.ok(karte.includes('&nbsp;· <span class="neben-teil">fällig Juni 2027</span>'));
   assert.ok(karte.includes('&nbsp;· <span class="neben-teil">ohne Fälligkeit</span>'));
   assert.ok(karte.includes('&nbsp;· <span class="neben-teil">fällig Januar 2028</span>'));
