@@ -43,6 +43,8 @@ const MONAT_REST = '2027-02';
 const MONAT_REST_OHNE_BEITRAEGE = '2025-12';
 const MONAT_FEHLBETRAG = '2027-12';
 const MONAT_TOPF_FAELLIG = '2027-03';
+// Spec 007: noch kein Ist eingetragen, für «Wie geplant übernehmen».
+const MONAT_VORSCHLAG = '2027-01';
 
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
 
@@ -241,6 +243,7 @@ module.exports = {
   MONAT_REST_OHNE_BEITRAEGE,
   MONAT_FEHLBETRAG,
   MONAT_TOPF_FAELLIG,
+  MONAT_VORSCHLAG,
   ID,
   POSTEN,
   PERSONEN,

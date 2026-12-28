@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und dreiundvierzig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und neunundvierzig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -9,6 +9,9 @@
 // - pfad:     die Seite, die zuerst geöffnet wird
 // - formular: (optional) Felder, die ausgefüllt werden, bevor das Formular
 //             abgeschickt wird. Schlüssel ist der Feldname (name-Attribut).
+// - knopf:    (optional) mit formular: der Knopf mit name="aktion" und
+//             diesem value, der das Formular abschickt. Ohne: «Speichern» in
+//             der Speichern-Leiste, wo es eine gibt, sonst der erste Knopf.
 // - fokus:    (optional) wohin der Fokus vor dem Bild kommt:
 //             'erstes-feld'  erstes Eingabefeld der Seite
 //             'fehlerfeld'   erstes Feld mit aria-invalid="true"
@@ -22,6 +25,7 @@ const {
   MONAT_REST_OHNE_BEITRAEGE,
   MONAT_FEHLBETRAG,
   MONAT_TOPF_FAELLIG,
+  MONAT_VORSCHLAG,
   ID,
 } = require('./testdaten');
 const { istFeldname } = require('../../src/ist');
@@ -52,6 +56,25 @@ const ANSICHTEN = [
     formular: { [istFeldname(ID.haftpflicht)]: 'abc', [istFeldname(ID.streaming)]: '-5' },
     fokus: 'fehlerfeld',
     status: 400,
+  },
+  {
+    // Spec 007: «Wie geplant übernehmen» im Januar 2027 (noch kein Ist).
+    // Miete ist schon getippt und bleibt, Mobilität (nicht fest) mit «0».
+    // Die anderen fünf festen Posten werden vorgefüllt und markiert.
+    name: 'ist-vorschlag',
+    pfad: `/monat/${MONAT_VORSCHLAG}/ist`,
+    formular: { [istFeldname(ID.miete)]: '1900', [istFeldname(ID.mobilitaet)]: '0' },
+    knopf: 'vorschlag',
+    status: 200,
+  },
+  {
+    // Spec 007: Im Dezember 2026 fehlt nur noch Streaming. Ist es getippt,
+    // gibt es nichts mehr vorzufüllen.
+    name: 'ist-vorschlag-nichts',
+    pfad: `/monat/${MONAT}/ist`,
+    formular: { [istFeldname(ID.streaming)]: '35' },
+    knopf: 'vorschlag',
+    status: 200,
   },
   { name: 'postenliste', pfad: '/budgetposten', status: 200 },
   { name: 'posten-neu', pfad: '/budgetposten/neu', status: 200 },

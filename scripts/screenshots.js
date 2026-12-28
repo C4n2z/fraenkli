@@ -92,6 +92,17 @@ async function feldAusfuellen(page, feld, wert) {
   }
 }
 
+// Der Knopf, der das Formular abschickt: mit ansicht.knopf der Knopf mit
+// name="aktion" und diesem value (zum Beispiel «Wie geplant übernehmen»),
+// sonst «Speichern» in der Speichern-Leiste, wo es eine gibt, sonst der
+// erste Knopf. Nie der unsichtbare Standard-Knopf (src/views/ist.js).
+function knopfFinden(page, ansicht) {
+  if (ansicht.knopf) return page.locator(`form button[name="aktion"][value="${ansicht.knopf}"]`);
+  const leiste = page.locator('form .speichern-leiste button[type="submit"]');
+  const erster = page.locator('form button[type="submit"]:not(.standard-knopf)').first();
+  return leiste.or(erster).first();
+}
+
 // Öffnet eine Ansicht, schickt bei Bedarf das Formular ab und setzt den Fokus.
 async function ansichtVorbereiten(page, baseUrl, ansicht) {
   let antwort = await page.goto(baseUrl + ansicht.pfad);
@@ -101,7 +112,7 @@ async function ansichtVorbereiten(page, baseUrl, ansicht) {
     }
     [antwort] = await Promise.all([
       page.waitForNavigation(),
-      page.locator('form button[type="submit"]').first().click(),
+      knopfFinden(page, ansicht).click(),
     ]);
   }
   const status = antwort ? antwort.status() : null;

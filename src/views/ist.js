@@ -12,7 +12,7 @@ const { seite } = require('./layout');
 const { betragFormatieren } = require('../betrag');
 const { monatAnzeigen } = require('../monat');
 const { betragFuerEingabe, rechnungText } = require('./budgetposten');
-const { istFeldname } = require('../ist');
+const { istFeldname, hatFesteBetraege } = require('../ist');
 const { topfTexte, teile } = require('./toepfe');
 
 // id des Eingabefelds eines Postens. Auch das Ziel der Sprunglinks aus der
@@ -44,11 +44,52 @@ ${links}
     </div>\n`;
 }
 
-// Text im Feld: was eingegeben wurde, sonst das gespeicherte Ist ohne
-// Währung («645.00»), sonst leer.
-function feldWert(zeile, eingabe) {
-  if (Object.hasOwn(eingabe, zeile.posten.id)) return eingabe[zeile.posten.id];
+// Text im Feld: ein Vorschlag «wie geplant» (Spec 007), sonst was
+// eingegeben wurde, sonst das gespeicherte Ist ohne Währung («645.00»),
+// sonst leer. Vorschläge gibt es nur für leere Felder.
+function feldWert(zeile, eingabe, vorschlaege) {
+  const id = zeile.posten.id;
+  if (vorschlaege.has(id)) return betragFuerEingabe(vorschlaege.get(id));
+  if (Object.hasOwn(eingabe, id)) return eingabe[id];
   return zeile.ist ? betragFuerEingabe(zeile.ist) : '';
+}
+
+// Marke unter einem vorgefüllten Feld (Spec 007, Leitsatz 12): Kreis mit
+// «=», Farbe und Wort. Der Kreis wird nicht vorgelesen.
+function markeZeile(markeId) {
+  return `\n        <p class="hilfe zustand-zeile wie-geplant-marke" id="${markeId}"><span class="zustand-kreis zustand-klein zustand-bezahlt" aria-hidden="true">=</span><span>wie geplant · noch nicht gespeichert</span></p>`;
+}
+
+// Hinweis oben nach «Wie geplant übernehmen». Ruhig (Leitsatz 10), als
+// role="status", damit Vorleseprogramme ihn ansagen.
+function vorschlagHinweis(vorschlag) {
+  if (!vorschlag) return '';
+  let text;
+  let link = '';
+  const anzahl = vorschlag.vorschlaege.size;
+  if (vorschlag.festAnzahl === 0) {
+    text = 'Noch kein Posten hat einen festen Betrag. Das stellst du beim Posten ein.';
+    link = `\n      <a class="link-neben" href="/budgetposten">Zu den Budgetposten<span aria-hidden="true">›</span></a>`;
+  } else if (anzahl === 0) {
+    text = 'Alle Posten mit festem Betrag sind schon ausgefüllt.';
+  } else {
+    const betraege = anzahl === 1 ? '1 Betrag' : `${anzahl} Beträge`;
+    text = `${betraege} wie geplant eingesetzt. Noch nicht gespeichert: bitte prüfen und speichern.`;
+  }
+  return `    <div class="hinweis-karte" role="status">
+      <p><span class="hinweis-symbol" aria-hidden="true">ℹ</span><span>${escapeHtml(text)}</span></p>${link}
+    </div>\n`;
+}
+
+// Nebenaktion «Wie geplant übernehmen» (Spec 007): nur wenn ein Posten im
+// Monat einen festen Betrag hat. Schickt das Formular mit aktion=vorschlag,
+// damit getippte Werte bleiben.
+function vorschlagKnopf(zeilen) {
+  if (!hatFesteBetraege(zeilen)) return '';
+  return `      <div class="wie-geplant">
+        <button class="knopf knopf-neben" type="submit" name="aktion" value="vorschlag" aria-describedby="wie-geplant-hilfe">Wie geplant übernehmen</button>
+        <p class="nebentext" id="wie-geplant-hilfe">Feste Beträge in leere Felder einsetzen. Gespeichert wird erst mit «Speichern».</p>
+      </div>\n`;
 }
 
 // Hilfetext unter dem Feld. Bei «monatlich ansparen» mit dem Rechnungsbetrag
@@ -78,17 +119,25 @@ function topfZeile(zeile, topfId) {
   return `\n        <p class="hilfe" id="${topfId}">${teile(topfTexte(zeile.topf.zusammenfassung))}</p>`;
 }
 
-function feldZeile(zeile, eingabe, fehler) {
+function feldZeile(zeile, { eingabe, fehler, vorschlaege, markiert }) {
   const id = zeile.posten.id;
   const feldId = escapeHtml(istFeldId(id));
   const hilfeId = escapeHtml(`hilfe-ist-${id}`);
+  const markeId = escapeHtml(`marke-ist-${id}`);
   const topfId = escapeHtml(`hilfe-topf-${id}`);
   const fehlerId = escapeHtml(`fehler-ist-${id}`);
   const meldung = fehler[id];
-  const beschrieben = [meldung ? fehlerId : null, hilfeId, zeile.topf ? topfId : null]
+  const marke = markiert.has(id);
+  const beschrieben = [
+    meldung ? fehlerId : null,
+    hilfeId,
+    marke ? markeId : null,
+    zeile.topf ? topfId : null,
+  ]
     .filter(Boolean)
     .join(' ');
   const invalid = meldung ? ' aria-invalid="true"' : '';
+  const rahmenKlasse = marke ? 'feld-betrag-rahmen feld-wie-geplant' : 'feld-betrag-rahmen';
   // Die Fehlermeldung steht vor der Topf-Zeile, damit sie nah beim Feld bleibt.
   const meldungHtml = meldung
     ? `\n        <p class="feld-fehler" id="${fehlerId}">${escapeHtml(meldung)}</p>`
@@ -96,12 +145,12 @@ function feldZeile(zeile, eingabe, fehler) {
   return `      <div class="ist-zeile">
         <div class="ist-kopf">
           <label class="ist-name" for="${feldId}">${escapeHtml(zeile.posten.name)}<span class="nur-vorlesen">, ausgegeben in CHF</span></label>
-          <span class="feld-betrag-rahmen">
+          <span class="${rahmenKlasse}">
             <span class="feld-waehrung" aria-hidden="true">CHF</span>
-            <input type="text" id="${feldId}" name="${escapeHtml(istFeldname(id))}" inputmode="decimal" autocomplete="off" value="${escapeHtml(feldWert(zeile, eingabe))}"${invalid} aria-describedby="${beschrieben}">
+            <input type="text" id="${feldId}" name="${escapeHtml(istFeldname(id))}" inputmode="decimal" autocomplete="off" value="${escapeHtml(feldWert(zeile, eingabe, vorschlaege))}"${invalid} aria-describedby="${beschrieben}">
           </span>
         </div>
-        <p class="hilfe" id="${hilfeId}">${geplantText(zeile)}</p>${meldungHtml}${topfZeile(zeile, topfId)}
+        <p class="hilfe" id="${hilfeId}">${geplantText(zeile)}</p>${marke ? markeZeile(markeId) : ''}${meldungHtml}${topfZeile(zeile, topfId)}
       </div>`;
 }
 
@@ -109,7 +158,18 @@ function feldZeile(zeile, eingabe, fehler) {
 // uebersicht: Ergebnis von monatsUebersicht (src/monatsansicht.js)
 // eingabe:    { postenId: 'Text' } nach einem Fehler, sonst leer
 // fehler:     { postenId: 'Meldung' }
-function seiteIstEintragen({ monat, uebersicht, eingabe = {}, fehler = {} }) {
+// markiert:   Set der postenIds mit Marke «wie geplant» aus einem früheren
+//             Vorschlag (markiertLesen in src/ist.js)
+// vorschlag:  nach «Wie geplant übernehmen» das Ergebnis von
+//             wieGeplantVorschlagen, sonst null
+function seiteIstEintragen({
+  monat,
+  uebersicht,
+  eingabe = {},
+  fehler = {},
+  markiert = new Set(),
+  vorschlag = null,
+}) {
   const { zeilen } = uebersicht;
   const hatFehler = Object.keys(fehler).length > 0;
   const rahmen = {
@@ -127,10 +187,30 @@ function seiteIstEintragen({ monat, uebersicht, eingabe = {}, fehler = {} }) {
     });
   }
 
-  const felder = zeilen.map((z) => feldZeile(z, eingabe, fehler)).join('\n');
-  const inhalt = `${fehlerbox(zeilen, fehler)}    <p class="nebentext">Was habt ihr ausgegeben? Ein leeres Feld heisst: noch nichts eingetragen.</p>
-    <form class="ist-formular" method="post" action="${istAdresse(monat)}" novalidate>
-${felder}
+  const vorschlaege = vorschlag ? vorschlag.vorschlaege : new Map();
+  const alleMarken = new Set([...markiert, ...vorschlaege.keys()]);
+  const felder = zeilen
+    .map((z) => feldZeile(z, { eingabe, fehler, vorschlaege, markiert: alleMarken }))
+    .join('\n');
+  // Die Reihenfolge der Marken folgt den Zeilen, damit die Seite immer
+  // gleich aussieht.
+  const markenText = zeilen
+    .map((z) => z.posten.id)
+    .filter((id) => alleMarken.has(id))
+    .join(',');
+  const markenFeld = markenText
+    ? `\n      <input type="hidden" name="vorgeschlagen" value="${escapeHtml(markenText)}">`
+    : '';
+  // Enter in einem Feld löst den ersten Knopf im Formular aus. Damit Enter
+  // weiter speichert und nicht «Wie geplant übernehmen» auslöst, steht
+  // zuerst ein unsichtbarer Speichern-Knopf (nicht antippbar, nicht in der
+  // Tab-Reihenfolge, nicht vorgelesen).
+  const standardKnopf = hatFesteBetraege(zeilen)
+    ? `\n      <button class="standard-knopf" type="submit" tabindex="-1" aria-hidden="true">Speichern</button>`
+    : '';
+  const inhalt = `${fehlerbox(zeilen, fehler)}${vorschlagHinweis(vorschlag)}    <p class="nebentext">Was habt ihr ausgegeben? Ein leeres Feld heisst: noch nichts eingetragen.</p>
+    <form class="ist-formular" method="post" action="${istAdresse(monat)}" novalidate>${standardKnopf}${markenFeld}
+${vorschlagKnopf(zeilen)}${felder}
       <div class="speichern-leiste">
         <button class="knopf knopf-haupt" type="submit">Speichern</button>
       </div>

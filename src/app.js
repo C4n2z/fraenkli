@@ -5,7 +5,7 @@ const path = require('node:path');
 const express = require('express');
 const { seiteMonat } = require('./views/monat');
 const { seiteIstEintragen } = require('./views/ist');
-const { istEingabePruefen } = require('./ist');
+const { istEingabePruefen, wieGeplantVorschlagen, markiertLesen } = require('./ist');
 const {
   seitePostenliste,
   seiteNeuerPosten,
@@ -148,19 +148,33 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   // nichts gespeichert und das Formular mit den Eingaben nochmals gezeigt
   // (400). Sonst speichern und zurück zum Monat (Post/Redirect/Get).
   // Nur Posten, die in diesem Monat erscheinen, bekommen ein Ist.
+  //
+  // Mit aktion=vorschlag («Wie geplant übernehmen», Spec 007) wird nichts
+  // gespeichert und nichts geprüft: Die Seite kommt mit den getippten Werten
+  // und den Vorschlägen für leere Felder zurück (200). Gespeichert wird erst
+  // mit «Speichern». Das versteckte Feld «vorgeschlagen» hält die Marke
+  // «wie geplant» bis dahin, auch nach einem Fehler.
   app.post('/monat/:monat/ist', express.urlencoded(IST_FORMULAR_GRENZEN), async (req, res, next) => {
     const { monat } = req.params;
     if (!istGueltigerMonat(monat)) return next();
     const uebersicht = await uebersichtLaden(monat);
+    const { zeilen } = uebersicht;
     const { eingabe, werte, fehler } = istEingabePruefen(
-      uebersicht.zeilen.map((z) => z.posten),
+      zeilen.map((z) => z.posten),
       req.body,
     );
+    const markiert = markiertLesen(zeilen, eingabe, req.body?.vorgeschlagen);
+    if (req.body?.aktion === 'vorschlag') {
+      const vorschlag = wieGeplantVorschlagen(zeilen, eingabe);
+      return res
+        .type('html')
+        .send(seiteIstEintragen({ monat, uebersicht, eingabe, markiert, vorschlag }));
+    }
     if (Object.keys(fehler).length > 0) {
       return res
         .status(400)
         .type('html')
-        .send(seiteIstEintragen({ monat, uebersicht, eingabe, fehler }));
+        .send(seiteIstEintragen({ monat, uebersicht, eingabe, fehler, markiert }));
     }
     for (const [postenId, betrag] of werte) {
       await speicher.istSetzen(postenId, monat, betrag);

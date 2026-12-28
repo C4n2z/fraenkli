@@ -1142,6 +1142,85 @@ a.knopf + .link-zurueck {
   margin-top: 0.25rem;
 }
 
+/* «Wie geplant übernehmen» (Spec 007): Nebenaktion, tritt hinter
+   «Speichern» zurück (Leitsätze 5 und 14). Weiss mit Rand und Schrift in
+   Hauptblau (8.7:1), 44 px hoch. */
+.wie-geplant {
+  padding: 0.25rem 0 1rem;
+  border-bottom: 1px solid var(--linie);
+}
+
+.knopf-neben {
+  min-height: 44px;
+  border: 1px solid var(--hauptblau);
+  background: var(--weiss);
+  color: var(--hauptblau);
+}
+
+.knopf-neben:hover {
+  background: var(--babyblau-hell);
+}
+
+.wie-geplant .nebentext {
+  margin-top: 0.5rem;
+}
+
+/* Vorgefülltes Feld, noch nicht gespeichert: gestrichelter Rand und helles
+   Babyblau. Nie allein durch Farbe: darunter steht die Marke mit Kreis «=»
+   und Wort (Leitsatz 12). Der Fokusring bleibt der blaue Ring von oben. */
+.feld-wie-geplant {
+  border: 2px dashed var(--hauptblau);
+  background: var(--babyblau-hell);
+}
+
+.wie-geplant-marke {
+  color: var(--hauptblau);
+  font-weight: 600;
+}
+
+/* Hinweis nach «Wie geplant übernehmen»: ruhig (Leitsatz 10), Babyblau mit
+   Rand in Hauptblau. Der Link hat eine eigene Zeile mit 44 px Tippfläche. */
+.hinweis-karte {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--hauptblau);
+  border-radius: 16px;
+  background: var(--babyblau-hell);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.hinweis-karte p {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.hinweis-symbol {
+  flex: none;
+  color: var(--hauptblau);
+  font-weight: 700;
+}
+
+.hinweis-karte .link-neben {
+  margin-left: 1.5rem;
+}
+
+/* Unsichtbarer Speichern-Knopf am Anfang von «Ausgaben eintragen»: Enter in
+   einem Feld speichert damit weiter (siehe src/views/ist.js). Bleibt im
+   Layout (nicht display: none), damit alle Browser ihn auslösen. */
+.standard-knopf {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+}
+
 html:has(.speichern-leiste) {
   scroll-padding-top: 1rem;
   scroll-padding-bottom: calc(var(--nav-hoehe) + var(--leiste-hoehe) + env(safe-area-inset-bottom) + 1rem);

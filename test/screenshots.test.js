@@ -183,14 +183,14 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
   assert.equal(z.Zahnarzt.stand, null);
 });
 
-test('Ansichten: 47 eindeutige Ansichten, 4 Grössen nach Spec, 188 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 47);
+test('Ansichten: 49 eindeutige Ansichten, 4 Grössen nach Spec, 196 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 49);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 188);
+  assert.equal(new Set(namen).size, 196);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });
@@ -207,12 +207,18 @@ test('Ansichten: jede ist über die App erreichbar wie im Skript', async (t) => 
       for (const feld of Object.keys(ansicht.formular)) {
         assert.ok(body.includes(`name="${feld}"`), `${ansicht.name}: Feld ${feld}`);
       }
+      if (ansicht.knopf) {
+        assert.ok(body.includes(`name="aktion" value="${ansicht.knopf}"`), `${ansicht.name}: Knopf`);
+      }
       const action = /<form[^>]*action="([^"]+)"/.exec(body);
       assert.ok(action, `${ansicht.name}: Formular`);
       const antwort = await fetch(baseUrl + action[1], {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(ansicht.formular).toString(),
+        body: new URLSearchParams({
+          ...ansicht.formular,
+          ...(ansicht.knopf ? { aktion: ansicht.knopf } : {}),
+        }).toString(),
       });
       body = await antwort.text();
       status = antwort.status;
