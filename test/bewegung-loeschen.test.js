@@ -21,17 +21,20 @@ const monatlich = (abMonat, rappen) => ({
 const KAUTION = { id: 'p-kaution', name: 'Kaution', sollStaende: [monatlich('2027-01', 1000)] };
 const MIETE = { id: 'p-miete', name: 'Miete', sollStaende: [monatlich('2027-01', 150000)] };
 
-const topf = (id, name, postenId, felder = {}) => ({
-  id,
-  name,
-  postenId,
-  startMonat: '2027-04',
-  startbetrag: CHF(100000),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldText: '',
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (id, name, postenId, felder = {}) =>
+  einPosten({
+    id,
+    name,
+    postenId,
+    startMonat: '2027-04',
+    startbetrag: CHF(100000),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    ...felder,
+  });
 const bewegung = (id, topfId, monat, art, rappen, text = '') => ({
   id,
   topfId,
@@ -53,7 +56,7 @@ async function starteApp(t) {
   await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id));
   await speicher.bewegungSpeichern(bewegung('b-ent', 't-k', '2027-04', 'entnahme', 20000, 'Waschmaschine repariert'));
   await speicher.bewegungSpeichern(bewegung('b-aus', 't-k', '2027-05', 'ausgleich', 5000));
-  await speicher.istSetzen(KAUTION.id, '2027-04', CHF(1000));
+  await speicher.topfIstSetzen('t-k', '2027-04', CHF(1000));
   const app = erstelleApp({ speicher, jetzt: () => HEUTE });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
@@ -259,7 +262,7 @@ test('Posten löschen gesperrt: Topf hat offene Schulden → Hinweis mit Link, P
   assert.equal((await speicher.postenFinden('p-kaution')).name, 'Kaution');
   assert.equal((await speicher.topfFinden('t-k')).name, 'Kaution');
   assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 2);
-  assert.deepEqual(await speicher.istFinden('p-kaution', '2027-04'), CHF(1000));
+  assert.deepEqual((await speicher.topfIstVerlauf('t-k')).get('2027-04'), CHF(1000));
 });
 
 test('Posten löschen gesperrt: Topf schuldet einem anderen Topf; zurückgezahlt geht es wieder', async (t) => {

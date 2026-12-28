@@ -38,11 +38,11 @@ const lebensmittel = {
   sollStaende: [stand('2026-12', null, { betrag: null, rest: true })],
 };
 
-function topf(felder = {}) {
-  return {
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+function topf({ postenId = 'p-ka', ...felder } = {}) {
+  const t = {
     id: 't-ka',
     name: 'Kaution',
-    postenId: 'p-ka',
     startMonat: '2026-12',
     startbetrag: CHF(100000),
     zielbetrag: null,
@@ -51,6 +51,7 @@ function topf(felder = {}) {
     startschuldText: '',
     ...felder,
   };
+  return { ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] };
 }
 
 const KONTO = { art: 'konto', id: null, text: '' };
@@ -130,7 +131,7 @@ test('Topf bearbeiten: Posten lässt sich nicht ändern (Kriterium 8)', () => {
   assert.deepEqual(fehler, {});
   const geaendert = topfAendern(topf(), werte);
   assert.equal(geaendert.id, 't-ka');
-  assert.equal(geaendert.postenId, 'p-ka');
+  assert.deepEqual(geaendert.zugehoerigkeiten, [{ postenId: 'p-ka', abMonat: '2026-12', bisMonat: null }]);
   assert.equal(geaendert.name, 'Kaution neu');
 });
 

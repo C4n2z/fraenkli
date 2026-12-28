@@ -31,17 +31,20 @@ const stand = (abMonat, rappen, felder = {}) => ({
 });
 const jaehrlichImMaerz = (abMonat, rappen) =>
   stand(abMonat, rappen, { zyklus: 'jaehrlich', faelligkeitsmonat: 3, ansparen: true });
-const topf = (felder = {}) => ({
-  id: 't',
-  name: 'Topf',
-  postenId: 'p',
-  startMonat: '2026-12',
-  startbetrag: CHF(0),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldText: '',
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (felder = {}) =>
+  einPosten({
+    id: 't',
+    name: 'Topf',
+    postenId: 'p',
+    startMonat: '2026-12',
+    startbetrag: CHF(0),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    ...felder,
+  });
 let naechsteId = 0;
 // Entnahmen und Ausgleiche haben einen Schuldner (Spec 006b), ohne Angabe
 // das gemeinsame Konto.

@@ -21,17 +21,20 @@ const stand = (abMonat, rappen, felder = {}) => ({
 const KAUTION = { id: 'p-kaution', name: 'Kaution', sollStaende: [stand('2025-01', 1000)] };
 const URLAUB = { id: 'p-urlaub', name: 'Urlaub', sollStaende: [stand('2026-12', 20000)] };
 
-const topf = (id, name, postenId, felder = {}) => ({
-  id,
-  name,
-  postenId,
-  startMonat: '2026-12',
-  startbetrag: CHF(0),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldText: '',
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (id, name, postenId, felder = {}) =>
+  einPosten({
+    id,
+    name,
+    postenId,
+    startMonat: '2026-12',
+    startbetrag: CHF(0),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    ...felder,
+  });
 const bewegung = (id, monat, art, rappen, text = '') => ({
   id,
   topfId: 't-k',
@@ -132,7 +135,8 @@ test('«Topf bearbeiten»: speichern führt zur Detailseite, der Posten bleibt',
   assert.equal(res.headers.get('location'), '/toepfe/t-k');
   const gespeichert = await speicher.topfFinden('t-k');
   assert.equal(gespeichert.name, 'Mietkaution');
-  assert.equal(gespeichert.postenId, KAUTION.id);
+  // Der Posten bleibt und gehört ab dem neuen Start dazu (Spec 008).
+  assert.deepEqual(gespeichert.zugehoerigkeiten, [{ postenId: KAUTION.id, abMonat: '2026-11', bisMonat: null }]);
   assert.equal(gespeichert.startMonat, '2026-11');
   assert.deepEqual(gespeichert.startbetrag, CHF(100000));
   assert.deepEqual(gespeichert.startschuld, CHF(30000));

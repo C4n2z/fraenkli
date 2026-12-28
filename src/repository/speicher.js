@@ -18,18 +18,120 @@ const {
   istFestStand,
   festMoeglich,
 } = require('../budgetposten');
-const { BEWEGUNGSARTEN, inOffenerSchuld } = require('../toepfe');
-const { istGueltigerMonat } = require('../monat');
+const {
+  BEWEGUNGSARTEN,
+  inOffenerSchuld,
+  teilPostenIds,
+  ersterMonatOhnePosten,
+  topfInMonat,
+} = require('../toepfe');
+const { istGueltigerMonat, monatAnzeigen } = require('../monat');
 const { SCHULDNER_TEXT_MIN, SCHULDNER_TEXT_MAX } = require('../toepfe-eingaben');
 
 function erstelleSpeicher() {
   const posten = new Map(); // id → Posten
   const ist = new Map(); // 'postenId|JJJJ-MM' → Betrag
+  const topfIst = new Map(); // 'topfId|JJJJ-MM' → Betrag (Spec 008)
   const personen = new Map(); // id → Person (Spec 005)
   const toepfe = new Map(); // id → Topf (Spec 006)
   const bewegungen = new Map(); // id → Bewegung eines Topfs (Spec 006)
 
-  const istSchluessel = (postenId, monat) => `${postenId}|${monat}`;
+  const istSchluessel = (id, monat) => `${id}|${monat}`;
+
+  // Der Topf, zu dem der Posten in irgendeinem Monat gehört, oder undefined.
+  const topfMitPosten = (postenId) =>
+    [...toepfe.values()].find((t) => t.zugehoerigkeiten.some((z) => z.postenId === postenId));
+
+  // Zugehörigkeiten eines Topfs prüfen (Spec 008, «Zugehörigkeit»).
+  // Rückgabe: saubere Kopien (bisMonat immer gesetzt, null heisst offen).
+  function zugehoerigkeitenPruefen(neu) {
+    const liste = neu.zugehoerigkeiten;
+    if (!Array.isArray(liste) || liste.length === 0) {
+      throw new TypeError('Ein Topf braucht mindestens einen Posten');
+    }
+    const sauber = liste.map((z) => {
+      const zuPosten = posten.get(z?.postenId);
+      if (!zuPosten) throw new RangeError('Unbekannter Posten');
+      if (hatRestStaende(zuPosten)) {
+        throw new RangeError('Ein Posten, der den Rest bekommt, kann keinen Topf haben');
+      }
+      const bisMonat = z.bisMonat ?? null;
+      if (!istGueltigerMonat(z.abMonat)) throw new RangeError('Ungültiger Monat');
+      if (bisMonat !== null && (!istGueltigerMonat(bisMonat) || bisMonat < z.abMonat)) {
+        throw new RangeError('Ungültiger Monat');
+      }
+      return { postenId: z.postenId, abMonat: z.abMonat, bisMonat };
+    });
+    if (fruehesterAbMonat(sauber) !== neu.startMonat) {
+      throw new RangeError('Der erste Posten gehört ab dem Start zum Topf');
+    }
+    const luecke = ersterMonatOhnePosten({ ...neu, zugehoerigkeiten: sauber });
+    if (luecke !== null) throw new RangeError(`Der Topf hätte im ${monatAnzeigen(luecke)} keinen Posten`);
+    // Ein Posten gehört in einem Monat höchstens zu einem Topf, und zum
+    // selben Topf nicht doppelt.
+    sauber.forEach((z, i) => {
+      if (sauber.some((w, j) => j > i && w.postenId === z.postenId && ueberschneiden(z, w))) {
+        throw new RangeError('Der Posten gehört doppelt zum Topf');
+      }
+      for (const t of toepfe.values()) {
+        if (t.id === neu.id) continue;
+        if (t.zugehoerigkeiten.some((w) => w.postenId === z.postenId && ueberschneiden(z, w))) {
+          throw new RangeError('Der Posten hat schon einen Topf');
+        }
+      }
+    });
+    return sauber;
+  }
+
+  // Ist umhängen, wenn sich die Zugehörigkeiten eines Topfs ändern (Spec
+  // 008, «Datenmodell»). So zeigt jeder Monat dieselben Zahlen wie vorher.
+  // - Gehört ein Posten neu zum Topf, wandert sein Ist ab diesem Monat zum
+  //   Topf (mehrere im selben Monat werden zusammengezählt).
+  // - Rückt der Start nach hinten, geht das Topf-Ist der frei gewordenen
+  //   Monate an den Posten zurück, der dort dazugehörte. Gab es mehrere,
+  //   wird abgelehnt.
+  // Prüft zuerst alles und ändert erst dann etwas.
+  function istUmhaengen(alt, neu) {
+    const zurueck = [];
+    for (const [schluessel, betrag] of topfIst) {
+      const [topfId, monat] = schluessel.split('|');
+      if (topfId !== neu.id || teilPostenIds(neu, monat).length > 0) continue;
+      const vorher = alt ? teilPostenIds(alt, monat) : [];
+      if (vorher.length !== 1) {
+        throw new RangeError(`Das Ist im ${monatAnzeigen(monat)} lässt sich keinem Posten zurückgeben`);
+      }
+      zurueck.push({ schluessel, ziel: istSchluessel(vorher[0], monat), betrag });
+    }
+    const hinein = [];
+    for (const [schluessel, betrag] of ist) {
+      const [postenId, monat] = schluessel.split('|');
+      if (teilPostenIds(neu, monat).includes(postenId)) {
+        hinein.push({ schluessel, ziel: istSchluessel(neu.id, monat), betrag });
+      }
+    }
+    for (const { schluessel, ziel, betrag } of zurueck) {
+      topfIst.delete(schluessel);
+      ist.set(ziel, summe(ist.get(ziel), betrag));
+    }
+    for (const { schluessel, ziel, betrag } of hinein) {
+      ist.delete(schluessel);
+      topfIst.set(ziel, summe(topfIst.get(ziel), betrag));
+    }
+  }
+
+  // Jede Auszahlung eines Topfs gehört zu einem Teil-Posten ihres Monats
+  // (Spec 008). So lässt sich kein Posten herausnehmen, für den danach noch
+  // eine Rechnung erfasst ist.
+  function auszahlungenPruefen(neu) {
+    for (const b of bewegungen.values()) {
+      if (b.topfId !== neu.id || b.art !== 'auszahlung') continue;
+      if (!teilPostenIds(neu, b.monat).includes(b.postenId)) {
+        throw new RangeError(
+          `Im ${monatAnzeigen(b.monat)} ist eine Rechnung für einen Posten erfasst, der dann nicht zum Topf gehört`,
+        );
+      }
+    }
+  }
 
   // Schuldner einer Bewegung (Spec 006b): Pflicht bei Entnahme und
   // Ausgleich, nie bei einer Auszahlung.
@@ -101,7 +203,7 @@ function erstelleSpeicher() {
         throw new TypeError('Posten braucht eine ID');
       }
       // Ein Posten mit Topf kann nicht den Rest bekommen (Spec 006, Kriterium 15).
-      const hatTopf = [...toepfe.values()].some((t) => t.postenId === neu.id);
+      const hatTopf = Boolean(topfMitPosten(neu.id));
       if (hatTopf && Array.isArray(neu.sollStaende) && hatRestStaende(neu)) {
         throw new RangeError('Ein Posten mit Topf kann nicht den Rest bekommen');
       }
@@ -117,34 +219,61 @@ function erstelleSpeicher() {
       posten.set(neu.id, kopie(neu));
     },
 
-    // Löscht den Posten, alle seine Ist-Einträge und seinen Topf mit allen
-    // Bewegungen (Spec 006). Rückgabe: true, wenn es den Posten gab.
-    // Hat sein Topf noch offene Schulden oder schuldet er einem anderen
-    // Topf, wird nichts gelöscht (Spec 006b, «Löschen»).
+    // Löscht den Posten und alle seine Ist-Einträge. Rückgabe: true, wenn
+    // es den Posten gab.
+    // - Ist er der einzige Posten seines Topfs, wird der Topf mit Ist und
+    //   allen Bewegungen mitgelöscht (Spec 006). Hat dieser Topf noch offene
+    //   Schulden oder schuldet er einem anderen Topf, wird nichts gelöscht
+    //   (Spec 006b, «Löschen»).
+    // - Hat der Topf noch andere Posten, bleibt er mit seinem Ist (Spec 008,
+    //   «Löschen»). Gesperrt, solange Rechnungen für diesen Posten erfasst
+    //   sind oder der Topf danach einen Monat ohne Posten hätte.
     async postenLoeschen(id) {
       if (!posten.has(id)) return false;
-      const eigener = [...toepfe.values()].find((t) => t.postenId === id);
-      if (eigener && inOffenerSchuld({ art: 'topf', id: eigener.id }, toepfeMitBewegungen())) {
-        throw new RangeError('Der Topf hat noch offene Schulden');
+      const eigener = topfMitPosten(id);
+      const andere = eigener ? eigener.zugehoerigkeiten.filter((z) => z.postenId !== id) : [];
+      let bleibt = null;
+      if (eigener && andere.length === 0) {
+        if (inOffenerSchuld({ art: 'topf', id: eigener.id }, toepfeMitBewegungen())) {
+          throw new RangeError('Der Topf hat noch offene Schulden');
+        }
+      } else if (eigener) {
+        const rechnung = [...bewegungen.values()].some(
+          (b) => b.topfId === eigener.id && b.art === 'auszahlung' && b.postenId === id,
+        );
+        if (rechnung) throw new RangeError('Für den Posten sind Rechnungen im Topf erfasst');
+        bleibt = { ...eigener, zugehoerigkeiten: andere };
+        if (fruehesterAbMonat(andere) !== eigener.startMonat || ersterMonatOhnePosten(bleibt) !== null) {
+          throw new RangeError('Der Topf hätte sonst einen Monat ohne Posten');
+        }
       }
       posten.delete(id);
       for (const schluessel of [...ist.keys()]) {
         if (schluessel.startsWith(`${id}|`)) ist.delete(schluessel);
       }
-      for (const topf of [...toepfe.values()]) {
-        if (topf.postenId !== id) continue;
-        toepfe.delete(topf.id);
+      if (bleibt) {
+        toepfe.set(bleibt.id, kopie(bleibt));
+      } else if (eigener) {
+        toepfe.delete(eigener.id);
         for (const b of [...bewegungen.values()]) {
-          if (b.topfId === topf.id) bewegungen.delete(b.id);
+          if (b.topfId === eigener.id) bewegungen.delete(b.id);
+        }
+        for (const schluessel of [...topfIst.keys()]) {
+          if (schluessel.startsWith(`${eigener.id}|`)) topfIst.delete(schluessel);
         }
       }
       return true;
     },
 
     // Setzt das Ist eines Postens für einen Monat. betrag = null löscht es.
+    // Gehört der Posten in diesem Monat zu einem Topf, gehört das Ist dem
+    // Topf (topfIstSetzen, Spec 008).
     async istSetzen(postenId, monat, betrag) {
       if (!posten.has(postenId)) throw new RangeError('Unbekannter Posten');
       if (!istGueltigerMonat(monat)) throw new RangeError('Ungültiger Monat');
+      if (topfInMonat([...toepfe.values()], postenId, monat)) {
+        throw new RangeError('Das Ist gehört in diesem Monat zum Topf');
+      }
       if (betrag !== null && !istGueltigesIst(betrag)) throw new TypeError('Ungültiger Betrag');
       const schluessel = istSchluessel(postenId, monat);
       if (betrag === null) {
@@ -163,12 +292,28 @@ function erstelleSpeicher() {
     // Alle Ist-Einträge eines Postens als Map 'JJJJ-MM' → Betrag, ältester
     // Monat zuerst (für den Stand eines Topfs, Spec 006).
     async istVerlauf(postenId) {
-      const verlauf = [];
-      for (const [schluessel, betrag] of ist) {
-        const [id, monat] = schluessel.split('|');
-        if (id === postenId) verlauf.push([monat, { ...betrag }]);
+      return verlaufAus(ist, postenId);
+    },
+
+    // Setzt das Ist eines Topfs für einen Monat ab seinem Start, also die
+    // Einzahlung in den Space (Spec 008). betrag = null löscht es.
+    async topfIstSetzen(topfId, monat, betrag) {
+      const topf = toepfe.get(topfId);
+      if (!topf) throw new RangeError('Unbekannter Topf');
+      if (!istGueltigerMonat(monat) || monat < topf.startMonat) throw new RangeError('Ungültiger Monat');
+      if (betrag !== null && !istGueltigesIst(betrag)) throw new TypeError('Ungültiger Betrag');
+      const schluessel = istSchluessel(topfId, monat);
+      if (betrag === null) {
+        topfIst.delete(schluessel);
+      } else {
+        topfIst.set(schluessel, { ...betrag });
       }
-      return new Map(verlauf.sort(([a], [b]) => (a < b ? -1 : 1)));
+    },
+
+    // Alle Ist-Einträge eines Topfs als Map 'JJJJ-MM' → Betrag, ältester
+    // Monat zuerst (für den Stand, Spec 006 und 008).
+    async topfIstVerlauf(topfId) {
+      return verlaufAus(topfIst, topfId);
     },
 
     // Personen, die aufs gemeinsame Konto einzahlen (Spec 005).
@@ -224,42 +369,33 @@ function erstelleSpeicher() {
       return toepfe.has(id) ? kopie(toepfe.get(id)) : null;
     },
 
-    // Der Topf eines Postens oder null (ein Posten hat höchstens einen).
+    // Der Topf, zu dem der Posten gehört oder in einem früheren Monat
+    // gehörte, oder null (ein Posten gehört nie zu zwei Töpfen; Spec 008).
     async topfZuPosten(postenId) {
-      const topf = [...toepfe.values()].find((t) => t.postenId === postenId);
+      const topf = topfMitPosten(postenId);
       return topf ? kopie(topf) : null;
     },
 
-    // Legt einen Topf an oder ersetzt ihn (gleiche ID). Den Posten muss es
-    // geben, er bekommt nicht den Rest und hat keinen anderen Topf. Beim
-    // Ersetzen bleibt der Posten gleich, und der Start liegt nicht nach der
-    // ersten Bewegung (Spec 006, Datenmodell).
+    // Legt einen Topf an oder ersetzt ihn (gleiche ID). Die Posten prüft
+    // zugehoerigkeitenPruefen (Spec 008). Der Start liegt nicht nach der
+    // ersten Bewegung (Spec 006, Datenmodell), und jede Rechnung gehört zu
+    // einem Teil-Posten ihres Monats. Danach wird das Ist umgehängt.
     async topfSpeichern(neu) {
       if (!neu || typeof neu.id !== 'string' || neu.id === '') {
         throw new TypeError('Topf braucht eine ID');
       }
-      const zuPosten = posten.get(neu.postenId);
-      if (!zuPosten) throw new RangeError('Unbekannter Posten');
-      if (hatRestStaende(zuPosten)) {
-        throw new RangeError('Ein Posten, der den Rest bekommt, kann keinen Topf haben');
-      }
       if (!istGueltigerMonat(neu.startMonat)) throw new RangeError('Ungültiger Monat');
-      const bisher = toepfe.get(neu.id);
-      if (bisher && bisher.postenId !== neu.postenId) {
-        throw new RangeError('Der Posten eines Topfs lässt sich nicht ändern');
-      }
+      const geprueft = { ...kopie(neu), zugehoerigkeiten: zugehoerigkeitenPruefen(neu) };
       const ersterMonat = [...bewegungen.values()]
         .filter((b) => b.topfId === neu.id)
         .reduce((frueh, b) => (frueh === null || b.monat < frueh ? b.monat : frueh), null);
       if (ersterMonat !== null && neu.startMonat > ersterMonat) {
         throw new RangeError('Der Start liegt nach der ersten Bewegung');
       }
-      const anderer = [...toepfe.values()].find(
-        (t) => t.postenId === neu.postenId && t.id !== neu.id,
-      );
-      if (anderer) throw new RangeError('Der Posten hat schon einen Topf');
+      auszahlungenPruefen(geprueft);
       startschuldnerPruefen(neu);
-      toepfe.set(neu.id, kopie(neu));
+      istUmhaengen(toepfe.get(neu.id) ?? null, geprueft);
+      toepfe.set(neu.id, geprueft);
     },
 
     // Alle Bewegungen eines Topfs, nach Monat; im selben Monat in der
@@ -295,7 +431,7 @@ function erstelleSpeicher() {
       }
       if (!BEWEGUNGSARTEN.includes(neu.art)) throw new TypeError('Ungültige Art');
       schuldnerPruefen(neu);
-      bewegungen.set(neu.id, kopie(neu));
+      bewegungen.set(neu.id, mitRechnungsPosten(kopie(neu), topf));
     },
 
     // Löscht eine Bewegung. Rückgabe: true, wenn es sie gab.
@@ -303,6 +439,52 @@ function erstelleSpeicher() {
       return bewegungen.delete(id);
     },
   };
+}
+
+// Welche Rechnung eine Auszahlung war (Spec 008): postenId muss ein
+// Teil-Posten des Topfs in ihrem Monat sein. Fehlt er und gibt es genau
+// einen, wird er gesetzt. Entnahme und Ausgleich haben keinen Posten.
+// bewegung ist schon eine Kopie; zurück kommt sie, allenfalls ergänzt.
+function mitRechnungsPosten(bewegung, topf) {
+  const postenId = bewegung.postenId ?? null;
+  if (bewegung.art !== 'auszahlung') {
+    if (postenId !== null) throw new TypeError('Nur eine Auszahlung gehört zu einem Posten');
+    return bewegung;
+  }
+  const ids = teilPostenIds(topf, bewegung.monat);
+  if (postenId === null) {
+    if (ids.length !== 1) throw new TypeError('Bitte wählen, welche Rechnung es war');
+    return { ...bewegung, postenId: ids[0] };
+  }
+  if (!ids.includes(postenId)) throw new RangeError('Der Posten gehört in diesem Monat nicht zum Topf');
+  return bewegung;
+}
+
+// Der früheste abMonat einer Liste von Zugehörigkeiten.
+function fruehesterAbMonat(liste) {
+  return liste.reduce((frueh, z) => (z.abMonat < frueh ? z.abMonat : frueh), liste[0].abMonat);
+}
+
+// Überschneiden sich zwei Zugehörigkeiten in mindestens einem Monat?
+function ueberschneiden(a, b) {
+  const ende = (z) => z.bisMonat ?? '9999-12';
+  return a.abMonat <= ende(b) && b.abMonat <= ende(a);
+}
+
+// Summe zweier Ist-Beträge; der erste darf fehlen.
+function summe(bisher, dazu) {
+  return bisher ? { ...dazu, rappen: bisher.rappen + dazu.rappen } : { ...dazu };
+}
+
+// Alle Einträge einer Ist-Map ('id|JJJJ-MM' → Betrag) zu einer ID, als Map
+// 'JJJJ-MM' → Betrag, ältester Monat zuerst.
+function verlaufAus(map, gesuchteId) {
+  const verlauf = [];
+  for (const [schluessel, betrag] of map) {
+    const [id, monat] = schluessel.split('|');
+    if (id === gesuchteId) verlauf.push([monat, { ...betrag }]);
+  }
+  return new Map(verlauf.sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 // Ein Ist ist ein Betrag in ganzen Rappen, 0 oder mehr, mit Währung.

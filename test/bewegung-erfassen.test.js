@@ -23,17 +23,20 @@ const monatlich = (abMonat, rappen) => ({
 const KAUTION = { id: 'p-kaution', name: 'Kaution', sollStaende: [monatlich('2027-01', 1000)] };
 const RUECKLAGEN = { id: 'p-ruecklagen', name: 'Rücklagen', sollStaende: [monatlich('2027-01', 5000)] };
 
-const topf = (id, name, postenId, felder = {}) => ({
-  id,
-  name,
-  postenId,
-  startMonat: '2027-04',
-  startbetrag: CHF(100000),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldText: '',
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (id, name, postenId, felder = {}) =>
+  einPosten({
+    id,
+    name,
+    postenId,
+    startMonat: '2027-04',
+    startbetrag: CHF(100000),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    ...felder,
+  });
 
 async function starteApp(t) {
   const speicher = erstelleSpeicher();
@@ -509,11 +512,11 @@ test('Rechnung bezahlt erfassen: Texte; Ist danach gelöscht → Minus-Hinweis s
   assert.match(formular, /<label for="feld-text">Notiz \(optional\)<\/label>/);
   assert.match(formular, /<p class="hilfe" id="hilfe-betrag">Ab Mai 2027 verfügbar: CHF\u00a01&#39;000.00.<\/p>/);
   assert.doesNotMatch(formular, /feld-schuldner/);
-  await speicher.istSetzen(KAUTION.id, '2027-04', CHF(20000));
+  await speicher.topfIstSetzen('t-k', '2027-04', CHF(20000));
   const { res } = await senden(baseUrl, '/toepfe/t-k/auszahlung', { monat: '2027-04', betrag: '1200', text: '' });
   assert.equal(res.status, 303);
   assert.equal((await speicher.bewegungenZuTopf('t-k')).length, 1);
-  await speicher.istSetzen(KAUTION.id, '2027-04', null);
+  await speicher.topfIstSetzen('t-k', '2027-04', null);
   const hinweis = /Ende April 2027 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung\?/;
   assert.match((await seite(baseUrl, '/toepfe/t-k')).body, hinweis);
   // In der Liste mit kleinem Kreis (Spec 006b, Teil 5c).

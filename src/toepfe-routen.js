@@ -31,6 +31,7 @@ const {
   schuldenNachSchuldner,
   schuldetAn,
   offeneSchulden,
+  einzigerPostenId,
   BEWEGUNGSARTEN,
 } = require('./toepfe');
 const { aktuellerMonat, istGueltigerMonat } = require('./monat');
@@ -86,12 +87,13 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     return eintraege;
   }
 
-  // Ein Topf mit Posten, Ist und Bewegungen.
+  // Ein Topf mit Posten, Ist und Bewegungen. Bis Spec 008, Teil 2 hat ein
+  // Topf genau einen Posten (einzigerPostenId).
   async function topfDaten(topf) {
     return {
       topf,
-      posten: await speicher.postenFinden(topf.postenId),
-      ist: await speicher.istVerlauf(topf.postenId),
+      posten: await speicher.postenFinden(einzigerPostenId(topf)),
+      ist: await speicher.topfIstVerlauf(topf.id),
       bewegungen: await bewegungenDesTopfs(topf),
     };
   }
@@ -180,7 +182,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
   router.get('/:id/bearbeiten', async (req, res, next) => {
     const topf = await speicher.topfFinden(req.params.id);
     if (!topf) return next();
-    const posten = await speicher.postenFinden(topf.postenId);
+    const posten = await speicher.postenFinden(einzigerPostenId(topf));
     res.type('html').send(seiteTopfBearbeiten({ topf, posten, heute: heute(), ...(await schuldnerNamen()) }));
   });
 
@@ -199,7 +201,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       bewegungen: await speicher.bewegungenZuTopf(topf.id),
     });
     if (Object.keys(fehler).length > 0) {
-      const posten = await speicher.postenFinden(topf.postenId);
+      const posten = await speicher.postenFinden(einzigerPostenId(topf));
       return res
         .status(400)
         .type('html')
@@ -224,7 +226,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
   // Topf mit Ist und allen Bewegungen, die seinen Stand betreffen (für
   // Sperre und Hilfe am Betrag).
   async function standDaten(topf) {
-    return { topf, ist: await speicher.istVerlauf(topf.postenId), bewegungen: await bewegungenDesTopfs(topf) };
+    return { topf, ist: await speicher.topfIstVerlauf(topf.id), bewegungen: await bewegungenDesTopfs(topf) };
   }
 
   // Sperre gegen Minus für eine neue Bewegung. Zahlt ein anderer Topf

@@ -32,18 +32,21 @@ const posten = (id, name) => ({
     { abMonat: '2026-12', betrag: CHF(1000), zyklus: 'monatlich', faelligkeitsmonat: null, ansparen: null },
   ],
 });
-const topf = (id, name, felder = {}) => ({
-  id,
-  name,
-  postenId: `p-${id}`,
-  startMonat: '2026-12',
-  startbetrag: CHF(100000),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldner: null,
-  startschuldText: '',
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (id, name, felder = {}) =>
+  einPosten({
+    id,
+    name,
+    postenId: `p-${id}`,
+    startMonat: '2026-12',
+    startbetrag: CHF(100000),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldner: null,
+    startschuldText: '',
+    ...felder,
+  });
 let naechsteId = 0;
 const entnahme = (topfId, rappen, schuldner) => ({
   id: `b${(naechsteId += 1)}`,

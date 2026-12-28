@@ -192,11 +192,12 @@ test('personSpeichern lehnt Personen ohne ID oder ohne Beitragsstand ab', async 
 });
 
 // Töpfe und Bewegungen (Spec 006, Teil 1b).
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten (ausser die
+// Zugehörigkeiten stehen in felder).
 function topf(id, postenId, felder = {}) {
-  return {
+  const t = {
     id,
     name: 'Kaution',
-    postenId,
     startMonat: '2026-12',
     startbetrag: chf(100000),
     zielbetrag: null,
@@ -204,6 +205,7 @@ function topf(id, postenId, felder = {}) {
     startschuldText: '',
     ...felder,
   };
+  return { zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }], ...t };
 }
 
 function bewegung(id, topfId, monat, art = 'auszahlung', rappen = 5000, schuldner = undefined) {
@@ -221,7 +223,9 @@ test('Töpfe speichern, finden, nach Name sortieren, per Posten finden', async (
   await speicher.topfSpeichern(topf('t2', 'p2', { name: 'Auto' }));
 
   assert.deepEqual((await speicher.toepfeAlle()).map((t) => t.name), ['Auto', 'kaution']);
-  assert.equal((await speicher.topfFinden('t1')).postenId, 'p1');
+  assert.deepEqual((await speicher.topfFinden('t1')).zugehoerigkeiten, [
+    { postenId: 'p1', abMonat: '2026-12', bisMonat: null },
+  ]);
   assert.equal(await speicher.topfFinden('gibt-es-nicht'), null);
   assert.equal((await speicher.topfZuPosten('p2')).id, 't2');
   assert.equal(await speicher.topfZuPosten('gibt-es-nicht'), null);
@@ -356,7 +360,10 @@ test('topfSpeichern: Startschuldner Pflicht bei Startschuld, sonst keiner (Spec 
   assert.equal((await speicher.topfFinden('t1')).startschuldner, null);
 });
 
-test('topfSpeichern: kein Topf beim Restposten, Posten bleibt gleich, Start nicht nach erster Bewegung', async () => {
+// Die frühere Regel «Der Posten eines Topfs lässt sich nicht ändern» gilt
+// seit Spec 008 nicht mehr: Posten kommen dazu oder fallen weg. Die neuen
+// Regeln prüfen die Tests «Zugehörigkeiten» weiter unten.
+test('topfSpeichern: kein Topf beim Restposten, Start nicht nach erster Bewegung', async () => {
   const speicher = erstelleSpeicher();
   await speicher.postenSpeichern({ ...posten('p-rest', 'Sparen'), sollStaende: [restStand()] });
   await assert.rejects(speicher.topfSpeichern(topf('t0', 'p-rest')), /den Rest bekommt/);
@@ -364,7 +371,6 @@ test('topfSpeichern: kein Topf beim Restposten, Posten bleibt gleich, Start nich
   await speicher.postenSpeichern(posten('p1', 'Kaution'));
   await speicher.postenSpeichern(posten('p2', 'Auto'));
   await speicher.topfSpeichern(topf('t1', 'p1'));
-  await assert.rejects(speicher.topfSpeichern(topf('t1', 'p2')), /nicht ändern/);
 
   await speicher.bewegungSpeichern(bewegung('b1', 't1', '2027-03'));
   await assert.rejects(

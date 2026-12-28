@@ -56,17 +56,20 @@ const LEBENSMITTEL = {
   ],
 };
 
-const topf = (id, name, postenId, felder = {}) => ({
-  id,
-  name,
-  postenId,
-  startMonat: '2026-12',
-  startbetrag: CHF(0),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldText: '',
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (id, name, postenId, felder = {}) =>
+  einPosten({
+    id,
+    name,
+    postenId,
+    startMonat: '2026-12',
+    startbetrag: CHF(0),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    ...felder,
+  });
 
 test('Leere Seite «Töpfe»: Hauptknopf, Hinweis, «Töpfe» aktiv in der Navigation', async (t) => {
   const { baseUrl } = await starteApp(t);
@@ -112,7 +115,7 @@ test('Liste: Art, Nebeninfo nach Art, Schuld, Minus-Hinweis, Summe und interne S
   await speicher.topfSpeichern(
     topf('t-u', 'Urlaub', URLAUB.id, { startbetrag: CHF(80000), zielbetrag: CHF(300000) }),
   );
-  await speicher.istSetzen(URLAUB.id, '2026-12', CHF(20000));
+  await speicher.topfIstSetzen('t-u', '2026-12', CHF(20000));
 
   const { body } = await seite(baseUrl);
   // Kopf: Summe 0 − 200 + 1'000 = 800, interne Schulden 1'200
@@ -253,7 +256,7 @@ test('«Neuer Topf» speichern: Werte übernommen, zurück zur Liste', async (t)
   assert.equal(antwort.headers.get('location'), '/toepfe');
   const [gespeichert] = await speicher.toepfeAlle();
   assert.equal(gespeichert.name, 'Urlaub');
-  assert.equal(gespeichert.postenId, URLAUB.id);
+  assert.deepEqual(gespeichert.zugehoerigkeiten, [{ postenId: URLAUB.id, abMonat: '2026-12', bisMonat: null }]);
   assert.deepEqual(gespeichert.startbetrag, CHF(80000));
   assert.deepEqual(gespeichert.zielbetrag, CHF(300000));
   assert.deepEqual(gespeichert.startschuld, CHF(0));

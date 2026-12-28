@@ -27,17 +27,20 @@ const NOTGROSCHEN = { id: 'p-n', name: 'Notgroschen', sollStaende: [soll('2026-1
 const KAUTION = { id: 'p-k', name: 'Kaution', sollStaende: [soll('2026-12', 1000)] };
 const MIETE = { id: 'p-m', name: 'Miete', sollStaende: [soll('2026-12', 150000)] };
 
-const topf = (id, name, postenId, felder = {}) => ({
-  id,
-  name,
-  postenId,
-  startMonat: '2026-12',
-  startbetrag: CHF(0),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldText: '',
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (id, name, postenId, felder = {}) =>
+  einPosten({
+    id,
+    name,
+    postenId,
+    startMonat: '2026-12',
+    startbetrag: CHF(0),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    ...felder,
+  });
 
 async function starteApp(t) {
   const speicher = erstelleSpeicher();
@@ -91,7 +94,7 @@ test('Kriterium 2: «Im Topf» und «Bis März 2027 fehlen» unter dem Feld', as
 
 test('Stand zählt das gespeicherte Ist; reicht es, steht nur «Im Topf»', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
-  await speicher.istSetzen('p-rs', '2026-12', CHF(20000));
+  await speicher.topfIstSetzen('t-rs', '2026-12', CHF(20000));
   const body = await seite(baseUrl, '/monat/2026-12/ist');
   assert.ok(feldZeile(body, 'p-rs').includes(`${TEIL('Im Topf: CHF\u00a0200.00')}</p>`));
   assert.doesNotMatch(feldZeile(body, 'p-rs'), /fehlen|Reicht bis/);
@@ -134,4 +137,28 @@ test('Nach einem Fehler: Meldung vor der Topf-Zeile, beide beschrieben', async (
   const rs = feldZeile(await res.text(), 'p-rs');
   assert.match(rs, /aria-describedby="fehler-ist-p-rs hilfe-ist-p-rs hilfe-topf-p-rs"/);
   assert.ok(rs.indexOf('class="feld-fehler"') < rs.indexOf('id="hilfe-topf-p-rs"'), rs);
+});
+
+// Spec 008, Teil 1: Das Ist eines Topf-Postens gehört ab dem Start dem
+// Topf. Vor dem Start bleibt es beim Posten. Auf der Seite sieht beides
+// gleich aus.
+test('Speichern: Ist geht ab dem Start zum Topf, davor zum Posten; die Seite zeigt es gleich', async (t) => {
+  const { baseUrl, speicher } = await starteApp(t);
+  const res = await fetch(`${baseUrl}/monat/2026-12/ist`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ 'ist-p-rs': '20', 'ist-p-k': '10', 'ist-p-m': '1500' }),
+    redirect: 'manual',
+  });
+  assert.equal(res.status, 303);
+  // Rechtsschutz läuft schon: beim Topf. Kaution startet erst im April: beim Posten.
+  assert.deepEqual((await speicher.topfIstVerlauf('t-rs')).get('2026-12'), CHF(2000));
+  assert.equal(await speicher.istFinden('p-rs', '2026-12'), null);
+  assert.deepEqual(await speicher.istFinden('p-k', '2026-12'), CHF(1000));
+  assert.deepEqual([...(await speicher.topfIstVerlauf('t-k')).keys()], []);
+  assert.deepEqual(await speicher.istFinden('p-m', '2026-12'), CHF(150000));
+
+  const body = await seite(baseUrl, '/monat/2026-12/ist');
+  assert.match(feldZeile(body, 'p-rs'), /value="20.00"/);
+  assert.match(feldZeile(body, 'p-k'), /value="10.00"/);
 });
