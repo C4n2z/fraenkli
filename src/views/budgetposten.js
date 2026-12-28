@@ -21,6 +21,7 @@ const {
   monatsanteil,
   naechsteFaelligkeit,
   istRestStand,
+  istFestStand,
   NAME_MAX,
   ZYKLUS_REST,
 } = require('../budgetposten');
@@ -32,6 +33,13 @@ const REST_KNOPF = 'Bekommt den Rest';
 const REST_HILFE =
   'Fränkli rechnet: Beiträge minus alle anderen Posten. Gedacht für Lebensmittel. ' +
   'Posten ohne monatliches Ansparen machen den Rest in ihrem Fälligkeitsmonat kleiner.';
+
+// «Fester Betrag jeden Monat» (Spec 007): Schalter im Formular, Hilfetext
+// und das kurze Wort in der Postenliste.
+const FEST_KNOPF = 'Fester Betrag jeden Monat';
+const FEST_HILFE =
+  'Zum Beispiel ein Dauerauftrag. Dann kann «Wie geplant übernehmen» den Betrag vorschlagen.';
+const FEST_TEXT = 'fest';
 
 // Adresse eines Postens. Die ID wird für die Adresse kodiert und danach
 // escaped, weil die Adresse in einem HTML-Attribut steht.
@@ -66,7 +74,10 @@ function rechnungText(stand) {
 //   «CHF 20.00 monatlich»
 //   «CHF 240.00 jährlich, fällig im März, monatlich ansparen»
 //   «CHF 1'200.00 jährlich, fällig im März, ohne Ansparen»
+//   «CHF 150.00 monatlich, fest»
 //   «bekommt den Rest»
+// «fest» (Spec 007) steht am Ende, damit ein geplantes Ein- oder Ausschalten
+// sichtbar ist.
 function sollStandText(stand) {
   if (istRestStand(stand)) return REST_TEXT;
   const teile = [rechnungText(stand)];
@@ -74,25 +85,30 @@ function sollStandText(stand) {
     teile.push(`fällig im ${MONATSNAMEN[stand.faelligkeitsmonat - 1]}`);
     teile.push(stand.ansparen ? 'monatlich ansparen' : 'ohne Ansparen');
   }
+  if (istFestStand(stand)) teile.push(FEST_TEXT);
   return teile.join(', ');
 }
 
 // Teile der ersten Nebenzeile in der Postenliste: Rhythmus, Monatsanteil
 // oder «ohne Ansparen», nächste Fälligkeit ab dem Monat. Bei monatlich nur
-// der Rhythmus.
-// Beispiel: ['Jährlich', 'CHF 20.00 pro Monat', 'fällig im März 2027']
+// der Rhythmus. Am Ende «fest», wenn der Stand einen festen Betrag hat
+// (Spec 007): Diese Posten füllt «Wie geplant übernehmen» vor.
+// Beispiele: ['Jährlich', 'CHF 20.00 pro Monat', 'fällig im März 2027', 'fest'],
+// ['Monatlich', 'fest']
 // Beim Restposten nur ['Bekommt den Rest'].
 function rhythmusTeile(posten, stand, monat) {
   if (istRestStand(stand)) return [REST_KNOPF];
   const teile = [rhythmus(stand.zyklus).knopf];
-  if (stand.zyklus === 'monatlich') return teile;
-  teile.push(
-    stand.ansparen
-      ? `${betragFormatieren(monatsanteil(stand.betrag, stand.zyklus))} pro Monat`
-      : 'ohne Ansparen',
-  );
-  const faellig = naechsteFaelligkeit(posten, monat);
-  if (faellig) teile.push(`fällig im ${monatAnzeigen(faellig)}`);
+  if (stand.zyklus !== 'monatlich') {
+    teile.push(
+      stand.ansparen
+        ? `${betragFormatieren(monatsanteil(stand.betrag, stand.zyklus))} pro Monat`
+        : 'ohne Ansparen',
+    );
+    const faellig = naechsteFaelligkeit(posten, monat);
+    if (faellig) teile.push(`fällig im ${monatAnzeigen(faellig)}`);
+  }
+  if (istFestStand(stand)) teile.push(FEST_TEXT);
   return teile;
 }
 
@@ -213,6 +229,7 @@ function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, gepla
     f.name === 'zyklus' && zyklus === ZYKLUS_REST ? { ...f, ziel: `zyklus-${ZYKLUS_REST}` } : f,
   );
   const ansparen = eingabe.ansparen === 'ja' ? ' checked' : '';
+  const fest = eingabe.fest === 'ja' ? ' checked' : '';
   const abHilfen = geplant ? 'hilfe-abMonat hilfe-geplant' : 'hilfe-abMonat';
   const geplantHtml = geplant
     ? `\n        <p class="hilfe" id="hilfe-geplant">${escapeHtml(geplant)}</p>`
@@ -243,6 +260,10 @@ function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, gepla
           <p class="hilfe" id="hilfe-ansparen">Fränkli verteilt den Betrag auf die Monate. Passend zu einem Dauerauftrag in einen Space.</p>
         </div>
       </fieldset>
+      <div class="feld feld-fest">
+        <label class="auswahl"><input type="checkbox" name="fest" id="feld-fest" value="ja"${fest} aria-describedby="hilfe-fest"> ${FEST_KNOPF}</label>
+        <p class="hilfe" id="hilfe-fest">${escapeHtml(FEST_HILFE)}</p>
+      </div>
       <div class="feld">
         <label for="feld-abMonat">${abText}</label>
         <select id="feld-abMonat" name="abMonat"${ariaAttribute('abMonat', fehler, abHilfen)}>${monatsOptionen(abMonat, heute)}
@@ -296,6 +317,7 @@ function bearbeitenEingabe(posten, heute) {
     // Bei monatlich (ansparen ist null) an, damit das Umstellen auf einen
     // anderen Rhythmus «ansparen» vorschlägt.
     ansparen: stand.ansparen === false ? '' : 'ja',
+    fest: istFestStand(stand) ? 'ja' : '',
     abMonat,
   };
 }

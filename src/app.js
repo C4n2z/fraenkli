@@ -35,7 +35,7 @@ const SICHERHEITS_HEADER = {
 };
 
 // Grenzen für Formulardaten (Spec 002, «Sicherheit»). Ein Formular für einen
-// Posten hat 6 Felder und braucht weit unter 1 KB. Grössere Anfragen lehnt
+// Posten hat 7 Felder und braucht weit unter 1 KB. Grössere Anfragen lehnt
 // der Parser mit 413 ab, kaputte mit 400 (siehe src/fehlerbehandlung.js).
 const FORMULAR_GRENZEN = { extended: false, limit: '10kb', parameterLimit: 20 };
 
@@ -59,6 +59,7 @@ function postenFormular(body) {
     zyklus: daten.zyklus,
     faelligkeitsmonat: daten.faelligkeitsmonat,
     ansparen: daten.ansparen,
+    fest: daten.fest,
     abMonat: daten.abMonat,
   };
 }

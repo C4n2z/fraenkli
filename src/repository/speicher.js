@@ -12,7 +12,12 @@
 //   genauso.
 // - Nach einem Neustart ist alles leer. Das ist in dieser Version gewollt.
 
-const { nameVergleichswert, hatRestStaende } = require('../budgetposten');
+const {
+  nameVergleichswert,
+  hatRestStaende,
+  istFestStand,
+  festMoeglich,
+} = require('../budgetposten');
 const { BEWEGUNGSARTEN, inOffenerSchuld } = require('../toepfe');
 const { istGueltigerMonat } = require('../monat');
 const { SCHULDNER_TEXT_MIN, SCHULDNER_TEXT_MAX } = require('../toepfe-eingaben');
@@ -99,6 +104,15 @@ function erstelleSpeicher() {
       const hatTopf = [...toepfe.values()].some((t) => t.postenId === neu.id);
       if (hatTopf && Array.isArray(neu.sollStaende) && hatRestStaende(neu)) {
         throw new RangeError('Ein Posten mit Topf kann nicht den Rest bekommen');
+      }
+      // «Fester Betrag jeden Monat» nur, wo das Soll jeden Monat gleich ist
+      // (Spec 007). Die Prüfung des Formulars setzt sonst schon false; hier
+      // noch einmal, damit kein Weg daran vorbeiführt.
+      if (
+        Array.isArray(neu.sollStaende) &&
+        neu.sollStaende.some((s) => istFestStand(s) && !festMoeglich(s))
+      ) {
+        throw new RangeError('Fester Betrag ist nur möglich, wenn das Soll jeden Monat gleich ist');
       }
       posten.set(neu.id, kopie(neu));
     },

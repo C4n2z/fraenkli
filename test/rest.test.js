@@ -39,6 +39,7 @@ const restStand = (abMonat) => ({
   faelligkeitsmonat: null,
   ansparen: null,
   rest: true,
+  fest: false,
 });
 const posten = (id, name, sollStaende) => ({ id, name, sollStaende });
 const person = (id, name, staende) => ({
