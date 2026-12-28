@@ -105,7 +105,11 @@ test('«Topf bearbeiten»: Felder vorbelegt, Posten als Text', async (t) => {
   assert.match(body, /<title>Topf bearbeiten – Fränkli<\/title>/);
   assert.match(body, /<p class="kopf-nebeninfo">Kaution<\/p>/);
   assert.match(body, /<form class="formular" method="post" action="\/toepfe\/t-k" novalidate>/);
-  assert.match(body, /<p class="feld-fest">Posten: Kaution<\/p>\s*<p class="hilfe">Der Posten lässt sich nicht ändern.<\/p>/);
+  // Die Posten ändert ein eigenes Formular (Spec 008, Teil 5b).
+  assert.match(
+    body,
+    /<p class="feld-fest">Posten: Kaution<\/p>\s*<a class="link-neben" href="\/toepfe\/t-k\/posten">Posten hinzufügen oder herausnehmen<span aria-hidden="true">›<\/span><\/a>/,
+  );
   assert.doesNotMatch(body, /name="postenId"/);
   assert.match(body, /name="name"[^>]*value="Kaution"/);
   assert.match(body, /<option value="2026-12" selected>Dezember 2026<\/option>/);

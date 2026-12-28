@@ -171,6 +171,26 @@ const ANSICHTEN = [
   { name: 'topf-detail-mehrere', pfad: `/toepfe/${ID.topfAuto}`, status: 200 },
   { name: 'topf-detail-mehrere-offen', pfad: `/toepfe/${ID.topfAuto}`, fokus: 'aufgeklappt', status: 200 },
   { name: 'topf-bearbeiten-mehrere', pfad: `/toepfe/${ID.topfAuto}/bearbeiten`, status: 200 },
+  // Spec 008, Teil 5b: «Posten hinzufügen oder herausnehmen». Auto: vier
+  // Häkchen gesetzt, freie Posten leer. Ohne Häkchen → Meldung (Kriterium
+  // 10). Vignette ab Dezember 2026 weg → Meldung zur bezahlten Rechnung am
+  // Monat. Handy: «bis Februar 2027» und «geplant ab März 2027» mit langem
+  // Namen.
+  { name: 'topf-posten-aendern', pfad: `/toepfe/${ID.topfAuto}/posten`, status: 200 },
+  {
+    name: 'topf-posten-aendern-fehler',
+    pfad: `/toepfe/${ID.topfAuto}/posten`,
+    formular: { abMonat: '2027-03', postenId: [] },
+    status: 400,
+  },
+  {
+    name: 'topf-posten-aendern-rechnung',
+    pfad: `/toepfe/${ID.topfAuto}/posten`,
+    formular: { abMonat: MONAT, postenId: [ID.autoversicherung, ID.autosteuer, ID.reparaturen] },
+    status: 400,
+  },
+  { name: 'topf-posten-aendern-fokus', pfad: `/toepfe/${ID.topfAuto}/posten`, fokus: 'erstes-haekchen', status: 200 },
+  { name: 'topf-posten-aendern-geplant', pfad: `/toepfe/${ID.topfHandy}/posten`, status: 200 },
   // Spec 008, Teil 4b: «Rechnung bezahlt erfassen» bei Auto mit der
   // Auswahl «Welche Rechnung?» als erstem Feld; ohne Wahl gespeichert
   // erscheint «Bitte wählen, welche Rechnung es war.» (Kriterium 6).
@@ -277,6 +297,11 @@ const ANSICHTEN = [
   // darum gesperrt mit Weg zum Topf (Kriterium 11).
   { name: 'posten-loeschen-teil', pfad: `/budgetposten/${ID.reparaturen}/loeschen`, status: 200 },
   { name: 'posten-loeschen-rechnung', pfad: `/budgetposten/${ID.vignette}/loeschen`, status: 200 },
+  // Spec 008, Teil 5b: Ohne Handy-Tarif hätte Handy ab März 2027 keinen
+  // Posten (ab heute: Knopf zum Formular); ohne Handy-Gerät schon im
+  // November 2026 (vor heute: Knopf zum Topf wie bisher).
+  { name: 'posten-loeschen-luecke', pfad: `/budgetposten/${ID.handyTarif}/loeschen`, status: 200 },
+  { name: 'posten-loeschen-luecke-frueher', pfad: `/budgetposten/${ID.handyGeraet}/loeschen`, status: 200 },
   // Monatsansicht (Teil 5a): Rechtsschutz im März 2027 fällig, Block «Diesen
   // Monat fällig» mit Link; das Formular mit vorgewähltem Monat. Strom zeigt
   // in «monat-rest» (Februar 2027) «Rechnung Februar 2027 bezahlt».

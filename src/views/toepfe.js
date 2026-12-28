@@ -1025,34 +1025,41 @@ function gewaehltePosten(wert) {
   return typeof wert === 'string' ? [wert] : [];
 }
 
-// Feld «Für welche Posten?» beim Anlegen (Spec 008, Teil 5a): ein Häkchen
-// je freiem Posten, alphabetisch, keines vorgewählt. Gleicher Baustein wie
-// die Radioknöpfe von «Welche Rechnung?»; lange Namen brechen um. Das erste
-// Häkchen hat die id für den Link der Fehlerbox, die Hilfe wird an jedem
-// Häkchen vorgelesen.
-function postenHaekchen(waehlbar, gewaehlt, fehler) {
-  const haekchen = waehlbar.map((p, i) => {
+// Häkchen für Posten (Spec 008, Teile 5a und 5b): eines je Eintrag, in der
+// gegebenen Reihenfolge. Gleicher Baustein wie die Radioknöpfe von «Welche
+// Rechnung?»; lange Namen brechen um. Das erste Häkchen hat die id für den
+// Link der Fehlerbox, die Hilfe wird an jedem Häkchen vorgelesen.
+// eintraege: [{ posten, gewaehlt, neben }]; neben ist ein kurzer Text hinter
+//            dem Namen («bis Februar 2027») oder null
+function postenHaekchen(eintraege, fehler, { legende, hilfe }) {
+  const haekchen = eintraege.map(({ posten, gewaehlt, neben }, i) => {
     const id = i === 0 ? 'feld-postenId' : `feld-postenId-${i + 1}`;
-    const checked = gewaehlt.includes(p.id) ? ' checked' : '';
-    return `\n        <label class="auswahl"><input type="checkbox" name="postenId" id="${id}" value="${escapeHtml(p.id)}"${checked}${ariaAttribute('postenId', fehler, 'hilfe-postenId')}> <span>${escapeHtml(p.name)}</span></label>`;
+    const checked = gewaehlt ? ' checked' : '';
+    const text = neben ? `${posten.name} · ${neben}` : posten.name;
+    return `\n        <label class="auswahl"><input type="checkbox" name="postenId" id="${id}" value="${escapeHtml(posten.id)}"${checked}${ariaAttribute('postenId', fehler, 'hilfe-postenId')}> <span>${escapeHtml(text)}</span></label>`;
   });
   return `      <fieldset class="feld">
-        <legend>Für welche Posten?</legend>
-        <p class="hilfe" id="hilfe-postenId">Ein Topf kann für mehrere Posten sein, zum Beispiel Vignette und Autoversicherung.</p>${haekchen.join('')}${feldFehler('postenId', fehler)}
+        <legend>${legende}</legend>
+        <p class="hilfe" id="hilfe-postenId">${hilfe}</p>${haekchen.join('')}${feldFehler('postenId', fehler)}
       </fieldset>`;
 }
 
-// Feld «Posten»: beim Anlegen Häkchen, beim Ändern ein fester Text mit
-// allen Teil-Posten (Spec 008; Teil 5b bringt dafür ein eigenes Formular).
-function postenFeld({ eingabe, fehler, waehlbar, posten }) {
+// Feld «Posten»: beim Anlegen Häkchen «Für welche Posten?» (keines
+// vorgewählt), beim Ändern ein fester Text mit allen Teil-Posten und
+// zurückhaltend der Weg zum eigenen Formular (Spec 008, Teil 5b).
+function postenFeld({ eingabe, fehler, waehlbar, posten, topf }) {
   if (posten) {
-    const hilfe = posten.length > 1 ? 'Die Posten lassen sich nicht ändern.' : 'Der Posten lässt sich nicht ändern.';
     return `      <div class="feld">
         <p class="feld-fest">Posten: ${escapeHtml(posten.map((p) => p.name).join(', '))}</p>
-        <p class="hilfe">${hilfe}</p>
+        <a class="link-neben" href="${topfAdresse(topf, '/posten')}">Posten hinzufügen oder herausnehmen<span aria-hidden="true">›</span></a>
       </div>`;
   }
-  return postenHaekchen(waehlbar, gewaehltePosten(eingabe.postenId), fehler);
+  const gewaehlt = gewaehltePosten(eingabe.postenId);
+  const eintraege = waehlbar.map((p) => ({ posten: p, gewaehlt: gewaehlt.includes(p.id), neben: null }));
+  return postenHaekchen(eintraege, fehler, {
+    legende: 'Für welche Posten?',
+    hilfe: 'Ein Topf kann für mehrere Posten sein, zum Beispiel Vignette und Autoversicherung.',
+  });
 }
 
 // Formular für «Neuer Topf» und «Topf bearbeiten».
@@ -1069,7 +1076,7 @@ function topfFormular({ eingabe, fehler, heute, waehlbar = [], posten = null, to
         <label for="feld-name">Name</label>
         <input type="text" id="feld-name" name="name" maxlength="${TOPF_NAME_MAX}" autocomplete="off" value="${feld('name')}"${ariaAttribute('name', fehler)}>${feldFehler('name', fehler)}
       </div>
-${postenFeld({ eingabe, fehler, waehlbar, posten })}
+${postenFeld({ eingabe, fehler, waehlbar, posten, topf })}
       <div class="feld">
         <label for="feld-startMonat">Startmonat</label>
         <select id="feld-startMonat" name="startMonat"${ariaAttribute('startMonat', fehler)}>${monatsOptionen(textWert(eingabe.startMonat), heute)}
@@ -1177,7 +1184,50 @@ function seiteTopfBearbeiten({ topf, posten, eingabe, fehler = {}, heute, toepfe
   });
 }
 
+// Reihenfolge der Felder für die Fehlerbox von «Posten hinzufügen oder
+// herausnehmen».
+const POSTEN_AENDERN_FELDER = [
+  { name: 'abMonat', ziel: 'feld-abMonat', text: 'Ab welchem Monat' },
+  { name: 'postenId', ziel: 'feld-postenId', text: 'Welche Posten' },
+];
+
+// Formular «Posten hinzufügen oder herausnehmen» (Spec 008, Teil 5b):
+// zuerst der Monat, dann ein Häkchen je wählbarem Posten. Ab dem Monat
+// gehören genau die angehakten Posten zum Topf, davor bleibt alles.
+// haekchen: postenZumAendern (src/toepfe-eingaben.js), Stand im monat
+// monat:    frühester wählbarer Monat und Vorgabe (heute oder der Start)
+// eingabe:  nach einem Fehler die Texte aus dem Formular; dann zählen die
+//           mitgeschickten Häkchen statt des Stands
+function seitePostenAendern({ topf, haekchen, monat, heute, eingabe = null, fehler = {} }) {
+  const gewaehlt = eingabe ? gewaehltePosten(eingabe.postenId) : null;
+  const eintraege = haekchen.map((e) => (gewaehlt ? { ...e, gewaehlt: gewaehlt.includes(e.posten.id) } : e));
+  const abMonat = eingabe ? textWert(eingabe.abMonat) : monat;
+  const haekchenHtml = postenHaekchen(eintraege, fehler, {
+    legende: 'Welche Posten gehören ab dann dazu?',
+    hilfe: 'Häkchen weg: Der Posten ist ab diesem Monat wieder ein normaler Posten mit eigenem Ist.',
+  });
+  const inhalt = `${fehlerbox(POSTEN_AENDERN_FELDER, fehler)}    <form class="formular" method="post" action="${topfAdresse(topf, '/posten')}" novalidate>
+      <div class="feld">
+        <label for="feld-abMonat">Ab welchem Monat?</label>
+        <select id="feld-abMonat" name="abMonat"${ariaAttribute('abMonat', fehler, 'hilfe-abMonat')}>${monatsOptionen(abMonat, heute, monat)}
+        </select>
+        <p class="hilfe" id="hilfe-abMonat">Frühere Monate bleiben, wie sie sind. Die Häkchen zeigen den Stand im ${monatAnzeigen(monat)}.</p>${feldFehler('abMonat', fehler)}
+      </div>
+${haekchenHtml}
+      <button class="knopf knopf-haupt" type="submit">Speichern</button>
+      <a class="link-zurueck" href="${topfAdresse(topf, '/bearbeiten')}">Abbrechen</a>
+    </form>`;
+  return seite({
+    titel: 'Posten hinzufügen oder herausnehmen',
+    nebeninfo: topf.name,
+    aktiv: 'toepfe',
+    fehler: Object.keys(fehler).length > 0,
+    inhalt,
+  });
+}
+
 module.exports = {
+  seitePostenAendern,
   seiteToepfe,
   seiteTopf,
   seiteNeuerTopf,

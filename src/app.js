@@ -303,7 +303,8 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     const posten = await speicher.postenFinden(id);
     if (!posten) return null;
     const topf = await speicher.topfZuPosten(posten.id);
-    if (!topf) return { posten, topf, folgen: null, sperre: null };
+    const heute = aktuellerMonat(jetzt());
+    if (!topf) return { posten, topf, folgen: null, sperre: null, heute };
     const eintraege = await toepfeMitBewegungen();
     const eigene = eintraege.find((e) => e.topf.id === topf.id).bewegungen;
     const folgen = postenLoeschFolgen(topf, posten.id, eigene);
@@ -314,7 +315,7 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     } else if (inOffenerSchuld({ art: 'topf', id: topf.id }, eintraege)) {
       sperre = 'schulden';
     }
-    return { posten, topf, folgen, sperre };
+    return { posten, topf, folgen, sperre, heute };
   }
 
   // Bestätigungsseite. Ein GET löscht nie etwas.
