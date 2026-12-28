@@ -854,20 +854,24 @@ function rechnungOptionText({ posten, rechnung, faellig }) {
   return `${posten.name} · fällig ${monatAnzeigen(faellig)}`;
 }
 
-// Auswahl «Welche Rechnung?»: «Bitte wählen», dann die Posten aus
-// rechnungsAuswahl (src/toepfe.js). Keine Vorauswahl: Eine falsche Vorgabe
-// wäre schlimmer als ein Klick mehr.
+// Feld «Welche Rechnung?»: ein Radioknopf je Posten aus rechnungsAuswahl
+// (src/toepfe.js), wie «Wie oft?» bei den Budgetposten. Radioknöpfe statt
+// einer Auswahlliste, weil ein langer Text wie «Autoversicherung · fällig
+// März 2027» dort auf dem schmalen Handy abgeschnitten würde; hier bricht
+// er um (Bild-Review Teil 4b). Keine Vorauswahl: Eine falsche Vorgabe wäre
+// schlimmer als ein Klick mehr. Der erste Knopf hat die id für den Link
+// der Fehlerbox.
 // gewaehlt: die ID aus dem Formular oder ''
 function rechnungFeld(auswahl, gewaehlt, fehler) {
-  const bekannt = auswahl.some((e) => e.posten.id === gewaehlt);
-  const leer = `\n          <option value=""${bekannt ? '' : ' selected'}>Bitte wählen</option>`;
-  const optionen = auswahl.map((e) => schuldnerOption(e.posten.id, rechnungOptionText(e), gewaehlt));
+  const knoepfe = auswahl.map((e, i) => {
+    const id = i === 0 ? 'feld-postenId' : `feld-postenId-${i + 1}`;
+    const checked = e.posten.id === gewaehlt ? ' checked' : '';
+    return `\n        <label class="auswahl"><input type="radio" name="postenId" id="${id}" value="${escapeHtml(e.posten.id)}"${checked}${ariaAttribute('postenId', fehler)}> <span>${escapeHtml(rechnungOptionText(e))}</span></label>`;
+  });
   return `
-      <div class="feld">
-        <label for="feld-postenId">Welche Rechnung?</label>
-        <select id="feld-postenId" name="postenId"${ariaAttribute('postenId', fehler)}>${leer}${optionen.join('')}
-        </select>${feldFehler('postenId', fehler)}
-      </div>`;
+      <fieldset class="feld">
+        <legend>Welche Rechnung?</legend>${knoepfe.join('')}${feldFehler('postenId', fehler)}
+      </fieldset>`;
 }
 
 // Hilfe am Betrag: beim Zurückzahlen die Obergrenze (mit Betrag, wenn es

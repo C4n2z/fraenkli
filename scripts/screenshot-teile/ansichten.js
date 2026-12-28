@@ -162,6 +162,15 @@ const ANSICHTEN = [
   // Auswahl «Welche Rechnung?» als erstem Feld; ohne Wahl gespeichert
   // erscheint «Bitte wählen, welche Rechnung es war.» (Kriterium 6).
   { name: 'auszahlung-mehrere', pfad: `/toepfe/${ID.topfAuto}/auszahlung/neu`, status: 200 },
+  // Mit gewählter Rechnung (längster Text «Autoversicherung · fällig März
+  // 2027»), ohne Betrag: Die Wahl bleibt nach dem Fehler stehen. So ist zu
+  // sehen, ob der Text auf 320 px ganz in die Auswahl passt.
+  {
+    name: 'auszahlung-mehrere-gewaehlt',
+    pfad: `/toepfe/${ID.topfAuto}/auszahlung/neu`,
+    formular: { postenId: ID.autoversicherung },
+    status: 400,
+  },
   {
     name: 'auszahlung-mehrere-fehler',
     pfad: `/toepfe/${ID.topfAuto}/auszahlung/neu`,

@@ -177,15 +177,16 @@ async function senden(basis, pfad, felder) {
 test('Formular bei Auto: «Welche Rechnung?» zuerst, «Bitte wählen» vorgewählt', async (t) => {
   const basis = await starteApp(t, await speicherMitAuto());
   const html = await (await fetch(`${basis}/toepfe/${AUTO.id}/auszahlung/neu`)).text();
-  assert.ok(html.includes('<label for="feld-postenId">Welche Rechnung?</label>'));
-  assert.ok(html.includes('<option value="" selected>Bitte wählen</option>'));
+  assert.ok(html.includes('<legend>Welche Rechnung?</legend>'));
+  // Keine Vorauswahl.
+  assert.equal(/name="postenId"[^>]*checked/.test(html), false);
   for (const text of [
     'Autosteuer · fällig Juni 2027',
     'Autoversicherung · fällig März 2027',
     'Reparaturen · ohne Fälligkeit',
     'Vignette · fällig Januar 2028',
   ]) {
-    assert.ok(html.includes(`>${text}</option>`), text);
+    assert.ok(html.includes(`<span>${text}</span></label>`), text);
   }
   assert.ok(html.indexOf('feld-postenId') < html.indexOf('feld-monat'));
 });
@@ -203,7 +204,7 @@ test('Ohne Wahl: 400 mit Meldung, nichts gespeichert (Kriterium 6)', async (t) =
   assert.equal(status, 400);
   assert.ok(html.includes('Bitte wählen, welche Rechnung es war.'));
   assert.ok(html.includes('href="#feld-postenId"'));
-  assert.ok(html.includes('id="feld-postenId" name="postenId" aria-invalid="true"'));
+  assert.ok(html.includes('id="feld-postenId" value="s" aria-invalid="true" aria-describedby="fehler-postenId"'));
   assert.equal((await speicher.bewegungenZuTopf(AUTO.id)).length, 1);
 });
 
@@ -215,8 +216,7 @@ test('Nach einem Fehler bleibt die Wahl erhalten', async (t) => {
     postenId: 'v',
   });
   assert.equal(status, 400);
-  assert.ok(html.includes('<option value="v" selected>Autoversicherung'));
-  assert.ok(html.includes('<option value="">Bitte wählen</option>'));
+  assert.ok(html.includes('value="v" checked>'));
 });
 
 test('Mit Wahl: gespeichert mit Posten, Verlauf nennt ihn, nächste Fälligkeit rückt nach (Kriterium 7)', async (t) => {
@@ -234,7 +234,7 @@ test('Mit Wahl: gespeichert mit Posten, Verlauf nennt ihn, nächste Fälligkeit 
   const html = await (await fetch(`${basis}/toepfe/${AUTO.id}`)).text();
   assert.ok(html.includes('Rechnung bezahlt · Autosteuer'));
   const formular = await (await fetch(`${basis}/toepfe/${AUTO.id}/auszahlung/neu`)).text();
-  assert.ok(formular.includes('>Autosteuer · fällig Juni 2028</option>'));
+  assert.ok(formular.includes('<span>Autosteuer · fällig Juni 2028</span>'));
 });
 
 test('Topf mit einem Posten: Rechnung ohne Feld gespeichert, Posten automatisch', async (t) => {
@@ -254,6 +254,6 @@ test('Option «keine Fälligkeit offen»: Rechnungs-Teil, der vor seiner Fällig
   const kurz = topf('t-kurz', 'Auto', [{ postenId: 'v', abMonat: '2026-12', bisMonat: '2027-02' }, dazu('r')]);
   const rechnungen = rechnungsAuswahl({ topf: kurz, postenListe: ALLE, bewegungen: [] }, '2026-12');
   const html = seiteBewegungNeu({ topf: kurz, art: 'auszahlung', heute: '2026-12', rechnungen });
-  assert.ok(html.includes('>Autoversicherung · keine Fälligkeit offen</option>'));
-  assert.ok(html.includes('>Reparaturen · ohne Fälligkeit</option>'));
+  assert.ok(html.includes('<span>Autoversicherung · keine Fälligkeit offen</span>'));
+  assert.ok(html.includes('<span>Reparaturen · ohne Fälligkeit</span>'));
 });
