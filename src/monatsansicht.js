@@ -59,7 +59,8 @@ const { WAEHRUNG } = require('./betrag');
 // Zeilen eine Topf-Zeile (art 'topf'): name ist der Topfname, soll das Soll
 // des Topfs (topfSoll), ist das Ist des Topfs, teile die Postenzeilen der
 // Teil-Posten (alphabetisch, mit ihrem Soll-Stand). posten, stand und
-// naechsteFaelligkeit sind dort null. Die Topf-Zeile steht alphabetisch nach ihrem Namen zwischen den Posten. Ein
+// naechsteFaelligkeit sind dort null. Die Topf-Zeile steht alphabetisch
+// nach ihrem Namen zwischen den Posten. Ein
 // Topf mit genau einem Teil-Posten bleibt eine Postenzeile wie bisher.
 // schluessel ist bei Postenzeilen die Posten-ID, bei Topf-Zeilen «topf-»
 // und die Topf-ID (für Formularfelder und Sprunglinks). teile ist bei
