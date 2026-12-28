@@ -60,6 +60,14 @@ const FORMULAR_GRENZEN = { extended: false, limit: '10kb', parameterLimit: 20 };
 // Mehr Felder oder mehr Daten lehnt der Parser mit 413 ab.
 const IST_FORMULAR_GRENZEN = { extended: false, limit: '20kb', parameterLimit: 200 };
 
+// «Neuer Topf» hat 9 Felder und ein Häkchen je freiem Posten (Spec 008,
+// Teil 5a), darum reichen die 20 Felder oben dort nicht. Mit 100 Feldern
+// bleibt Platz für etwa 90 Posten. Ein Häkchen ist «postenId=», die ID
+// (höchstens 36 Zeichen) und «&», also höchstens 46 Zeichen; 100 Felder
+// bleiben damit unter 5 KB, dazu die übrigen Felder: 10 KB reichen.
+// Mehr Felder oder mehr Daten lehnt der Parser mit 413 ab.
+const TOPF_FORMULAR_GRENZEN = { extended: false, limit: '10kb', parameterLimit: 100 };
+
 // Nur diese Felder werden aus dem Formular übernommen.
 function postenFormular(body) {
   const daten = body ?? {};
@@ -334,7 +342,15 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   app.use('/beitraege', beitraegeRouten({ speicher, jetzt, formularGrenzen: FORMULAR_GRENZEN }));
 
   // Seite «Töpfe» (Spec 006), in eigener Datei.
-  app.use('/toepfe', toepfeRouten({ speicher, jetzt, formularGrenzen: FORMULAR_GRENZEN }));
+  app.use(
+    '/toepfe',
+    toepfeRouten({
+      speicher,
+      jetzt,
+      formularGrenzen: FORMULAR_GRENZEN,
+      topfFormularGrenzen: TOPF_FORMULAR_GRENZEN,
+    }),
+  );
 
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });

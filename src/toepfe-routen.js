@@ -66,10 +66,13 @@ function vorgabeMonat(wert, topf) {
 // speicher:        das Repository (siehe src/repository/speicher.js)
 // jetzt:           liefert das aktuelle Datum
 // formularGrenzen: Grenzen für Formulardaten, gleich wie bei den Budgetposten
-function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
+// topfFormularGrenzen: Grenzen für «Neuer Topf», mit einem Feld je Häkchen
+//                  (Spec 008, Teil 5a)
+function toepfeRouten({ speicher, jetzt, formularGrenzen, topfFormularGrenzen }) {
   // Ohne Grenzen würde express.urlencoded still seine viel grösseren
   // Standardwerte nehmen. Darum lieber gleich beim Start abbrechen.
   if (!formularGrenzen) throw new Error('toepfeRouten braucht formularGrenzen');
+  if (!topfFormularGrenzen) throw new Error('toepfeRouten braucht topfFormularGrenzen');
   const router = express.Router();
   const heute = () => aktuellerMonat(jetzt());
 
@@ -130,7 +133,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
 
   // Neuer Topf. Bei Fehlern das Formular mit Eingaben und Meldungen nochmals
   // zeigen (400). Sonst speichern und zur Liste (Post/Redirect/Get).
-  router.post('/', express.urlencoded(formularGrenzen), async (req, res) => {
+  router.post('/', express.urlencoded(topfFormularGrenzen), async (req, res) => {
     const waehlbar = await freiePosten();
     const namen = await schuldnerNamen();
     const eingabe = topfEingabeAusBody(req.body);

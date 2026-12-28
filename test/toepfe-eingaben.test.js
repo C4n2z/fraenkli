@@ -112,15 +112,51 @@ test('Name: Pflicht, höchstens 30 Zeichen, nicht doppelt (ohne Gross-/Kleinschr
   assert.equal(pruefen('KAUTION', { andere: [topf()], topf: topf() }), undefined);
 });
 
+// Spec 008, Teil 5a: Häkchen statt Auswahlliste. Ein Posten, der nicht
+// angeboten wird, macht die ganze Auswahl ungültig (Kriterien 3 und 14).
 test('Posten: nur aus der Auswahl; Restposten und Posten mit Topf werden abgelehnt', () => {
-  const meldung = 'Bitte einen Budgetposten wählen.';
+  const keiner = 'Bitte mindestens einen Budgetposten wählen.';
+  const nichtWaehlbar =
+    'Ein gewählter Posten lässt sich nicht nehmen: Er hat schon einen Topf oder bekommt den Rest. Bitte die Auswahl prüfen.';
   const mit = (postenId) =>
-    topfEingabePruefen({ ...TOPF_EINGABE, postenId }, { waehlbar: waehlbarePosten([kaution, lebensmittel], [topf()]) })
-      .fehler.postenId;
-  assert.equal(mit('p-le'), meldung, 'Restposten');
-  assert.equal(mit('p-ka'), meldung, 'hat schon einen Topf');
-  assert.equal(mit(undefined), meldung);
-  assert.equal(mit(['p-ka', 'p-ka']), meldung, 'Feld doppelt geschickt');
+    topfEingabePruefen(
+      { ...TOPF_EINGABE, postenId },
+      { waehlbar: waehlbarePosten([kaution, rechtsschutz, lebensmittel], [topf()]) },
+    );
+  assert.equal(mit('p-le').fehler.postenId, nichtWaehlbar, 'Restposten');
+  assert.equal(mit('p-ka').fehler.postenId, nichtWaehlbar, 'hat schon einen Topf');
+  assert.equal(mit('p-unbekannt').fehler.postenId, nichtWaehlbar, 'unbekannt');
+  assert.equal(mit(undefined).fehler.postenId, keiner);
+  assert.equal(mit('').fehler.postenId, keiner);
+  assert.equal(mit([]).fehler.postenId, keiner);
+  assert.equal(mit(['p-ka', 'p-ka']).fehler.postenId, nichtWaehlbar, 'Feld doppelt geschickt');
+  // Ein gültiger und ein ungültiger: abgelehnt, der gültige bleibt gewählt.
+  const gemischt = mit(['p-rs', 'p-ka']);
+  assert.equal(gemischt.fehler.postenId, nichtWaehlbar);
+  assert.deepEqual(gemischt.werte.postenIds, ['p-rs']);
+});
+
+test('Posten: ein Häkchen als Text, mehrere als Liste, doppelte zählen einmal', () => {
+  const waehlbar = [kaution, rechtsschutz];
+  const mit = (postenId) => topfEingabePruefen({ ...TOPF_EINGABE, postenId }, { waehlbar });
+  assert.deepEqual(mit('p-rs').fehler, {});
+  assert.deepEqual(mit('p-rs').werte.postenIds, ['p-rs']);
+  // Reihenfolge wie die Auswahl (alphabetisch), nicht wie geschickt.
+  const zwei = mit(['p-rs', 'p-ka', 'p-rs']);
+  assert.deepEqual(zwei.fehler, {});
+  assert.deepEqual(zwei.werte.postenIds, ['p-ka', 'p-rs']);
+});
+
+test('Neuer Topf mit mehreren Posten: alle gehören ab dem Start dazu (Spec 008)', () => {
+  const { werte, fehler } = topfEingabePruefen(
+    { ...TOPF_EINGABE, postenId: ['p-ka', 'p-rs'], startMonat: '2027-01' },
+    { waehlbar: [kaution, rechtsschutz] },
+  );
+  assert.deepEqual(fehler, {});
+  assert.deepEqual(neuerTopf(werte).zugehoerigkeiten, [
+    { postenId: 'p-ka', abMonat: '2027-01', bisMonat: null },
+    { postenId: 'p-rs', abMonat: '2027-01', bisMonat: null },
+  ]);
 });
 
 test('Topf bearbeiten: Posten lässt sich nicht ändern (Kriterium 8)', () => {

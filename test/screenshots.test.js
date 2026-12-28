@@ -253,17 +253,28 @@ test('Testdaten: nach der Umstellung aufs Topf-Ist gleiche Stände und gleiches 
   assert.equal(ist(ID.zahnarzt), 5000);
 });
 
-test('Ansichten: 58 eindeutige Ansichten, 4 Grössen nach Spec, 232 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 58);
+test('Ansichten: 60 eindeutige Ansichten, 4 Grössen nach Spec, 240 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 60);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 232);
+  assert.equal(new Set(namen).size, 240);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });
+
+// Formulardaten einer Ansicht wie vom Browser: Bei Häkchen (Liste) ein
+// Feld je gesetztem Häkchen.
+function formularDaten(ansicht) {
+  const daten = new URLSearchParams();
+  for (const [feld, wert] of Object.entries(ansicht.formular)) {
+    for (const w of Array.isArray(wert) ? wert : [wert]) daten.append(feld, w);
+  }
+  if (ansicht.knopf) daten.append('aktion', ansicht.knopf);
+  return daten;
+}
 
 test('Ansichten: jede ist über die App erreichbar wie im Skript', async (t) => {
   const baseUrl = await starteApp(t);
@@ -285,10 +296,7 @@ test('Ansichten: jede ist über die App erreichbar wie im Skript', async (t) => 
       const antwort = await fetch(baseUrl + action[1], {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          ...ansicht.formular,
-          ...(ansicht.knopf ? { aktion: ansicht.knopf } : {}),
-        }).toString(),
+        body: formularDaten(ansicht).toString(),
       });
       body = await antwort.text();
       status = antwort.status;
@@ -296,6 +304,7 @@ test('Ansichten: jede ist über die App erreichbar wie im Skript', async (t) => 
 
     assert.equal(status, ansicht.status, ansicht.name);
     if (ansicht.fokus === 'erstes-feld') assert.match(body, /<input/, ansicht.name);
+    if (ansicht.fokus === 'erstes-haekchen') assert.match(body, /type="checkbox"/, ansicht.name);
     if (ansicht.fokus === 'fehlerfeld') assert.match(body, /aria-invalid="true"/, ansicht.name);
     if (ansicht.fokus === 'postenzeile') assert.match(body, /class="posten-name posten-link"/);
   }
