@@ -29,6 +29,9 @@
 // - Spec 007: Miete, Streaming, Notgroschen, Neues Velo, Rechtsschutz und
 //   Strom haben einen festen Betrag jeden Monat (Daueraufträge); Mobilität,
 //   Haftpflicht und Zahnarzt nicht. Die Postenliste zeigt beide Fälle.
+// - Spec 008: Topf «Auto» mit vier Teil-Posten wie im Beispiel der Spec
+//   (Autoversicherung, Vignette, Autosteuer, Reparaturen, alle fest), ab
+//   Dezember 2026. Die Vignette 2027 ist schon im Dezember bezahlt.
 // Die Summe «Übrig» im Dezember 2026 bleibt trotzdem positiv, damit die
 // Monatsansicht den normalen Kopf zeigt.
 //
@@ -76,6 +79,12 @@ const ID = {
   entnahmeVelo: '00000000-0000-4000-8000-000000000035',
   entnahmeVerein: '00000000-0000-4000-8000-000000000036',
   rueckzahlungVelo: '00000000-0000-4000-8000-000000000037',
+  autoversicherung: '00000000-0000-4000-8000-000000000041',
+  vignette: '00000000-0000-4000-8000-000000000042',
+  autosteuer: '00000000-0000-4000-8000-000000000043',
+  reparaturen: '00000000-0000-4000-8000-000000000044',
+  topfAuto: '00000000-0000-4000-8000-000000000045',
+  auszahlungVignette: '00000000-0000-4000-8000-000000000046',
 };
 
 // Ein Soll-Stand (Spec 004). Ohne Angaben: monatlich ab Januar 2026.
@@ -109,6 +118,8 @@ function posten(id, name, sollStaende) {
 }
 
 const POSTEN = [
+  posten(ID.autosteuer, 'Autosteuer', [stand(36000, { ...ansparen('jaehrlich', 6), ...FEST })]),
+  posten(ID.autoversicherung, 'Autoversicherung', [stand(120000, { ...ansparen('jaehrlich', 3), ...FEST })]),
   posten(ID.ferien, 'Ferien', [stand(1250000, jaehrlich(12))]),
   posten(ID.haftpflicht, 'Haftpflichtversicherungsprämie Familie und Hausrat', [stand(41230)]),
   posten(ID.lebensmittel, 'Lebensmittel', [
@@ -120,6 +131,7 @@ const POSTEN = [
   posten(ID.mobilitaet, 'Mobilität', [stand(15000)]),
   posten(ID.velo, 'Neues Velo', [stand(15000, FEST)]),
   posten(ID.notgroschen, 'Notgroschen', [stand(10000, FEST)]),
+  posten(ID.reparaturen, 'Reparaturen', [stand(5000, FEST)]),
   posten(ID.rechtsschutz, 'Rechtsschutz', [
     stand(24000, { ...ansparen('jaehrlich', 3), ...FEST }),
     stand(2000, { abMonat: '2027-04', ...FEST }),
@@ -127,6 +139,7 @@ const POSTEN = [
   posten(ID.strom, 'Strom', [stand(25500, { ...ansparen('quartal', 2), ...FEST })]),
   posten(ID.streaming, 'Streaming', [stand(3500, FEST)]),
   posten(ID.versicherung, 'Versicherung', [stand(120000, jaehrlich(3))]),
+  posten(ID.vignette, 'Vignette', [stand(4000, { ...ansparen('jaehrlich', 1), ...FEST })]),
   posten(ID.zahnarzt, 'Zahnarzt', [stand(30000, ansparen('halbjahr', 6))]),
 ];
 
@@ -178,13 +191,21 @@ const PERSONEN = [
 //   zurückgezahlt), Schuld CHF 100.00 schon beim Start, Schuldner «Privat
 //   Alex» (Spec 006b)
 // - Zahnarzt startet erst im Februar 2027 (kein Stand, kein Verlauf)
+// - Auto (Spec 008) CHF 460.00: Start CHF 400.00, Ist Dezember CHF 100.00
+//   von CHF 183.34, Vignette CHF 40.00 bezahlt; bis März 2027 fehlen
+//   CHF 189.98 für Autoversicherung
 // Jeder Topf gehört ab seinem Start zu einem Posten (Spec 008). Das Ist
 // wird vorher beim Posten eingetragen; topfSpeichern übernimmt es zum Topf.
-function topf(id, name, postenId, felder) {
-  const zugehoerigkeiten = [{ postenId, abMonat: felder.startMonat, bisMonat: null }];
+function topf(id, name, postenIds, felder) {
+  const ids = Array.isArray(postenIds) ? postenIds : [postenIds];
+  const zugehoerigkeiten = ids.map((postenId) => ({ postenId, abMonat: felder.startMonat, bisMonat: null }));
   return { id, name, zugehoerigkeiten, startschuld: CHF(0), startschuldner: null, startschuldText: '', zielbetrag: null, ...felder };
 }
 const TOEPFE = [
+  topf(ID.topfAuto, 'Auto', [ID.autoversicherung, ID.vignette, ID.autosteuer, ID.reparaturen], {
+    startMonat: MONAT,
+    startbetrag: CHF(40000),
+  }),
   topf(ID.topfRechtsschutz, 'Rechtsschutz', ID.rechtsschutz, { startMonat: MONAT, startbetrag: CHF(0) }),
   topf(ID.topfStrom, 'Strom', ID.strom, { startMonat: '2025-10', startbetrag: CHF(12000) }),
   topf(ID.topfNotgroschen, 'Notgroschen', ID.notgroschen, {
@@ -206,7 +227,9 @@ const TOEPFE = [
 const KONTO = { art: 'konto', id: null, text: '' };
 const VELO = { art: 'topf', id: ID.topfVelo, text: '' };
 const VEREIN = { art: 'sonstiges', id: null, text: 'Vereinskasse Turnverein' };
-const bewegung = (id, topfId, monat, art, rappen, text, schuldner = KONTO) => ({
+// postenId: welche Rechnung (Spec 008), nur bei einer Auszahlung eines
+// Topfs mit mehreren Posten; sonst setzt der Speicher sie selbst.
+const bewegung = (id, topfId, monat, art, rappen, text, schuldner = KONTO, postenId = null) => ({
   id,
   topfId,
   monat,
@@ -214,6 +237,7 @@ const bewegung = (id, topfId, monat, art, rappen, text, schuldner = KONTO) => ({
   betrag: CHF(rappen),
   text,
   schuldner: art === 'auszahlung' ? null : { ...schuldner },
+  ...(postenId ? { postenId } : {}),
 });
 const BEWEGUNGEN = [
   bewegung(ID.auszahlung, ID.topfStrom, '2026-11', 'auszahlung', 25500, 'Rechnung November'),
@@ -223,6 +247,7 @@ const BEWEGUNGEN = [
   bewegung(ID.ausgleich, ID.topfNotgroschen, MONAT, 'ausgleich', 5000, ''),
   // Neues Velo zahlt an Notgroschen zurück: senkt den Stand von Neues Velo.
   bewegung(ID.rueckzahlungVelo, ID.topfNotgroschen, MONAT, 'ausgleich', 3000, '', VELO),
+  bewegung(ID.auszahlungVignette, ID.topfAuto, MONAT, 'auszahlung', 4000, 'Vignette 2027', null, ID.vignette),
   bewegung(ID.auszahlungFebruar, ID.topfStrom, MONAT_REST, 'auszahlung', 25500, 'Rechnung Februar'),
 ];
 
@@ -235,6 +260,8 @@ async function testdatenEinfuellen(speicher) {
   }
   for (const p of PERSONEN) await speicher.personSpeichern(p);
   for (const t of TOEPFE) await speicher.topfSpeichern(t);
+  // Auto hat mehrere Posten: sein Ist gehört direkt dem Topf (Spec 008).
+  await speicher.topfIstSetzen(ID.topfAuto, MONAT, CHF(10000));
   for (const b of BEWEGUNGEN) await speicher.bewegungSpeichern(b);
 }
 

@@ -31,7 +31,8 @@ const {
   schuldenNachSchuldner,
   schuldetAn,
   offeneSchulden,
-  einzigerPostenId,
+  topfTeile,
+  teilPostenIds,
   BEWEGUNGSARTEN,
 } = require('./toepfe');
 const { aktuellerMonat, istGueltigerMonat } = require('./monat');
@@ -87,13 +88,11 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     return eintraege;
   }
 
-  // Ein Topf mit Posten, Ist und Bewegungen. postenListe sind alle Posten
-  // für die Regeln (Spec 008). Die Anzeige zeigt bis Spec 008, Teil 4 noch
-  // genau einen Posten (einzigerPostenId).
+  // Ein Topf mit Ist und Bewegungen. postenListe sind alle Posten, für die
+  // Regeln und die Namen der Teil-Posten (Spec 008).
   async function topfDaten(topf) {
     return {
       topf,
-      posten: await speicher.postenFinden(einzigerPostenId(topf)),
       postenListe: await speicher.postenAlle(),
       ist: await speicher.topfIstVerlauf(topf.id),
       bewegungen: await bewegungenDesTopfs(topf),
@@ -170,6 +169,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       seiteTopf({
         ...daten,
         zusammenfassung: topfZusammenfassung(daten, monat),
+        teile: topfTeile(daten, monat),
         // ?verlauf=alle zeigt alle Monate, jeder andere Wert wird ignoriert.
         verlauf: verlaufFuerSeite(topf, daten.ist, daten.bewegungen, monat, req.query.verlauf === 'alle'),
         monat,
@@ -181,10 +181,18 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
     );
   });
 
+  // Die Teil-Posten für «Topf bearbeiten», alphabetisch wie der Speicher:
+  // im aktuellen Monat, vor dem Start im Startmonat.
+  async function teilPostenFuerFormular(topf) {
+    const monat = heute() < topf.startMonat ? topf.startMonat : heute();
+    const ids = teilPostenIds(topf, monat);
+    return (await speicher.postenAlle()).filter((p) => ids.includes(p.id));
+  }
+
   router.get('/:id/bearbeiten', async (req, res, next) => {
     const topf = await speicher.topfFinden(req.params.id);
     if (!topf) return next();
-    const posten = await speicher.postenFinden(einzigerPostenId(topf));
+    const posten = await teilPostenFuerFormular(topf);
     res.type('html').send(seiteTopfBearbeiten({ topf, posten, heute: heute(), ...(await schuldnerNamen()) }));
   });
 
@@ -203,7 +211,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       bewegungen: await speicher.bewegungenZuTopf(topf.id),
     });
     if (Object.keys(fehler).length > 0) {
-      const posten = await speicher.postenFinden(einzigerPostenId(topf));
+      const posten = await teilPostenFuerFormular(topf);
       return res
         .status(400)
         .type('html')
@@ -354,6 +362,7 @@ function toepfeRouten({ speicher, jetzt, formularGrenzen }) {
       bewegung,
       von,
       loeschbar: bewegungLoeschbar(topf, bewegungen, bewegung.id),
+      postenListe: await speicher.postenAlle(),
       ...(await schuldnerNamen()),
     };
   }

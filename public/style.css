@@ -312,6 +312,62 @@ a.blaettern:hover {
   white-space: nowrap;
 }
 
+/* Karte «Posten in diesem Topf» (Spec 008): die Fälligkeit hinter dem
+   Namen grau und kleiner wie eine Nebenzeile, die Summe fett. Die Linie
+   über der Summe ist die Linie der Zeile davor. */
+.posten-karte-neben {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--nebentext);
+}
+
+.posten-karte-summe .posten-name,
+.posten-karte-summe .betrag {
+  font-weight: 700;
+}
+
+/* Die letzte Zeile hat keine Linie, sonst stünde sie doppelt am Kartenrand. */
+.posten-karte .posten:last-child {
+  border-bottom: none;
+}
+
+/* Zugeklappt eine Zeile «4 Posten · CHF 183.34 im Monat ›»; der Pfeil
+   dreht sich beim Aufklappen. Mindestens 44 px hoch (Leitsatz 15). */
+.posten-karte-kopf {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.posten-karte-kopf::-webkit-details-marker {
+  display: none;
+}
+
+.posten-karte-kopf .betrag {
+  white-space: nowrap;
+  color: var(--hauptblau);
+}
+
+.posten-karte-pfeil {
+  display: inline-block;
+  margin-left: 0.375rem;
+  transition: transform 0.15s;
+}
+
+.posten-karte-details[open] .posten-karte-pfeil {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .posten-karte-pfeil {
+    transition: none;
+  }
+}
+
 /* Seite «Interne Schulden»: je Schuldner ein eigener Bereich mit Abstand
    und Trennlinie (Leitsatz 13). Der Kopf nennt Schuldner und Summe, ein
    langer Name bricht um, der Betrag bleibt ganz. */

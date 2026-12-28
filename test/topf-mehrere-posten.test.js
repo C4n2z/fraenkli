@@ -125,7 +125,7 @@ test('Kriterium 7: nach «Rechnung bezahlt · Vignette» im Januar zeigt der Top
     bewegungen: [auszahlung('2027-01', 'g', 4000)],
   };
   const z = topfZusammenfassung(daten, '2027-01');
-  assert.deepEqual(z.rechnungenJetzt, [{ postenId: 'g', rechnung: CHF(4000), bezahlt: true }]);
+  assert.deepEqual(z.rechnungenJetzt, [{ postenId: 'g', name: 'Vignette', rechnung: CHF(4000), bezahlt: true }]);
   assert.equal(z.faelligJetzt, true);
   assert.equal(z.bezahlt, true);
   assert.equal(z.monat, '2027-01');

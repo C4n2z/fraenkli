@@ -12,7 +12,7 @@ const { erstelleSpeicher } = require('../src/repository/speicher');
 const { monatsUebersicht } = require('../src/monatsansicht');
 const { NAME_MAX } = require('../src/budgetposten');
 const { gemeinsamerBeitrag } = require('../src/beitraege');
-const { topfZusammenfassung, bewegungenFuerTopf, offeneSchulden, topfInMonat } = require('../src/toepfe');
+const { topfZusammenfassung, bewegungenFuerTopf, offeneSchulden, topfInMonat, teilPostenIds } = require('../src/toepfe');
 const {
   HEUTE,
   MONAT,
@@ -34,20 +34,29 @@ async function gefuellterSpeicher() {
   return speicher;
 }
 
+// Wie die App (uebersichtLaden): Das Ist eines Topf-Postens gehört dem
+// Topf, und ein Topf mit mehreren Posten ist eine Topf-Zeile (Spec 008).
 async function uebersicht(speicher, monat, { mitBeitrag = false } = {}) {
   const posten = await speicher.postenAlle();
   const toepfe = await speicher.toepfeAlle();
+  const alle = await speicher.bewegungenAlle();
+  const istJeTopf = new Map();
+  const jePosten = new Map();
+  for (const topf of toepfe) {
+    const verlauf = await speicher.topfIstVerlauf(topf.id);
+    if (verlauf.get(monat)) istJeTopf.set(topf.id, verlauf.get(monat));
+    const daten = { topf, postenListe: posten, ist: verlauf, bewegungen: bewegungenFuerTopf(topf.id, alle) };
+    const eintrag = { topf, zusammenfassung: topfZusammenfassung(daten, monat) };
+    for (const id of teilPostenIds(topf, monat)) jePosten.set(id, eintrag);
+  }
   const ist = new Map();
   for (const p of posten) {
-    // Wie die App: Das Ist eines Topf-Postens gehört dem Topf (Spec 008).
     const topf = topfInMonat(toepfe, p.id, monat);
-    const betrag = topf
-      ? (await speicher.topfIstVerlauf(topf.id)).get(monat)
-      : await speicher.istFinden(p.id, monat);
+    const betrag = topf ? istJeTopf.get(topf.id) : await speicher.istFinden(p.id, monat);
     if (betrag) ist.set(p.id, betrag);
   }
   const beitrag = mitBeitrag ? gemeinsamerBeitrag(PERSONEN, monat) : null;
-  return monatsUebersicht(posten, ist, monat, { beitrag });
+  return monatsUebersicht(posten, ist, monat, { beitrag, toepfe: jePosten, istJeTopf });
 }
 
 async function starteApp(t) {
@@ -61,16 +70,24 @@ async function starteApp(t) {
 
 test('Testdaten: Dezember 2026 zeigt alle geforderten Fälle, Übrig bleibt positiv', async () => {
   const { zeilen, summe } = await uebersicht(await gefuellterSpeicher(), MONAT);
-  const name = (z) => z.posten.name;
+  const name = (z) => z.name;
 
   assert.deepEqual(zeilen.filter((z) => z.ueberschritten).map(name), ['Lebensmittel']);
   assert.deepEqual(zeilen.filter((z) => z.ist === null).map(name), ['Streaming']);
   assert.ok(summe.uebrig.rappen > 0, 'Summe Übrig positiv');
   // Jährlicher Posten mit fünfstelligem Betrag ist im Dezember zu sehen,
   // die Versicherung (März) nicht.
-  const ferien = zeilen.find((z) => z.posten.id === ID.ferien);
+  const ferien = zeilen.find((z) => z.posten?.id === ID.ferien);
   assert.ok(ferien && ferien.soll.rappen >= 1000000);
-  assert.ok(!zeilen.some((z) => z.posten.id === ID.versicherung));
+  assert.ok(!zeilen.some((z) => z.posten?.id === ID.versicherung));
+  // Spec 008: Auto ist eine Topf-Zeile mit CHF 100.00 von CHF 183.34, die
+  // vier Teil-Posten haben keine eigene Zeile.
+  const auto = zeilen.find((z) => z.name === 'Auto');
+  assert.equal(auto.art, 'topf');
+  assert.deepEqual([auto.ist.rappen, auto.soll.rappen], [10000, 18334]);
+  for (const id of [ID.autoversicherung, ID.vignette, ID.autosteuer, ID.reparaturen]) {
+    assert.ok(!zeilen.some((z) => z.posten?.id === id), id);
+  }
 });
 
 test('Testdaten: September 2025 hat keine Posten', async () => {
@@ -116,7 +133,7 @@ test('Testdaten: Lebensmittel bekommt vor und nach dem Bild-Monat den Rest', asy
   for (const s of mitRest[0].sollStaende.filter((s) => s.rest === true)) assert.equal(s.betrag, null);
 
   const speicher = await gefuellterSpeicher();
-  const lebensmittel = (u) => u.zeilen.find((z) => z.posten.id === ID.lebensmittel);
+  const lebensmittel = (u) => u.zeilen.find((z) => z.posten?.id === ID.lebensmittel);
   assert.equal(lebensmittel(await uebersicht(speicher, MONAT, { mitBeitrag: true })).rest, false);
 
   const mitBeitrag = await uebersicht(speicher, MONAT_REST, { mitBeitrag: true });
@@ -137,7 +154,7 @@ test('Testdaten: Dezember 2027 hat einen Fehlbetrag und ist überschritten', asy
   assert.ok(u.budget.fehlbetrag && u.budget.fehlbetrag.rappen > 0, 'Fehlbetrag');
   assert.deepEqual(u.budget.rest, { rappen: 0, waehrung: 'CHF' });
   assert.ok(u.summe.uebrig.rappen < 0, 'Summe Übrig negativ');
-  const lebensmittel = u.zeilen.find((z) => z.posten.id === ID.lebensmittel);
+  const lebensmittel = u.zeilen.find((z) => z.posten?.id === ID.lebensmittel);
   assert.deepEqual(lebensmittel.soll, { rappen: 0, waehrung: 'CHF' });
   assert.equal(lebensmittel.ueberschritten, true);
 });
@@ -163,10 +180,19 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
     );
     z[topf.name].arten = bewegungen.map((b) => b.art);
   }
-  assert.deepEqual(Object.keys(z), ['Neues Velo', 'Notgroschen', 'Rechtsschutz', 'Strom', 'Zahnarzt']);
+  assert.deepEqual(Object.keys(z), ['Auto', 'Neues Velo', 'Notgroschen', 'Rechtsschutz', 'Strom', 'Zahnarzt']);
   assert.deepEqual(
     Object.values(z).map((t) => t.art),
-    ['sparziel', 'reserve', 'rechnung', 'rechnung', 'rechnung'],
+    ['rechnung', 'sparziel', 'reserve', 'rechnung', 'rechnung', 'rechnung'],
+  );
+  // Spec 008: Auto mit vier Posten, Vignette schon bezahlt, bis März 2027
+  // fehlen CHF 189.98 für die Autoversicherung (je CHF 47.50 in 4 Monaten).
+  assert.equal(z.Auto.anzahlPosten, 4);
+  assert.deepEqual(z.Auto.arten, ['auszahlung']);
+  assert.deepEqual(z.Auto.stand, { rappen: 46000, waehrung: 'CHF' });
+  assert.deepEqual(
+    [z.Auto.reicht.faellig, z.Auto.reichtName, z.Auto.reicht.fehlt.rappen, z.Auto.reicht.mehrJeMonat.rappen],
+    ['2027-03', 'Autoversicherung', 18998, 4750],
   );
   assert.equal(z.Rechtsschutz.reicht.reicht, false);
   assert.equal(z.Rechtsschutz.minusMonat, null);
@@ -208,6 +234,7 @@ test('Testdaten: nach der Umstellung aufs Topf-Ist gleiche Stände und gleiches 
     staende[topf.name] = z.stand ? z.stand.rappen : null;
   }
   assert.deepEqual(staende, {
+    Auto: 46000,
     'Neues Velo': 52000,
     Notgroschen: 86000,
     Rechtsschutz: 2000,
@@ -216,7 +243,7 @@ test('Testdaten: nach der Umstellung aufs Topf-Ist gleiche Stände und gleiches 
   });
 
   const { zeilen } = await uebersicht(speicher, MONAT);
-  const ist = (id) => zeilen.find((z) => z.posten.id === id).ist?.rappen ?? null;
+  const ist = (id) => zeilen.find((z) => z.posten?.id === id).ist?.rappen ?? null;
   assert.deepEqual(
     [ID.velo, ID.notgroschen, ID.rechtsschutz, ID.strom].map(ist),
     [15000, 10000, 2000, 8500],
@@ -226,14 +253,14 @@ test('Testdaten: nach der Umstellung aufs Topf-Ist gleiche Stände und gleiches 
   assert.equal(ist(ID.zahnarzt), 5000);
 });
 
-test('Ansichten: 49 eindeutige Ansichten, 4 Grössen nach Spec, 196 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 49);
+test('Ansichten: 54 eindeutige Ansichten, 4 Grössen nach Spec, 216 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 54);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 196);
+  assert.equal(new Set(namen).size, 216);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });
