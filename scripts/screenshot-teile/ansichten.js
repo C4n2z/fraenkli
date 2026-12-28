@@ -1,4 +1,4 @@
-// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und achtundfünfzig
+// Was `npm run screenshots` fotografiert (Spec 003): vier Grössen und sechzig
 // Ansichten. Kommt eine neue Seite dazu, gehört sie in diese Liste.
 //
 // Diese Datei braucht weder Playwright noch Edge. Darum können die normalen
@@ -9,11 +9,13 @@
 // - pfad:     die Seite, die zuerst geöffnet wird
 // - formular: (optional) Felder, die ausgefüllt werden, bevor das Formular
 //             abgeschickt wird. Schlüssel ist der Feldname (name-Attribut).
+//             Bei Häkchen ist der Wert eine Liste: Diese werden gesetzt.
 // - knopf:    (optional) mit formular: der Knopf mit name="aktion" und
 //             diesem value, der das Formular abschickt. Ohne: «Speichern» in
 //             der Speichern-Leiste, wo es eine gibt, sonst der erste Knopf.
 // - fokus:    (optional) wohin der Fokus vor dem Bild kommt:
 //             'erstes-feld'  erstes Eingabefeld der Seite
+//             'erstes-haekchen' erstes Häkchen (checkbox) der Seite
 //             'fehlerfeld'   erstes Feld mit aria-invalid="true"
 //             'postenzeile'  mit der Tab-Taste bis zur ersten Postenzeile
 //             'aufgeklappt'  die erste zugeklappte Zeile (summary) antippen
@@ -141,6 +143,17 @@ const ANSICHTEN = [
     fokus: 'fehlerfeld',
     status: 400,
   },
+  // Spec 008, Teil 5a: Häkchen «Für welche Posten?». Zwei gesetzt, der Name
+  // fehlt: Nach dem Fehler bleiben beide Häkchen gesetzt. Dazu der
+  // Fokusring auf dem ersten Häkchen.
+  {
+    name: 'topf-neu-mehrere',
+    pfad: '/toepfe/neu',
+    formular: { name: '', postenId: [ID.ferien, ID.streaming] },
+    fokus: 'fehlerfeld',
+    status: 400,
+  },
+  { name: 'topf-neu-fokus', pfad: '/toepfe/neu', fokus: 'erstes-haekchen', status: 200 },
   // Detailseite: Rechnung mit «fehlen» und Vorschlag; Reserve mit Schuld,
   // Entnahme und Ausgleich; Topf, der erst später startet.
   { name: 'topf-detail', pfad: `/toepfe/${ID.topfRechtsschutz}`, status: 200 },

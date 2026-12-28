@@ -54,14 +54,17 @@ function waehlbarePosten(posten, toepfe) {
 //
 // eingabe:    { name, postenId, startMonat, startbetrag, zielbetrag,
 //               startschuld, startschuldner, startschuldnerText,
-//               startschuldText } als Texte
-// andere:     alle bestehenden Töpfe (für doppelte Namen und als Auswahl
+//               startschuldText } als Texte; postenId beim Anlegen ein
+//               Text (ein Häkchen) oder eine Liste (mehrere, Spec 008)
+// andere:    alle bestehenden Töpfe (für doppelte Namen und als Auswahl
 //             bei «Wer schuldet es zurück?»)
 // personen:   alle Personen, für «Wer schuldet es zurück?»
 // waehlbar:   beim Anlegen die Posten aus waehlbarePosten
 // topf:       beim Ändern der Topf selbst. Dann zählt postenId aus der
 //             Eingabe nicht: Die Posten bleiben (siehe topfAendern).
 // bewegungen: beim Ändern die Bewegungen des Topfs
+//
+// werte.postenIds gibt es nur beim Anlegen (postenAuswahlLesen).
 function topfEingabePruefen(eingabe, { andere = [], personen = [], waehlbar = [], topf = null, bewegungen = [] } = {}) {
   const fehler = {};
   const werte = {};
@@ -82,15 +85,12 @@ function topfEingabePruefen(eingabe, { andere = [], personen = [], waehlbar = []
   }
   werte.name = name;
 
-  // Posten: beim Ändern fest (topfAendern übernimmt sie), beim Anlegen nur
-  // aus der Auswahl.
+  // Posten: beim Ändern fest (topfAendern übernimmt sie), beim Anlegen ein
+  // oder mehrere Häkchen aus der Auswahl (Spec 008).
   if (!topf) {
-    if (typeof eingabe.postenId === 'string' && waehlbar.some((p) => p.id === eingabe.postenId)) {
-      werte.postenId = eingabe.postenId;
-    } else {
-      fehler.postenId = 'Bitte einen Budgetposten wählen.';
-      werte.postenId = null;
-    }
+    const gelesen = postenAuswahlLesen(eingabe.postenId, waehlbar);
+    if (gelesen.fehler) fehler.postenId = gelesen.fehler;
+    werte.postenIds = gelesen.postenIds;
   }
 
   // Startmonat: keine Bewegung darf davor liegen.
@@ -165,10 +165,34 @@ function topfEingabePruefen(eingabe, { andere = [], personen = [], waehlbar = []
   return { werte, fehler };
 }
 
-// Legt einen neuen Topf aus geprüften Werten an. Der Posten gehört ab dem
-// Start dazu, ohne Ende (Spec 008).
+// Liest die Häkchen «Für welche Posten?» beim Anlegen (Spec 008, Teil 5a).
+//
+// auswahl:  das Feld postenId: ein Text bei einem Häkchen, eine Liste bei
+//           mehreren, undefined bei keinem
+// waehlbar: die Posten aus waehlbarePosten
+//
+// Rückgabe: { postenIds, fehler }. postenIds sind die gewählten Posten in
+// der Reihenfolge von waehlbar, jeder einmal. Ist ein gewählter Posten
+// nicht wählbar (hat schon einen Topf, bekommt den Rest, unbekannt), gilt
+// die ganze Auswahl als Fehler (Kriterien 3 und 14); die gültigen Häkchen
+// bleiben für das Formular erhalten.
+function postenAuswahlLesen(auswahl, waehlbar) {
+  const liste = Array.isArray(auswahl) ? auswahl : [auswahl];
+  const gewaehlt = new Set(liste.filter((id) => typeof id === 'string' && id !== ''));
+  const postenIds = waehlbar.filter((p) => gewaehlt.has(p.id)).map((p) => p.id);
+  if (postenIds.length < gewaehlt.size) return { postenIds, fehler: POSTEN_NICHT_WAEHLBAR };
+  if (postenIds.length === 0) return { postenIds, fehler: POSTEN_KEINER };
+  return { postenIds, fehler: null };
+}
+
+const POSTEN_KEINER = 'Bitte mindestens einen Budgetposten wählen.';
+const POSTEN_NICHT_WAEHLBAR =
+  'Ein gewählter Posten lässt sich nicht nehmen: Er hat schon einen Topf oder bekommt den Rest. Bitte die Auswahl prüfen.';
+
+// Legt einen neuen Topf aus geprüften Werten an. Die gewählten Posten
+// gehören ab dem Start dazu, ohne Ende (Spec 008).
 function neuerTopf(werte) {
-  const zugehoerigkeiten = [{ postenId: werte.postenId, abMonat: werte.startMonat, bisMonat: null }];
+  const zugehoerigkeiten = werte.postenIds.map((postenId) => ({ postenId, abMonat: werte.startMonat, bisMonat: null }));
   return { id: randomUUID(), ...topfFelder(werte, zugehoerigkeiten) };
 }
 

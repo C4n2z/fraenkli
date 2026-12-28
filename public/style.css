@@ -924,7 +924,17 @@ a.blaettern:hover {
   width: 22px;
   height: 22px;
   margin: 0;
+  flex-shrink: 0;
   accent-color: var(--hauptblau);
+}
+
+/* Lange Wörter wie «Haftpflichtversicherungsprämie» bei den Häkchen von
+   «Neuer Topf» (Spec 008) brechen auch auf 320 px um, statt über den Rand
+   zu laufen. Wie bei .posten-name. */
+.auswahl span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .hilfe {

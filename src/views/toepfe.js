@@ -1008,7 +1008,7 @@ function seiteBewegungLoeschen({ topf, bewegung, loeschbar, von = null, toepfe =
 // Reihenfolge der Felder für die Fehlerbox.
 const FELDER = [
   { name: 'name', ziel: 'feld-name', text: 'Name' },
-  { name: 'postenId', ziel: 'feld-postenId', text: 'Posten' },
+  { name: 'postenId', ziel: 'feld-postenId', text: 'Für welche Posten' },
   { name: 'startMonat', ziel: 'feld-startMonat', text: 'Startmonat' },
   { name: 'startbetrag', ziel: 'feld-startbetrag', text: 'Startbetrag in CHF' },
   { name: 'zielbetrag', ziel: 'feld-zielbetrag', text: 'Zielbetrag in CHF' },
@@ -1018,23 +1018,32 @@ const FELDER = [
   { name: 'startschuldText', ziel: 'feld-startschuldText', text: 'Wofür' },
 ];
 
-// Auswahl «Posten»: zuerst «Bitte wählen», dann die freien Posten.
-function postenOptionen(waehlbar, gewaehlt) {
-  const gefunden = waehlbar.some((p) => p.id === gewaehlt);
-  const leer = `\n          <option value=""${gefunden ? '' : ' selected'}>Bitte wählen</option>`;
-  return (
-    leer +
-    waehlbar
-      .map(
-        (p) =>
-          `\n          <option value="${escapeHtml(p.id)}"${p.id === gewaehlt ? ' selected' : ''}>${escapeHtml(p.name)}</option>`,
-      )
-      .join('')
-  );
+// Die IDs der Häkchen, die gesetzt bleiben: das Feld postenId als Text
+// (ein Häkchen) oder Liste (mehrere), sonst keine.
+function gewaehltePosten(wert) {
+  if (Array.isArray(wert)) return wert.filter((id) => typeof id === 'string');
+  return typeof wert === 'string' ? [wert] : [];
 }
 
-// Feld «Posten»: beim Anlegen eine Auswahl, beim Ändern ein fester Text
-// mit allen Teil-Posten (Spec 008; Teil 5 bringt dafür Häkchen).
+// Feld «Für welche Posten?» beim Anlegen (Spec 008, Teil 5a): ein Häkchen
+// je freiem Posten, alphabetisch, keines vorgewählt. Gleicher Baustein wie
+// die Radioknöpfe von «Welche Rechnung?»; lange Namen brechen um. Das erste
+// Häkchen hat die id für den Link der Fehlerbox, die Hilfe wird an jedem
+// Häkchen vorgelesen.
+function postenHaekchen(waehlbar, gewaehlt, fehler) {
+  const haekchen = waehlbar.map((p, i) => {
+    const id = i === 0 ? 'feld-postenId' : `feld-postenId-${i + 1}`;
+    const checked = gewaehlt.includes(p.id) ? ' checked' : '';
+    return `\n        <label class="auswahl"><input type="checkbox" name="postenId" id="${id}" value="${escapeHtml(p.id)}"${checked}${ariaAttribute('postenId', fehler, 'hilfe-postenId')}> <span>${escapeHtml(p.name)}</span></label>`;
+  });
+  return `      <fieldset class="feld">
+        <legend>Für welche Posten?</legend>
+        <p class="hilfe" id="hilfe-postenId">Ein Topf kann für mehrere Posten sein, zum Beispiel Vignette und Autoversicherung.</p>${haekchen.join('')}${feldFehler('postenId', fehler)}
+      </fieldset>`;
+}
+
+// Feld «Posten»: beim Anlegen Häkchen, beim Ändern ein fester Text mit
+// allen Teil-Posten (Spec 008; Teil 5b bringt dafür ein eigenes Formular).
 function postenFeld({ eingabe, fehler, waehlbar, posten }) {
   if (posten) {
     const hilfe = posten.length > 1 ? 'Die Posten lassen sich nicht ändern.' : 'Der Posten lässt sich nicht ändern.';
@@ -1043,11 +1052,7 @@ function postenFeld({ eingabe, fehler, waehlbar, posten }) {
         <p class="hilfe">${hilfe}</p>
       </div>`;
   }
-  return `      <div class="feld">
-        <label for="feld-postenId">Posten</label>
-        <select id="feld-postenId" name="postenId"${ariaAttribute('postenId', fehler)}>${postenOptionen(waehlbar, textWert(eingabe.postenId))}
-        </select>${feldFehler('postenId', fehler)}
-      </div>`;
+  return postenHaekchen(waehlbar, gewaehltePosten(eingabe.postenId), fehler);
 }
 
 // Formular für «Neuer Topf» und «Topf bearbeiten».
@@ -1107,7 +1112,7 @@ ${postenFeld({ eingabe, fehler, waehlbar, posten })}
 function seiteNeuerTopf({ waehlbar, eingabe, fehler = {}, heute, toepfe = [], personen = [] }) {
   let inhalt;
   if (waehlbar.length === 0) {
-    inhalt = `    <p class="nebentext">Alle Budgetposten haben schon einen Topf, oder es gibt noch keine. Ein Topf gehört immer zu einem Budgetposten.</p>
+    inhalt = `    <p class="nebentext">Alle Budgetposten haben schon einen Topf, oder es gibt noch keine. Ein Topf gehört immer zu mindestens einem Budgetposten.</p>
     <a class="knopf knopf-haupt" href="/budgetposten/neu"><span class="knopf-plus" aria-hidden="true">+</span>Neuer Budgetposten</a>
     <a class="link-zurueck" href="/toepfe">Zurück zu den Töpfen</a>`;
   } else {

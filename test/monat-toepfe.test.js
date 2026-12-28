@@ -139,12 +139,15 @@ test('Fälligkeitsmonat: Block «Diesen Monat fällig» mit Link zum Formular', 
   assert.doesNotMatch(await seite(baseUrl, '/monat/2027-02'), /Diesen Monat fällig/);
 });
 
-test('Nach der Auszahlung: «Rechnung März 2027 bezahlt» überall, kein Block, kein «fällig»', async (t) => {
+// Seit Spec 008, Teil 4c zeigt die Zeile nach der Bezahlung die nächste
+// Fälligkeit statt keiner.
+test('Nach der Auszahlung: «Rechnung März 2027 bezahlt», kein Block, die nächste Fälligkeit «fällig im März 2028»', async (t) => {
   const { baseUrl, speicher } = await starteApp(t);
   await speicher.bewegungSpeichern(bewegung('b1', 't-rs', '2027-03', 'auszahlung', 24000));
   const maerz = await seite(baseUrl, '/monat/2027-03');
   const rs = zeile(maerz, 'Rechtsschutz');
   assert.ok(rs.includes(ZUSTAND('bezahlt', '✓', 'Rechnung', ' März 2027 bezahlt')), rs);
+  assert.ok(rs.includes(TEIL('fällig im März 2028')), rs);
   assert.doesNotMatch(rs, /Rechnung diesen Monat fällig|fehlen/);
   assert.doesNotMatch(maerz, /Diesen Monat fällig/);
 });

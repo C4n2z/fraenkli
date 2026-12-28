@@ -199,12 +199,22 @@ test('«Neuer Topf»: Felder, Vorgaben, Hilfetexte, nur freie Posten ohne Restpo
   assert.match(body, /<title>Neuer Topf – Fränkli<\/title>/);
   assert.match(body, /<a class="nav-link" href="\/toepfe" aria-current="page">/);
   assert.match(body, /<form class="formular" method="post" action="\/toepfe" novalidate>/);
-  // Posten: «Bitte wählen», dann nur Posten ohne Topf und ohne Restposten
-  const auswahl = /<select id="feld-postenId" name="postenId">([\s\S]*?)<\/select>/.exec(body)[1];
-  assert.match(auswahl, /<option value="" selected>Bitte wählen<\/option>/);
-  assert.match(auswahl, /<option value="p-rechtsschutz">Rechtsschutz<\/option>/);
-  assert.match(auswahl, /<option value="p-urlaub">Urlaub<\/option>/);
-  assert.doesNotMatch(auswahl, /Kaution|Lebensmittel/);
+  // Posten (Spec 008, Teil 5a): ein Häkchen je Posten ohne Topf und ohne
+  // Restposten, alphabetisch, keines vorgewählt, Hilfe wird vorgelesen.
+  const auswahl = /<fieldset class="feld">\s*<legend>Für welche Posten\?<\/legend>([\s\S]*?)<\/fieldset>/.exec(body)[1];
+  assert.match(
+    auswahl,
+    /<p class="hilfe" id="hilfe-postenId">Ein Topf kann für mehrere Posten sein, zum Beispiel Vignette und Autoversicherung.<\/p>/,
+  );
+  const haekchen = [...auswahl.matchAll(/<label class="auswahl"><input type="checkbox" name="postenId" id="([^"]+)" value="([^"]+)" aria-describedby="hilfe-postenId"> <span>([^<]+)<\/span><\/label>/g)];
+  assert.deepEqual(
+    haekchen.map((m) => [m[1], m[2], m[3]]),
+    [
+      ['feld-postenId', 'p-rechtsschutz', 'Rechtsschutz'],
+      ['feld-postenId-2', 'p-urlaub', 'Urlaub'],
+    ],
+  );
+  assert.doesNotMatch(auswahl, /checked|Kaution|Lebensmittel/);
   // Startmonat: Vorgabe aktueller Monat
   assert.match(body, /<select id="feld-startMonat" name="startMonat">[\s\S]*?<option value="2026-12" selected>Dezember 2026<\/option>/);
   // Hilfetexte und Schuld-Block
@@ -226,7 +236,7 @@ test('«Neuer Topf» ohne freien Posten: Hinweis und «Neuer Budgetposten» stat
   assert.equal(res.status, 200);
   assert.match(
     body,
-    /Alle Budgetposten haben schon einen Topf, oder es gibt noch keine. Ein Topf gehört immer zu einem Budgetposten./,
+    /Alle Budgetposten haben schon einen Topf, oder es gibt noch keine. Ein Topf gehört immer zu mindestens einem Budgetposten./,
   );
   assert.match(body, /<a class="knopf knopf-haupt" href="\/budgetposten\/neu">[\s\S]*Neuer Budgetposten<\/a>/);
   assert.doesNotMatch(body, /<form/);
@@ -278,7 +288,7 @@ test('Kriterium 13: schon offene Schuld mit Begründung, ohne Begründung Meldun
   assert.match(body, /id="feld-startschuldText"[^>]*aria-invalid="true" aria-describedby="fehler-startschuldText hilfe-startschuldText"/);
   // Eingaben bleiben erhalten
   assert.match(body, /name="name" maxlength="30" autocomplete="off" value="Rücklagen"/);
-  assert.match(body, /<option value="p-kaution" selected>Kaution<\/option>/);
+  assert.match(body, /value="p-kaution" checked aria-describedby="hilfe-postenId"> <span>Kaution<\/span>/);
   assert.deepEqual(await speicher.toepfeAlle(), []);
 
   const ok = await senden(baseUrl, { ...felder, startschuldText: 'Möbel vorgestreckt' });
@@ -366,8 +376,15 @@ test('«Neuer Topf» mit Fehlern: Fehlerbox in Feldreihenfolge, nichts gespeiche
     'feld-startschuld',
   ]);
   assert.match(body, /Bitte einen anderen Namen wählen: «Urlaub» gibt es schon./);
-  assert.match(body, /Bitte einen Budgetposten wählen./);
-  assert.match(body, /<option value="" selected>Bitte wählen<\/option>/);
+  // Urlaub hat schon einen Topf: Meldung am Feld, Kaution bleibt angeboten,
+  // kein Häkchen gesetzt.
+  assert.match(
+    body,
+    /<p class="feld-fehler" id="fehler-postenId">Ein gewählter Posten lässt sich nicht nehmen: Er hat schon einen Topf oder bekommt den Rest. Bitte die Auswahl prüfen.<\/p>/,
+  );
+  assert.match(body, /<a href="#feld-postenId">Für welche Posten: Ein gewählter Posten/);
+  assert.match(body, /id="feld-postenId" value="p-kaution" aria-invalid="true" aria-describedby="fehler-postenId hilfe-postenId">/);
+  assert.doesNotMatch(body, /checked/);
   assert.doesNotMatch(body, /<b>x<\/b>/);
   assert.match(body, /value="&quot;&gt;&lt;b&gt;x&lt;\/b&gt;"/);
   assert.equal((await speicher.toepfeAlle()).length, 1);
