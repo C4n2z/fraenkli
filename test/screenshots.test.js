@@ -253,14 +253,14 @@ test('Testdaten: nach der Umstellung aufs Topf-Ist gleiche Stände und gleiches 
   assert.equal(ist(ID.zahnarzt), 5000);
 });
 
-test('Ansichten: 54 eindeutige Ansichten, 4 Grössen nach Spec, 216 Dateinamen', () => {
-  assert.equal(ANSICHTEN.length, 54);
+test('Ansichten: 55 eindeutige Ansichten, 4 Grössen nach Spec, 220 Dateinamen', () => {
+  assert.equal(ANSICHTEN.length, 55);
   assert.deepEqual(
     GROESSEN.map((g) => `${g.name} ${g.breite}x${g.hoehe}`),
     ['handy 390x844', 'handy-schmal 320x700', 'handy-quer 844x390', 'laptop 1280x800'],
   );
   const namen = ANSICHTEN.flatMap((a) => GROESSEN.map((g) => dateiname(a, g)));
-  assert.equal(new Set(namen).size, 216);
+  assert.equal(new Set(namen).size, 220);
   assert.equal(dateiname({ name: 'monat-mit-posten' }, GROESSEN[0]), 'monat-mit-posten__handy.png');
   for (const n of namen) assert.match(n, /^[a-z-]+__[a-z-]+\.png$/);
 });
