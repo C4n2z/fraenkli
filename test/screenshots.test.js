@@ -12,7 +12,7 @@ const { erstelleSpeicher } = require('../src/repository/speicher');
 const { monatsUebersicht } = require('../src/monatsansicht');
 const { NAME_MAX } = require('../src/budgetposten');
 const { gemeinsamerBeitrag } = require('../src/beitraege');
-const { topfZusammenfassung, bewegungenFuerTopf, offeneSchulden, einzigerPostenId, topfInMonat } = require('../src/toepfe');
+const { topfZusammenfassung, bewegungenFuerTopf, offeneSchulden, topfInMonat } = require('../src/toepfe');
 const {
   HEUTE,
   MONAT,
