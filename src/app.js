@@ -275,7 +275,8 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     const posten = await speicher.postenFinden(req.params.id);
     if (!posten) return next();
     const eingabe = postenFormular(req.body);
-    const topf = await speicher.topfZuPosten(posten.id);
+    // Bei mehreren Töpfen nacheinander nennt die Meldung den jüngsten.
+    const topf = (await speicher.toepfeZuPosten(posten.id)).at(-1) ?? null;
     const { werte, fehler } = postenEingabePruefen(eingabe, {
       andere: await speicher.postenAlle(),
       eigeneId: posten.id,
@@ -291,31 +292,39 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     res.redirect(303, '/budgetposten');
   });
 
-  // Posten, Topf, was mit dem Topf passiert (folgen, siehe
-  // postenLoeschFolgen) und welche Sperre gilt, oder null:
+  // Posten, seine Töpfe und welche Sperre gilt, oder null, wenn es den
+  // Posten nicht gibt. Ein Posten kann nacheinander zu mehreren Töpfen
+  // gehören (Spec 008); jeder steht mit dem, was mit ihm passiert (folgen,
+  // siehe postenLoeschFolgen), in der Reihenfolge, in der der Posten
+  // dazukam. sperre ist null oder { art, topf, folgen } für den ersten
+  // Topf, der sperrt:
   //   'rechnungen' für den Posten ist im Topf eine Rechnung erfasst, der
   //                Topf bleibt (Spec 008, Kriterium 11)
   //   'luecke'     der Topf hätte danach einen Monat ohne Posten
   //   'schulden'   der Topf wird mitgelöscht und hat noch offene Schulden
   //                oder schuldet einem anderen Topf (Spec 006b, «Löschen»)
-  // null, wenn es den Posten nicht gibt.
   async function postenZumLoeschen(id) {
     const posten = await speicher.postenFinden(id);
     if (!posten) return null;
-    const topf = await speicher.topfZuPosten(posten.id);
     const heute = aktuellerMonat(jetzt());
-    if (!topf) return { posten, topf, folgen: null, sperre: null, heute };
     const eintraege = await toepfeMitBewegungen();
-    const eigene = eintraege.find((e) => e.topf.id === topf.id).bewegungen;
-    const folgen = postenLoeschFolgen(topf, posten.id, eigene);
+    const toepfe = [];
     let sperre = null;
-    if (folgen.topfBleibt) {
-      if (folgen.rechnungen > 0) sperre = 'rechnungen';
-      else if (folgen.luecke !== null) sperre = 'luecke';
-    } else if (inOffenerSchuld({ art: 'topf', id: topf.id }, eintraege)) {
-      sperre = 'schulden';
+    for (const topf of await speicher.toepfeZuPosten(posten.id)) {
+      const eigene = eintraege.find((e) => e.topf.id === topf.id).bewegungen;
+      const folgen = postenLoeschFolgen(topf, posten.id, eigene);
+      toepfe.push({ topf, folgen });
+      if (sperre) continue;
+      let art = null;
+      if (folgen.topfBleibt) {
+        if (folgen.rechnungen > 0) art = 'rechnungen';
+        else if (folgen.luecke !== null) art = 'luecke';
+      } else if (inOffenerSchuld({ art: 'topf', id: topf.id }, eintraege)) {
+        art = 'schulden';
+      }
+      if (art) sperre = { art, topf, folgen };
     }
-    return { posten, topf, folgen, sperre, heute };
+    return { posten, toepfe, sperre, heute };
   }
 
   // Bestätigungsseite. Ein GET löscht nie etwas.

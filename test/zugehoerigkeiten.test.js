@@ -102,7 +102,7 @@ test('Topf mit mehreren Posten speichern; heraus gehen Kopien, bisMonat ist gese
   // Fehlt bisMonat, gilt die Zugehörigkeit offen.
   await speicher.topfSpeichern(topf('handy', [{ postenId: 'p-handy', abMonat: '2026-12' }]));
   assert.deepEqual((await speicher.topfFinden('handy')).zugehoerigkeiten, [z('p-handy', '2026-12')]);
-  assert.equal((await speicher.topfZuPosten('p-vign')).id, 'auto');
+  assert.deepEqual((await speicher.toepfeZuPosten('p-vign')).map((t) => t.id), ['auto']);
 });
 
 test('topfSpeichern lehnt ungültige Zugehörigkeiten ab und speichert nichts', async () => {
