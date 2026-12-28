@@ -12,7 +12,7 @@ const { erstelleSpeicher } = require('../src/repository/speicher');
 const { monatsUebersicht } = require('../src/monatsansicht');
 const { NAME_MAX } = require('../src/budgetposten');
 const { gemeinsamerBeitrag } = require('../src/beitraege');
-const { topfZusammenfassung, bewegungenFuerTopf, offeneSchulden, einzigerPostenId, topfInMonat } = require('../src/toepfe');
+const { topfZusammenfassung, bewegungenFuerTopf, offeneSchulden, topfInMonat } = require('../src/toepfe');
 const {
   HEUTE,
   MONAT,
@@ -155,7 +155,7 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
     z[topf.name] = topfZusammenfassung(
       {
         topf,
-        posten: await speicher.postenFinden(einzigerPostenId(topf)),
+        postenListe: await speicher.postenAlle(),
         ist: await speicher.topfIstVerlauf(topf.id),
         bewegungen,
       },
@@ -199,7 +199,7 @@ test('Testdaten: nach der Umstellung aufs Topf-Ist gleiche Stände und gleiches 
     const z = topfZusammenfassung(
       {
         topf,
-        posten: await speicher.postenFinden(einzigerPostenId(topf)),
+        postenListe: await speicher.postenAlle(),
         ist: await speicher.topfIstVerlauf(topf.id),
         bewegungen: bewegungenFuerTopf(topf.id, alle),
       },

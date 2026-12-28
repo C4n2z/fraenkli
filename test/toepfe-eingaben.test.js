@@ -147,12 +147,12 @@ test('Topf bearbeiten: Startmonat hinter eine Bewegung → Meldung (Kriterium 8)
 
 test('Zielbetrag: leer heisst kein Sparziel; entfernen macht den Topf zur Reserve (Kriterium 8)', () => {
   const sparziel = topf({ zielbetrag: CHF(300000) });
-  assert.equal(topfArt(sparziel, kaution, '2026-12'), 'sparziel');
+  assert.equal(topfArt(sparziel, [kaution], '2026-12'), 'sparziel');
 
   const { werte, fehler } = topfEingabePruefen(TOPF_EINGABE, { andere: [sparziel], topf: sparziel });
   assert.deepEqual(fehler, {});
   assert.equal(werte.zielbetrag, null);
-  assert.equal(topfArt(topfAendern(sparziel, werte), kaution, '2026-12'), 'reserve');
+  assert.equal(topfArt(topfAendern(sparziel, werte), [kaution], '2026-12'), 'reserve');
 
   const mitZiel = topfEingabePruefen({ ...TOPF_EINGABE, zielbetrag: "3'000" }, { waehlbar: [kaution] });
   assert.deepEqual(mitZiel.werte.zielbetrag, CHF(300000));

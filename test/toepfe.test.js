@@ -49,6 +49,7 @@ let naechsteId = 0;
 // Entnahmen und Ausgleiche haben einen Schuldner (Spec 006b), ohne Angabe
 // das gemeinsame Konto.
 const KONTO_SCHULDNER = { art: 'konto', id: null, text: '' };
+// Eine Auszahlung gehört zu einem Posten (Spec 008), ohne Angabe zu 'p'.
 const bewegung = (monat, art, rappen, text = '', schuldner = art === 'auszahlung' ? null : KONTO_SCHULDNER) => ({
   id: `b${(naechsteId += 1)}`,
   topfId: 't',
@@ -57,6 +58,7 @@ const bewegung = (monat, art, rappen, text = '', schuldner = art === 'auszahlung
   betrag: CHF(rappen),
   text,
   schuldner,
+  ...(art === 'auszahlung' ? { postenId: 'p' } : {}),
 });
 const istMap = (eintraege) => new Map(eintraege.map(([monat, rappen]) => [monat, CHF(rappen)]));
 
@@ -87,19 +89,20 @@ test('Verlauf nennt Einzahlung, Bewegungen und Stand je Monat', () => {
 });
 
 test('Art: Rechnung, Sparziel, Reserve; Zielbetrag entfernen macht Reserve (Kriterium 8)', () => {
-  const kaution = { id: 'k', name: 'Kaution', sollStaende: [stand('2026-12', 1000)] };
-  assert.equal(topfArt(topf(), RECHTSSCHUTZ, '2026-12'), 'rechnung');
-  assert.equal(topfArt(topf({ zielbetrag: CHF(300000) }), kaution, '2026-12'), 'sparziel');
-  assert.equal(topfArt(topf({ zielbetrag: null }), kaution, '2026-12'), 'reserve');
+  const kaution = { id: 'p', name: 'Kaution', sollStaende: [stand('2026-12', 1000)] };
+  assert.equal(topfArt(topf(), [RECHTSSCHUTZ], '2026-12'), 'rechnung');
+  assert.equal(topfArt(topf({ zielbetrag: CHF(300000) }), [kaution], '2026-12'), 'sparziel');
+  assert.equal(topfArt(topf({ zielbetrag: null }), [kaution], '2026-12'), 'reserve');
   // Wird der Posten ab April monatlich, ist der Topf dann keine Rechnung mehr.
   const wechsel = { ...RECHTSSCHUTZ, sollStaende: [jaehrlichImMaerz('2026-12', 24000), stand('2027-04', 2000)] };
-  assert.equal(topfArt(topf(), wechsel, '2027-03'), 'rechnung');
-  assert.equal(topfArt(topf(), wechsel, '2027-04'), 'reserve');
+  assert.equal(topfArt(topf(), [wechsel], '2027-03'), 'rechnung');
+  assert.equal(topfArt(topf(), [wechsel], '2027-04'), 'reserve');
 });
 
 test('Kriterium 2: Anlauf-Lücke im Dezember ohne Ist, mit Vorschlag', () => {
-  assert.deepEqual(reichtEs(topf(), RECHTSSCHUTZ, OHNE_IST, [], '2026-12'), {
+  assert.deepEqual(reichtEs(topf(), [RECHTSSCHUTZ], OHNE_IST, [], '2026-12'), {
     faellig: '2027-03',
+    postenId: 'p',
     rechnung: CHF(24000),
     erwartet: CHF(8000),
     reicht: false,
@@ -110,7 +113,7 @@ test('Kriterium 2: Anlauf-Lücke im Dezember ohne Ist, mit Vorschlag', () => {
 });
 
 test('Kriterium 3: mit Startbetrag CHF 200.00 reicht es bis März 2027', () => {
-  const ergebnis = reichtEs(topf({ startbetrag: CHF(20000) }), RECHTSSCHUTZ, OHNE_IST, [], '2026-12');
+  const ergebnis = reichtEs(topf({ startbetrag: CHF(20000) }), [RECHTSSCHUTZ], OHNE_IST, [], '2026-12');
   assert.equal(ergebnis.reicht, true);
   assert.equal(ergebnis.faellig, '2027-03');
   assert.equal(ergebnis.fehlt, null);
@@ -122,7 +125,7 @@ test('Kriterium 4: nach der Auszahlung im März reicht es im April bis März 202
   const ist = istMap([['2026-12', 2000], ['2027-01', 2000], ['2027-02', 2000], ['2027-03', 2000]]);
   const bewegungen = [bewegung('2027-03', 'auszahlung', 24000)];
   assert.deepEqual(standEnde(t, ist, bewegungen, '2027-03'), CHF(4000));
-  const april = reichtEs(t, RECHTSSCHUTZ, ist, bewegungen, '2027-04');
+  const april = reichtEs(t, [RECHTSSCHUTZ], ist, bewegungen, '2027-04');
   assert.equal(april.faellig, '2028-03');
   assert.deepEqual(april.erwartet, CHF(28000));
   assert.equal(april.reicht, true);
@@ -131,7 +134,7 @@ test('Kriterium 4: nach der Auszahlung im März reicht es im April bis März 202
 test('Reicht es: eingetragenes Ist zählt statt des Solls, ab Vormonat mit Stand', () => {
   // Januar: Stand Ende Dezember 20 (Ist), dann Januar Ist 50, Feb/März Soll 20.
   const ist = istMap([['2026-12', 2000], ['2027-01', 5000]]);
-  const januar = reichtEs(topf(), RECHTSSCHUTZ, ist, [], '2027-01');
+  const januar = reichtEs(topf(), [RECHTSSCHUTZ], ist, [], '2027-01');
   assert.deepEqual(januar.erwartet, CHF(2000 + 5000 + 2000 + 2000));
   assert.equal(januar.monate, 3);
   // Fehlt 130.00 auf 3 Monate: 43.333… aufgerundet auf 43.34.
@@ -140,8 +143,8 @@ test('Reicht es: eingetragenes Ist zählt statt des Solls, ab Vormonat mit Stand
 
 test('Reicht es: entfällt ohne Fälligkeit, vor dem Start und bei Reserve', () => {
   const monatlich = { id: 'p', name: 'Strom', sollStaende: [stand('2026-12', 2000)] };
-  assert.equal(reichtEs(topf(), monatlich, OHNE_IST, [], '2026-12'), null);
-  assert.equal(reichtEs(topf({ startMonat: '2027-01' }), RECHTSSCHUTZ, OHNE_IST, [], '2026-12'), null);
+  assert.equal(reichtEs(topf(), [monatlich], OHNE_IST, [], '2026-12'), null);
+  assert.equal(reichtEs(topf({ startMonat: '2027-01' }), [RECHTSSCHUTZ], OHNE_IST, [], '2026-12'), null);
 });
 
 test('Reicht es: Rechnungsbetrag ist der Soll-Stand, der in der Fälligkeit gilt', () => {
@@ -149,7 +152,7 @@ test('Reicht es: Rechnungsbetrag ist der Soll-Stand, der in der Fälligkeit gilt
     ...RECHTSSCHUTZ,
     sollStaende: [jaehrlichImMaerz('2026-12', 24000), jaehrlichImMaerz('2027-03', 36000)],
   };
-  const ergebnis = reichtEs(topf({ startbetrag: CHF(30000) }), teurer, OHNE_IST, [], '2026-12');
+  const ergebnis = reichtEs(topf({ startbetrag: CHF(30000) }), [teurer], OHNE_IST, [], '2026-12');
   assert.deepEqual(ergebnis.rechnung, CHF(36000));
 });
 
@@ -239,7 +242,7 @@ test('Nur CHF: eine andere Währung bricht laut ab', () => {
 // Spec 006, Teil 2: was die Liste «Töpfe» über einen Topf zeigt.
 test('topfZusammenfassung: Rechnung mit Anlauf-Lücke (Kriterium 2)', () => {
   const z = topfZusammenfassung(
-    { topf: topf(), posten: RECHTSSCHUTZ, ist: OHNE_IST, bewegungen: [] },
+    { topf: topf(), postenListe: [RECHTSSCHUTZ], ist: OHNE_IST, bewegungen: [] },
     '2026-12',
   );
   assert.equal(z.gestartet, true);
@@ -257,7 +260,7 @@ test('topfZusammenfassung: Sparziel mit Fortschritt, Reserve mit Schuld und Minu
   const sparziel = topfZusammenfassung(
     {
       topf: topf({ startbetrag: CHF(80000), zielbetrag: CHF(300000) }),
-      posten: urlaub,
+      postenListe: [urlaub],
       ist: istMap([['2026-12', 20000]]),
       bewegungen: [],
     },
@@ -270,7 +273,7 @@ test('topfZusammenfassung: Sparziel mit Fortschritt, Reserve mit Schuld und Minu
   const reserve = topfZusammenfassung(
     {
       topf: topf({ startbetrag: CHF(10000) }),
-      posten: urlaub,
+      postenListe: [urlaub],
       ist: OHNE_IST,
       bewegungen: [bewegung('2026-12', 'entnahme', 30000, 'Waschmaschine')],
     },
@@ -285,7 +288,7 @@ test('topfZusammenfassung: Sparziel mit Fortschritt, Reserve mit Schuld und Minu
 
 test('topfZusammenfassung: Topf startet später, kein Stand, Art im Startmonat', () => {
   const z = topfZusammenfassung(
-    { topf: topf({ startMonat: '2027-02' }), posten: RECHTSSCHUTZ, ist: OHNE_IST, bewegungen: [] },
+    { topf: topf({ startMonat: '2027-02' }), postenListe: [RECHTSSCHUTZ], ist: OHNE_IST, bewegungen: [] },
     '2026-12',
   );
   assert.equal(z.gestartet, false);
@@ -359,7 +362,7 @@ test('verlaufFuerSeite: Topf startet später, eine schon erfasste Bewegung steht
 
 // Spec 006, Teil 5a: fällig und bezahlt (Ergänzung von Can, 23.12.2026).
 test('topfZusammenfassung: fällig im März, nach der Auszahlung bezahlt', () => {
-  const daten = (bewegungen) => ({ topf: topf(), posten: RECHTSSCHUTZ, ist: OHNE_IST, bewegungen });
+  const daten = (bewegungen) => ({ topf: topf(), postenListe: [RECHTSSCHUTZ], ist: OHNE_IST, bewegungen });
   const vorher = topfZusammenfassung(daten([]), '2027-03');
   assert.equal(vorher.faelligJetzt, true);
   assert.equal(vorher.bezahlt, false);
@@ -369,8 +372,11 @@ test('topfZusammenfassung: fällig im März, nach der Auszahlung bezahlt', () =>
   assert.equal(nachher.faelligJetzt, true);
   assert.equal(nachher.bezahlt, true);
 
-  // Eine Auszahlung in einem anderen Monat zählt nicht; vor März ist nichts fällig.
-  assert.equal(topfZusammenfassung(daten([bewegung('2027-02', 'auszahlung', 100)]), '2027-03').bezahlt, false);
+  // Spec 008: Eine Auszahlung gehört zur nächstgelegenen Fälligkeit. Im
+  // Februar früh bezahlt zählt für März; im Oktober gehört sie schon zu
+  // März 2028. Vor März ist nichts fällig.
+  assert.equal(topfZusammenfassung(daten([bewegung('2027-02', 'auszahlung', 100)]), '2027-03').bezahlt, true);
+  assert.equal(topfZusammenfassung(daten([bewegung('2027-10', 'auszahlung', 100)]), '2027-03').bezahlt, false);
   const februar = topfZusammenfassung(daten([]), '2027-02');
   assert.equal(februar.faelligJetzt, false);
   assert.equal(februar.bezahlt, false);
@@ -379,7 +385,7 @@ test('topfZusammenfassung: fällig im März, nach der Auszahlung bezahlt', () =>
 test('topfZusammenfassung: Reserve ist nie fällig', () => {
   const kaution = { id: 'p', name: 'Kaution', sollStaende: [stand('2026-12', 1000)] };
   const z = topfZusammenfassung(
-    { topf: topf(), posten: kaution, ist: OHNE_IST, bewegungen: [bewegung('2026-12', 'auszahlung', 100)] },
+    { topf: topf(), postenListe: [kaution], ist: OHNE_IST, bewegungen: [bewegung('2026-12', 'auszahlung', 100)] },
     '2026-12',
   );
   assert.equal(z.faelligJetzt, false);

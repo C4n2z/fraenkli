@@ -12,8 +12,8 @@
 // topf:       { id, name, zugehoerigkeiten, startMonat, startbetrag,
 //               zielbetrag, startschuld, startschuldText, startschuldner }
 //               (siehe Spec 006, 006b und 008, «Datenmodell»)
-// posten:     der verknüpfte Budgetposten (bis Spec 008, Teil 2: genau
-//             einer, siehe einzigerPostenId)
+// postenListe: alle Posten, mindestens die Teil-Posten des Topfs; welche
+//             in einem Monat dazugehören, sagt teilPostenIds
 // ist:        Map 'JJJJ-MM' → Ist-Betrag des Topfs (fehlt = kein Ist)
 // bewegungen: alle Bewegungen, die den Topf betreffen (siehe
 //             bewegungenFuerTopf), je { id, topfId, monat, art, betrag,
@@ -30,6 +30,8 @@ const {
   geltenderSollStand,
   istRestStand,
   monatsSoll,
+  monateDes,
+  istFaelligkeitsmonat,
   naechsteFaelligkeit,
   aufMonateVerteilen,
   nameVergleichswert,
@@ -83,7 +85,7 @@ function topfInMonat(toepfe, postenId, monat) {
   );
 }
 
-// Übergang bis Spec 008, Teil 2 und 3: Detailseite, Liste, Monatsansicht
+// Übergang bis Spec 008, Teil 3 und 4: Detailseite, Liste, Monatsansicht
 // und «Ausgaben eintragen» rechnen noch mit genau einem Posten pro Topf.
 // Einen Topf mit mehreren Posten kann man in der Oberfläche noch nicht
 // anlegen. Käme einer doch vor, lieber ein lauter Fehler als falsche Zahlen.
@@ -390,73 +392,220 @@ function hatFaelligkeitIn(posten, monat) {
   return stand !== null && !istRestStand(stand) && stand.zyklus !== 'monatlich';
 }
 
+// Der Posten mit der ID aus der Liste. Fehlt ein Teil-Posten, hat der
+// Aufrufer zu wenig Posten mitgegeben: lieber laut abbrechen als falsch
+// rechnen.
+function postenNachId(postenListe, id) {
+  const posten = postenListe.find((p) => p.id === id);
+  if (!posten) throw new RangeError('Ein Teil-Posten des Topfs fehlt');
+  return posten;
+}
+
+// Die Teil-Posten im Monat, in der Reihenfolge der Zugehörigkeiten.
+function teilPostenIn(topf, postenListe, monat) {
+  return teilPostenIds(topf, monat).map((id) => postenNachId(postenListe, id));
+}
+
+// Alle Posten, die irgendwann zum Topf gehören, ohne doppelte, in der
+// Reihenfolge der Zugehörigkeiten.
+function alleTeilPosten(topf, postenListe) {
+  const ids = [...new Set(topf.zugehoerigkeiten.map((z) => z.postenId))];
+  return ids.map((id) => postenNachId(postenListe, id));
+}
+
+// Soll des Topfs im Monat (Spec 008): Summe der Monats-Solls aller
+// Teil-Posten in diesem Monat. Die eine Stelle, die das rechnet; das Soll
+// je Posten kommt nur aus monatsSoll. Ein Posten, der im Monat nicht
+// erscheint, zählt CHF 0.00. Ein Topf gehört nie zum Restposten (Spec 006);
+// bekäme ein Teil-Posten trotzdem den Rest, zählt er auch CHF 0.00.
+// postenListe: alle Posten, mindestens die Teil-Posten
+function topfSoll(topf, postenListe, monat) {
+  let rappen = 0;
+  for (const posten of teilPostenIn(topf, postenListe, monat)) {
+    if (istRestStand(geltenderSollStand(posten, monat))) continue;
+    const soll = monatsSoll(posten, monat);
+    if (!soll) continue;
+    pruefeWaehrung(soll);
+    rappen += soll.rappen;
+  }
+  return chf(rappen);
+}
+
 // Art des Topfs im Monat, abgeleitet, nie gespeichert:
-//   'rechnung' der Posten hat in diesem Monat einen Rhythmus mit Fälligkeit
+//   'rechnung' mindestens ein Teil-Posten hat in diesem Monat einen
+//              Rhythmus mit Fälligkeit (ein Rechnungs-Teil)
 //   'sparziel' sonst, wenn ein Zielbetrag gesetzt ist
 //   'reserve'  sonst
-function topfArt(topf, posten, monat) {
-  if (hatFaelligkeitIn(posten, monat)) return 'rechnung';
+function topfArt(topf, postenListe, monat) {
+  if (teilPostenIn(topf, postenListe, monat).some((p) => hatFaelligkeitIn(p, monat))) return 'rechnung';
   if (topf.zielbetrag) return 'sparziel';
   return 'reserve';
 }
 
 // Geplante Einzahlung in einem Monat: das Ist, wenn eingetragen, sonst das
-// Monats-Soll des Postens. Erscheint der Posten im Monat nicht, CHF 0.00.
-// Ein Topf gehört nie zum Restposten (Spec 006); falls der Posten in einem
-// Monat trotzdem den Rest bekommt, ist dort nichts geplant.
-function geplanteEinzahlung(posten, ist, monat) {
+// Soll des Topfs (topfSoll).
+function geplanteEinzahlung(topf, postenListe, ist, monat) {
   const eingetragen = ist.get(monat);
   if (eingetragen) return eingetragen.rappen;
-  if (istRestStand(geltenderSollStand(posten, monat))) return 0;
-  return monatsSoll(posten, monat)?.rappen ?? 0;
+  return topfSoll(topf, postenListe, monat).rappen;
 }
 
-// «Reicht der Stand bis zur nächsten Rechnung?» für den Monat M.
+// Die Rechnung des Postens im Monat: der Betrag, wenn der Posten in diesem
+// Monat Teil-Posten ist und eine Fälligkeit hat, sonst null.
+function rechnungIn(topf, posten, monat) {
+  if (!teilPostenIds(topf, monat).includes(posten.id)) return null;
+  if (!hatFaelligkeitIn(posten, monat)) return null;
+  const stand = geltenderSollStand(posten, monat);
+  if (!istFaelligkeitsmonat(stand, monat)) return null;
+  pruefeWaehrung(stand.betrag);
+  return stand.betrag;
+}
+
+// Monat verschieben; am Rand des Kalenders null statt eines Fehlers.
+function verschobenOderNull(monat, anzahl) {
+  try {
+    return monatVerschieben(monat, anzahl);
+  } catch {
+    return null;
+  }
+}
+
+// Wie weit eine Auszahlung höchstens von ihrer Fälligkeit entfernt liegt.
+const ZUORDNUNG_MONATE = 11;
+
+// Zu welcher Fälligkeit des Postens gehört eine Auszahlung im Monat?
+// Eigene Auslegung von Spec 008 («zählt als bezahlt»): zur nächstgelegenen
+// Fälligkeit, in der der Posten Teil-Posten ist, vorher oder nachher und
+// höchstens 11 Monate entfernt. Bei Gleichstand zur früheren. Beispiel
+// jährlich im März: April 2026 gehört zu März 2026 (verspätet bezahlt),
+// Februar 2027 zu März 2027 (früh bezahlt). Ohne passende Fälligkeit: null.
+function zugeordneteFaelligkeit(topf, posten, monat) {
+  for (let abstand = 0; abstand <= ZUORDNUNG_MONATE; abstand += 1) {
+    const vorher = verschobenOderNull(monat, -abstand);
+    if (vorher && rechnungIn(topf, posten, vorher)) return vorher;
+    const nachher = verschobenOderNull(monat, abstand);
+    if (nachher && rechnungIn(topf, posten, nachher)) return nachher;
+  }
+  return null;
+}
+
+// Ist die Rechnung des Postens, fällig im Monat faellig, schon bezahlt?
+// Ja, wenn ihr mindestens eine Auszahlung dieses Postens gehört (siehe
+// zugeordneteFaelligkeit).
+function rechnungBezahlt(topf, posten, bewegungen, faellig) {
+  return bewegungen.some(
+    (b) =>
+      b.topfId === topf.id &&
+      b.art === 'auszahlung' &&
+      b.postenId === posten.id &&
+      zugeordneteFaelligkeit(topf, posten, b.monat) === faellig,
+  );
+}
+
+// Nächste offene Fälligkeit des Postens ab dem Monat (der Monat zählt
+// mit): ein Fälligkeitsmonat, in dem der Posten Teil-Posten ist und dessen
+// Rechnung noch nicht bezahlt ist. Gibt es keine: null.
+function naechsteOffeneFaelligkeit(topf, posten, bewegungen, monat) {
+  let ab = monat;
+  for (;;) {
+    const faellig = naechsteFaelligkeit(posten, ab);
+    if (faellig === null) return null;
+    if (rechnungIn(topf, posten, faellig) && !rechnungBezahlt(topf, posten, bewegungen, faellig)) return faellig;
+    // Weiter suchen lohnt sich nur, wenn der Posten danach noch dazugehört.
+    const spaeter = topf.zugehoerigkeiten.some(
+      (z) => z.postenId === posten.id && (z.bisMonat === null || z.bisMonat > faellig),
+    );
+    ab = verschobenOderNull(faellig, 1);
+    if (!spaeter || ab === null) return null;
+  }
+}
+
+// «Reicht der Stand für die Rechnungen des Topfs?» für den Monat M (Spec
+// 006, für mehrere Teil-Posten Spec 008).
 // Nur bei Art «Rechnung» und ab dem Startmonat, sonst null. Ebenso null, wenn
-// der Posten keine Fälligkeit mehr hat.
+// kein Teil-Posten mehr eine offene Fälligkeit hat.
+//
+// Gerechnet wird Monat für Monat von M bis zur spätesten nächsten offenen
+// Fälligkeit aller Teil-Posten: Stand Ende Vormonat (im Startmonat der
+// Startbetrag), plus die geplante Einzahlung, minus alle Auszahlungen, die
+// in diesem Monat erfasst sind, minus die offenen Rechnungen dieses Monats
+// (Reihenfolge der Zugehörigkeiten). Eine bezahlte Rechnung zählt nicht
+// noch einmal; ihr Geld ist mit der Auszahlung schon weg. Entnahmen und
+// Ausgleiche ab M zählen hier nicht (Ausleihen soll «Reicht es?» nicht
+// verändern). Reserve-Teile erhöhen nur das Soll.
 //
 // Rückgabe: {
-//   faellig:     nächste Fälligkeit F ('JJJJ-MM'), ab M (M zählt mit)
-//   rechnung:    Rechnungsbetrag des Soll-Stands, der in F gilt
-//   erwartet:    Stand Ende Vormonat von M (im Startmonat: Startbetrag)
-//                plus geplante Einzahlungen von M bis und mit F
-//   reicht:      erwartet >= rechnung
+//   faellig:     Monat der ersten offenen Rechnung, die nicht gedeckt ist;
+//                reicht alles, die nächste offene Rechnung
+//   postenId:    welcher Teil-Posten diese Rechnung hat
+//   rechnung:    ihr Betrag (Soll-Stand, der in faellig gilt)
+//   erwartet:    was für diese Rechnung bereitliegt (siehe oben)
+//   reicht:      alle offenen Rechnungen bis dahin sind gedeckt
 //   fehlt:       rechnung minus erwartet, oder null, wenn es reicht
-//   monate:      Anzahl Monate von M bis und mit F
+//   monate:      Anzahl Monate von M bis und mit faellig
 //   mehrJeMonat: Vorschlag, fehlt geteilt durch monate, aufgerundet auf
 //                Rappen; null, wenn es reicht
 // }
 // Fränkli ändert das Soll nie selbst; das ist nur ein Vorschlag.
-function reichtEs(topf, posten, ist, bewegungen, monat) {
+function reichtEs(topf, postenListe, ist, bewegungen, monat) {
   if (monat < topf.startMonat) return null;
-  if (topfArt(topf, posten, monat) !== 'rechnung') return null;
-  const faellig = naechsteFaelligkeit(posten, monat);
-  if (faellig === null) return null;
+  if (topfArt(topf, postenListe, monat) !== 'rechnung') return null;
+  const posten = alleTeilPosten(topf, postenListe);
+  const offen = posten.map((p) => naechsteOffeneFaelligkeit(topf, p, bewegungen, monat)).filter((f) => f !== null);
+  if (offen.length === 0) return null;
+  const bis = offen.reduce((spaet, f) => (f > spaet ? f : spaet));
 
-  const rechnung = geltenderSollStand(posten, faellig).betrag;
-  pruefeWaehrung(rechnung);
   let rappen =
     monat === topf.startMonat
       ? topf.startbetrag.rappen
       : standEnde(topf, ist, bewegungen, monatVerschieben(monat, -1)).rappen;
   let monate = 0;
-  for (let m = monat; m <= faellig; m = monatVerschieben(m, 1)) {
-    rappen += geplanteEinzahlung(posten, ist, m);
+  let naechste = null;
+  for (let m = monat; m !== null && m <= bis; m = verschobenOderNull(m, 1)) {
+    rappen += geplanteEinzahlung(topf, postenListe, ist, m);
     monate += 1;
-    if (m === '9999-12') break;
+    for (const b of bewegungen) {
+      if (b.topfId !== topf.id || b.art !== 'auszahlung' || b.monat !== m) continue;
+      pruefeWaehrung(b.betrag);
+      rappen -= b.betrag.rappen;
+    }
+    for (const p of posten) {
+      const rechnung = rechnungIn(topf, p, m);
+      if (!rechnung || rechnungBezahlt(topf, p, bewegungen, m)) continue;
+      const diese = { faellig: m, postenId: p.id, rechnung, erwartet: rappen, monate };
+      if (rappen < rechnung.rappen) return reichtErgebnis(diese, false);
+      naechste ??= diese;
+      rappen -= rechnung.rappen;
+    }
   }
+  return reichtErgebnis(naechste, true);
+}
 
-  const fehltRappen = rechnung.rappen - rappen;
-  const reicht = fehltRappen <= 0;
+// Ergebnis von reichtEs für eine Rechnung.
+function reichtErgebnis({ faellig, postenId, rechnung, erwartet, monate }, reicht) {
+  const fehlt = reicht ? null : chf(rechnung.rappen - erwartet);
   return {
     faellig,
+    postenId,
     rechnung: { ...rechnung },
-    erwartet: chf(rappen),
+    erwartet: chf(erwartet),
     reicht,
-    fehlt: reicht ? null : chf(fehltRappen),
+    fehlt,
     monate,
-    mehrJeMonat: reicht ? null : aufMonateVerteilen(chf(fehltRappen), monate),
+    mehrJeMonat: reicht ? null : aufMonateVerteilen(fehlt, monate),
   };
+}
+
+// Die Rechnungen, die im Monat fällig sind, je Teil-Posten:
+// [{ postenId, rechnung, bezahlt }] in der Reihenfolge der Zugehörigkeiten.
+function rechnungenIn(topf, postenListe, bewegungen, monat) {
+  const liste = [];
+  for (const p of alleTeilPosten(topf, postenListe)) {
+    const rechnung = rechnungIn(topf, p, monat);
+    if (!rechnung) continue;
+    liste.push({ postenId: p.id, rechnung: { ...rechnung }, bezahlt: rechnungBezahlt(topf, p, bewegungen, monat) });
+  }
+  return liste;
 }
 
 // Fortschritt eines Sparziels in ganzen Prozent, abgerundet (33.3 % → 33).
@@ -483,13 +632,9 @@ function ausgleicheIn(bewegungen, monat) {
   return chf(rappen);
 }
 
-// Ist im Monat schon eine Auszahlung erfasst?
-function auszahlungIn(bewegungen, monat) {
-  return bewegungen.some((b) => b.art === 'auszahlung' && b.monat === monat);
-}
-
 // Alles, was Liste und Detailseite über einen Topf im Monat zeigen.
-// daten: { topf, posten, ist, bewegungen } wie oben
+// daten: { topf, postenListe, ist, bewegungen } wie oben; postenListe:
+//        alle Posten, mindestens die Teil-Posten des Topfs
 // monat: der angezeigte Monat ('JJJJ-MM'), meist der aktuelle
 //
 // Rückgabe: {
@@ -500,24 +645,31 @@ function auszahlungIn(bewegungen, monat) {
 //   prozent:    Fortschritt bei «Sparziel» ab dem Start, sonst null
 //   schuld:     interne Schuld (alle erfassten Bewegungen)
 //   minusMonat: siehe ersterMinusMonat, oder null
-//   faelligJetzt: Art «Rechnung», und die nächste Fälligkeit ist monat
-//   bezahlt:    faelligJetzt, und in monat ist schon eine Auszahlung
-//               erfasst. Dann zeigt der Topf «Rechnung … bezahlt» statt
-//               «Reicht es?» (Ergänzung von Can, 23.12.2026).
+//   monat:      der Monat der Zusammenfassung
+//   rechnungenJetzt: die Rechnungen, die in monat fällig sind (ab dem
+//               Start), siehe rechnungenIn: [{ postenId, rechnung, bezahlt }]
+//   faelligJetzt: Art «Rechnung», und in monat ist eine Rechnung fällig
+//   bezahlt:    faelligJetzt, und alle Rechnungen von monat sind bezahlt.
+//               Dann zeigt der Topf «Rechnung … bezahlt» statt «Reicht
+//               es?» (Ergänzung von Can, 23.12.2026). reicht zeigt dann
+//               schon auf die nächste offene Rechnung.
 // }
-function topfZusammenfassung({ topf, posten, ist, bewegungen }, monat) {
+function topfZusammenfassung({ topf, postenListe, ist, bewegungen }, monat) {
   const gestartet = monat >= topf.startMonat;
-  const art = topfArt(topf, posten, gestartet ? monat : topf.startMonat);
+  const art = topfArt(topf, postenListe, gestartet ? monat : topf.startMonat);
   const stand = standEnde(topf, ist, bewegungen, monat);
-  const reicht = reichtEs(topf, posten, ist, bewegungen, monat);
-  const faelligJetzt = reicht !== null && reicht.faellig === monat;
+  const reicht = reichtEs(topf, postenListe, ist, bewegungen, monat);
+  const rechnungenJetzt = gestartet ? rechnungenIn(topf, postenListe, bewegungen, monat) : [];
+  const faelligJetzt = art === 'rechnung' && rechnungenJetzt.length > 0;
   return {
     gestartet,
     art,
     stand,
     reicht,
+    monat,
+    rechnungenJetzt,
     faelligJetzt,
-    bezahlt: faelligJetzt && auszahlungIn(bewegungen, monat),
+    bezahlt: faelligJetzt && rechnungenJetzt.every((r) => r.bezahlt),
     prozent: art === 'sparziel' && stand ? sparzielProzent(stand, topf.zielbetrag) : null,
     schuld: interneSchuld(topf, bewegungen),
     minusMonat: ersterMinusMonat(topf, ist, bewegungen, monat),
@@ -570,6 +722,7 @@ module.exports = {
   schuldenNachSchuldner,
   schuldetAn,
   inOffenerSchuld,
+  topfSoll,
   topfArt,
   reichtEs,
   sparzielProzent,
