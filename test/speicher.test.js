@@ -227,8 +227,8 @@ test('Töpfe speichern, finden, nach Name sortieren, per Posten finden', async (
     { postenId: 'p1', abMonat: '2026-12', bisMonat: null },
   ]);
   assert.equal(await speicher.topfFinden('gibt-es-nicht'), null);
-  assert.equal((await speicher.topfZuPosten('p2')).id, 't2');
-  assert.equal(await speicher.topfZuPosten('gibt-es-nicht'), null);
+  assert.deepEqual((await speicher.toepfeZuPosten('p2')).map((t) => t.id), ['t2']);
+  assert.deepEqual(await speicher.toepfeZuPosten('gibt-es-nicht'), []);
 
   // Ersetzen mit gleicher ID.
   await speicher.topfSpeichern(topf('t1', 'p1', { name: 'Reserve' }));

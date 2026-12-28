@@ -43,6 +43,17 @@ function erstelleSpeicher() {
   const topfMitPosten = (postenId) =>
     [...toepfe.values()].find((t) => t.zugehoerigkeiten.some((z) => z.postenId === postenId));
 
+  // Alle Töpfe, zu denen der Posten in irgendeinem Monat gehört (Spec 008:
+  // nacheinander auch mehrere), in der Reihenfolge, in der er dazukam. Zwei
+  // Töpfe haben nie denselben ersten Monat für ihn (sonst gehörte er in
+  // diesem Monat zu beiden).
+  function toepfeMitPosten(postenId) {
+    const erster = (t) => fruehesterAbMonat(t.zugehoerigkeiten.filter((z) => z.postenId === postenId));
+    return [...toepfe.values()]
+      .filter((t) => t.zugehoerigkeiten.some((z) => z.postenId === postenId))
+      .sort((a, b) => (erster(a) < erster(b) ? -1 : 1));
+  }
+
   // Zugehörigkeiten eines Topfs prüfen (Spec 008, «Zugehörigkeit»).
   // Rückgabe: saubere Kopien (bisMonat immer gesetzt, null heisst offen).
   function zugehoerigkeitenPruefen(neu) {
@@ -229,34 +240,44 @@ function erstelleSpeicher() {
     // - Hat der Topf noch andere Posten, bleibt er mit seinem Ist (Spec 008,
     //   «Löschen»). Gesperrt, solange Rechnungen für diesen Posten erfasst
     //   sind oder der Topf danach einen Monat ohne Posten hätte.
+    // Das gilt für jeden Topf, zu dem der Posten gehört oder gehörte (Spec
+    // 008: nacheinander auch mehrere). Zuerst werden alle geprüft, erst dann
+    // wird etwas geändert: Eine Sperre in einem Topf lässt auch die anderen
+    // unverändert.
     async postenLoeschen(id) {
       if (!posten.has(id)) return false;
-      const eigener = topfMitPosten(id);
+      const eintraege = toepfeMitBewegungen();
       // Regel und Sperren: postenLoeschFolgen in src/toepfe.js (Spec 008).
-      const folgen = eigener ? postenLoeschFolgen(eigener, id, [...bewegungen.values()]) : null;
-      let bleibt = null;
-      if (eigener && !folgen.topfBleibt) {
-        if (inOffenerSchuld({ art: 'topf', id: eigener.id }, toepfeMitBewegungen())) {
-          throw new RangeError('Der Topf hat noch offene Schulden');
+      const plan = toepfeMitPosten(id).map((topf) => ({
+        topf,
+        folgen: postenLoeschFolgen(topf, id, [...bewegungen.values()]),
+      }));
+      for (const { topf, folgen } of plan) {
+        if (!folgen.topfBleibt) {
+          if (inOffenerSchuld({ art: 'topf', id: topf.id }, eintraege)) {
+            throw new RangeError('Der Topf hat noch offene Schulden');
+          }
+        } else {
+          if (folgen.rechnungen > 0) throw new RangeError('Für den Posten sind Rechnungen im Topf erfasst');
+          if (folgen.luecke !== null) throw new RangeError('Der Topf hätte sonst einen Monat ohne Posten');
         }
-      } else if (eigener) {
-        if (folgen.rechnungen > 0) throw new RangeError('Für den Posten sind Rechnungen im Topf erfasst');
-        if (folgen.luecke !== null) throw new RangeError('Der Topf hätte sonst einen Monat ohne Posten');
-        bleibt = { ...eigener, zugehoerigkeiten: eigener.zugehoerigkeiten.filter((z) => z.postenId !== id) };
       }
       posten.delete(id);
       for (const schluessel of [...ist.keys()]) {
         if (schluessel.startsWith(`${id}|`)) ist.delete(schluessel);
       }
-      if (bleibt) {
-        toepfe.set(bleibt.id, kopie(bleibt));
-      } else if (eigener) {
-        toepfe.delete(eigener.id);
+      for (const { topf, folgen } of plan) {
+        if (folgen.topfBleibt) {
+          const zugehoerigkeiten = topf.zugehoerigkeiten.filter((z) => z.postenId !== id);
+          toepfe.set(topf.id, kopie({ ...topf, zugehoerigkeiten }));
+          continue;
+        }
+        toepfe.delete(topf.id);
         for (const b of [...bewegungen.values()]) {
-          if (b.topfId === eigener.id) bewegungen.delete(b.id);
+          if (b.topfId === topf.id) bewegungen.delete(b.id);
         }
         for (const schluessel of [...topfIst.keys()]) {
-          if (schluessel.startsWith(`${eigener.id}|`)) topfIst.delete(schluessel);
+          if (schluessel.startsWith(`${topf.id}|`)) topfIst.delete(schluessel);
         }
       }
       return true;
@@ -367,11 +388,11 @@ function erstelleSpeicher() {
       return toepfe.has(id) ? kopie(toepfe.get(id)) : null;
     },
 
-    // Der Topf, zu dem der Posten gehört oder in einem früheren Monat
-    // gehörte, oder null (ein Posten gehört nie zu zwei Töpfen; Spec 008).
-    async topfZuPosten(postenId) {
-      const topf = topfMitPosten(postenId);
-      return topf ? kopie(topf) : null;
+    // Alle Töpfe, zu denen der Posten gehört oder in einem früheren Monat
+    // gehörte, in der Reihenfolge, in der er dazukam; leer ohne Topf. Nie
+    // zwei im selben Monat, nacheinander auch mehrere (Spec 008).
+    async toepfeZuPosten(postenId) {
+      return toepfeMitPosten(postenId).map(kopie);
     },
 
     // Legt einen Topf an oder ersetzt ihn (gleiche ID). Die Posten prüft

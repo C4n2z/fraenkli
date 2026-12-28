@@ -421,30 +421,32 @@ function sperreText(posten, topf, folgen, sperre, heute) {
 
 // Bestätigung vor dem Löschen. Gelöscht wird nur mit POST; ein Link allein
 // löscht nie etwas.
-// topf: der Topf des Postens oder null. Hat er keine anderen Posten, wird
-//       er mitgelöscht (Spec 006), sonst bleibt er (Spec 008). Die Seite
-//       nennt das in einem eigenen Absatz.
-// folgen: postenLoeschFolgen (src/toepfe.js) oder null ohne Topf
-// sperre: null oder warum nicht gelöscht werden kann (siehe
-//       postenZumLoeschen in src/app.js): 'schulden' (Spec 006b),
-//       'rechnungen' oder 'luecke' (Spec 008). Dann gibt es keinen
-//       Löschknopf, nur den Grund und den Weg dorthin, wo man ihn behebt.
-function seitePostenLoeschen({ posten, topf = null, folgen = null, sperre = null, heute }) {
+// toepfe: die Töpfe des Postens als [{ topf, folgen }] (folgen:
+//       postenLoeschFolgen in src/toepfe.js), leer ohne Topf. Nacheinander
+//       können es mehrere sein (Spec 008). Hat ein Topf keine anderen
+//       Posten, wird er mitgelöscht (Spec 006), sonst bleibt er (Spec 008).
+//       Die Seite nennt das je Topf in einem eigenen Absatz.
+// sperre: null oder { art, topf, folgen }: warum nicht gelöscht werden
+//       kann und welcher Topf sperrt (siehe postenZumLoeschen in
+//       src/app.js). art: 'schulden' (Spec 006b), 'rechnungen' oder
+//       'luecke' (Spec 008). Dann gibt es keinen Löschknopf, nur den Grund
+//       und den Weg dorthin, wo man ihn behebt.
+function seitePostenLoeschen({ posten, toepfe = [], sperre = null, heute }) {
   if (sperre) {
     const inhalt = `    <p>«${escapeHtml(posten.name)}» lässt sich noch nicht löschen.</p>
-${sperreText(posten, topf, folgen, sperre, heute)}
+${sperreText(posten, sperre.topf, sperre.folgen, sperre.art, heute)}
     <a class="link-zurueck" href="${postenAdresse(posten, '/bearbeiten')}">Zurück zum Posten</a>`;
     return seite({ titel: 'Posten löschen?', aktiv: 'budgetposten', inhalt });
   }
-  let topfSatz = '';
-  if (topf && folgen?.topfBleibt) {
-    topfSatz =
-      `\n    <p>Der Topf «${escapeHtml(topf.name)}» bleibt mit seinem Stand und seinen Bewegungen. ` +
-      `Sein Soll ist danach ohne ${escapeHtml(posten.name)}, auch in früheren Monaten.</p>`;
-  } else if (topf) {
-    topfSatz = `\n    <p>Auch der Topf «${escapeHtml(topf.name)}» und alle seine Bewegungen werden gelöscht.</p>`;
-  }
-  const inhalt = `    <p>«${escapeHtml(posten.name)}» wird gelöscht, zusammen mit allen eingetragenen Ausgaben. Das lässt sich nicht rückgängig machen.</p>${topfSatz}
+  const topfSaetze = toepfe
+    .map(({ topf, folgen }) =>
+      folgen.topfBleibt
+        ? `\n    <p>Der Topf «${escapeHtml(topf.name)}» bleibt mit seinem Stand und seinen Bewegungen. ` +
+          `Sein Soll ist danach ohne ${escapeHtml(posten.name)}, auch in früheren Monaten.</p>`
+        : `\n    <p>Auch der Topf «${escapeHtml(topf.name)}» und alle seine Bewegungen werden gelöscht.</p>`,
+    )
+    .join('');
+  const inhalt = `    <p>«${escapeHtml(posten.name)}» wird gelöscht, zusammen mit allen eingetragenen Ausgaben. Das lässt sich nicht rückgängig machen.</p>${topfSaetze}
     <form method="post" action="${postenAdresse(posten, '/loeschen')}">
       <button class="knopf knopf-loeschen" type="submit">Ja, Posten löschen</button>
     </form>
