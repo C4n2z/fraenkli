@@ -238,7 +238,7 @@ test('Posten mit Topf auf «Bekommt den Rest» ändern → 400, nichts gespeiche
   await speicher.topfSpeichern({
     id: 't-rs',
     name: 'Rechtsschutz',
-    postenId: 'p-rs',
+    zugehoerigkeiten: [{ postenId: 'p-rs', abMonat: '2026-12', bisMonat: null }],
     startMonat: '2026-12',
     startbetrag: { rappen: 0, waehrung: 'CHF' },
     zielbetrag: null,

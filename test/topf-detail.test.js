@@ -27,17 +27,20 @@ const RECHTSSCHUTZ = {
 const KAUTION = { id: 'p-kaution', name: 'Kaution', sollStaende: [stand('2025-01', 1000)] };
 const URLAUB = { id: 'p-urlaub', name: 'Urlaub', sollStaende: [stand('2026-12', 20000)] };
 
-const topf = (id, name, postenId, felder = {}) => ({
-  id,
-  name,
-  postenId,
-  startMonat: '2026-12',
-  startbetrag: CHF(0),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldText: '',
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (id, name, postenId, felder = {}) =>
+  einPosten({
+    id,
+    name,
+    postenId,
+    startMonat: '2026-12',
+    startbetrag: CHF(0),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    ...felder,
+  });
 const bewegung = (id, monat, art, rappen, text = '') => ({
   id,
   topfId: 't-k',
@@ -111,7 +114,7 @@ test('Detailseite: «Reicht bis» (Kriterium 3) und Sparziel-Fortschritt (Kriter
   await speicher.topfSpeichern(
     topf('t-u', 'Urlaub', URLAUB.id, { startbetrag: CHF(80000), zielbetrag: CHF(300000) }),
   );
-  await speicher.istSetzen(URLAUB.id, '2026-12', CHF(20000));
+  await speicher.topfIstSetzen('t-u', '2026-12', CHF(20000));
   assert.match(
     (await seite(baseUrl, '/toepfe/t-r')).body,
     /<p class="zustand-chip"><span class="zustand-kreis zustand-reicht" aria-hidden="true">●<\/span><span>Reicht bis März 2027<\/span><\/p>/,
@@ -212,7 +215,7 @@ test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate, dann «Älter
   // Jeden Monat ein Ist, damit kein Monat leer ist (leere Monate würden
   // zusammengefasst, Teil 5c).
   for (let m = new Date(Date.UTC(2025, 2)); m <= new Date(Date.UTC(2026, 11)); m.setUTCMonth(m.getUTCMonth() + 1)) {
-    await speicher.istSetzen(KAUTION.id, m.toISOString().slice(0, 7), CHF(1000));
+    await speicher.topfIstSetzen('t-k', m.toISOString().slice(0, 7), CHF(1000));
   }
   const monateIn = (body) => [...body.matchAll(/<h3 class="verlauf-monat">([^<]+ \d{4}) · Stand/g)].map((m) => m[1]);
   const { body } = await seite(baseUrl, '/toepfe/t-k');
@@ -245,8 +248,8 @@ test('Detailseite: Verlauf zeigt höchstens die letzten 12 Monate, dann «Älter
 test('Detailseite: leere Monate hintereinander werden zu einer Gruppe zusammengefasst', async (t) => {
   const { speicher, baseUrl } = await starteApp(t);
   await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startMonat: '2026-06', startbetrag: CHF(30000) }));
-  await speicher.istSetzen(KAUTION.id, '2026-06', CHF(7000));
-  await speicher.istSetzen(KAUTION.id, '2026-12', CHF(15000));
+  await speicher.topfIstSetzen('t-k', '2026-06', CHF(7000));
+  await speicher.topfIstSetzen('t-k', '2026-12', CHF(15000));
   const { body } = await seite(baseUrl, '/toepfe/t-k');
   const koepfe = [...body.matchAll(/<h3 class="verlauf-monat">([^<]+) · Stand/g)].map((m) => m[1]);
   assert.deepEqual(koepfe, ['Dezember 2026', 'Juli bis November 2026', 'Juni 2026']);
@@ -285,7 +288,7 @@ test('Detailseite: Gruppe über den Jahreswechsel heisst «Dezember 2025 bis Feb
   const { speicher, baseUrl } = await starteApp(t);
   await speicher.topfSpeichern(topf('t-k', 'Kaution', KAUTION.id, { startMonat: '2025-11' }));
   for (const monat of ['2025-11', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']) {
-    await speicher.istSetzen(KAUTION.id, monat, CHF(1000));
+    await speicher.topfIstSetzen('t-k', monat, CHF(1000));
   }
   // Dezember 2025 liegt vor den letzten 12 Monaten, darum ?verlauf=alle.
   const { body } = await seite(baseUrl, '/toepfe/t-k?verlauf=alle');

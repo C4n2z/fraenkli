@@ -26,17 +26,20 @@ const RECHTSSCHUTZ = {
 };
 const KAUTION = { id: 'p-k', name: 'Kaution', sollStaende: [soll('2026-12', 1000)] };
 
-const topf = (id, name, postenId, felder = {}) => ({
-  id,
-  name,
-  postenId,
-  startMonat: '2026-12',
-  startbetrag: CHF(0),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldText: '',
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (id, name, postenId, felder = {}) =>
+  einPosten({
+    id,
+    name,
+    postenId,
+    startMonat: '2026-12',
+    startbetrag: CHF(0),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    ...felder,
+  });
 const bewegung = (id, topfId, monat, art, rappen, text = '') => ({
   id,
   topfId,
@@ -117,7 +120,7 @@ test('Kriterium 5: Minus-Hinweis als eigene Nebenzeile; ein Ist lässt ihn versc
   await speicher.bewegungSpeichern(bewegung('b1', 't-rs', '2026-12', 'auszahlung', 1000));
   const hinweis = ZEILE('minus', '–', 'Ende Dezember 2026 wäre der Topf im Minus. Fehlt ein Ist oder eine Bewegung?');
   assert.ok(zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz').includes(hinweis));
-  await speicher.istSetzen(RECHTSSCHUTZ.id, '2026-12', CHF(2000));
+  await speicher.topfIstSetzen('t-rs', '2026-12', CHF(2000));
   assert.ok(!zeile(await seite(baseUrl, '/monat/2026-12'), 'Rechtsschutz').includes(hinweis));
 });
 

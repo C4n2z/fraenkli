@@ -22,18 +22,21 @@ const {
 } = require('../src/toepfe');
 
 const CHF = (rappen) => ({ rappen, waehrung: 'CHF' });
-const topf = (id, felder = {}) => ({
-  id,
-  name: id,
-  postenId: `p-${id}`,
-  startMonat: '2026-12',
-  startbetrag: CHF(0),
-  zielbetrag: null,
-  startschuld: CHF(0),
-  startschuldText: '',
-  startschuldner: null,
-  ...felder,
-});
+// Spec 008: Ein Topf gehört ab seinem Start zu einem Posten.
+const einPosten = ({ postenId, ...t }) => ({ ...t, zugehoerigkeiten: [{ postenId, abMonat: t.startMonat, bisMonat: null }] });
+const topf = (id, felder = {}) =>
+  einPosten({
+    id,
+    name: id,
+    postenId: `p-${id}`,
+    startMonat: '2026-12',
+    startbetrag: CHF(0),
+    zielbetrag: null,
+    startschuld: CHF(0),
+    startschuldText: '',
+    startschuldner: null,
+    ...felder,
+  });
 let naechsteId = 0;
 const bewegung = (topfId, monat, art, rappen, schuldner = null) => ({
   id: `b${(naechsteId += 1)}`,

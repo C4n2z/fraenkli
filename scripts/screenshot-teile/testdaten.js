@@ -178,8 +178,11 @@ const PERSONEN = [
 //   zurückgezahlt), Schuld CHF 100.00 schon beim Start, Schuldner «Privat
 //   Alex» (Spec 006b)
 // - Zahnarzt startet erst im Februar 2027 (kein Stand, kein Verlauf)
+// Jeder Topf gehört ab seinem Start zu einem Posten (Spec 008). Das Ist
+// wird vorher beim Posten eingetragen; topfSpeichern übernimmt es zum Topf.
 function topf(id, name, postenId, felder) {
-  return { id, name, postenId, startschuld: CHF(0), startschuldner: null, startschuldText: '', zielbetrag: null, ...felder };
+  const zugehoerigkeiten = [{ postenId, abMonat: felder.startMonat, bisMonat: null }];
+  return { id, name, zugehoerigkeiten, startschuld: CHF(0), startschuldner: null, startschuldText: '', zielbetrag: null, ...felder };
 }
 const TOEPFE = [
   topf(ID.topfRechtsschutz, 'Rechtsschutz', ID.rechtsschutz, { startMonat: MONAT, startbetrag: CHF(0) }),

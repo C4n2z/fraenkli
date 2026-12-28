@@ -1,22 +1,25 @@
 // Regeln für Töpfe (Spec 006): Stand pro Monat, interne Schuld, Art des
 // Topfs, «Reicht es bis zur nächsten Rechnung?» und Sparziel-Fortschritt.
 //
-// Ein Topf ist ein Space bei neon, verknüpft mit genau einem Budgetposten.
-// Die Einzahlungen sind das Ist dieses Postens; sie werden nicht separat
-// erfasst. Der Stand wird nie gespeichert, sondern immer berechnet.
+// Ein Topf ist ein Space bei neon, verknüpft mit einem oder mehreren
+// Budgetposten (Spec 008). Die Einzahlungen sind das Ist des Topfs, ein
+// Betrag pro Monat. Der Stand wird nie gespeichert, sondern immer
+// berechnet.
 //
 // Wie src/budgetposten.js kennt diese Datei weder Express noch HTML noch den
 // Speicher. Sie arbeitet nur mit einfachen Objekten:
 //
-// topf:       { id, name, postenId, startMonat, startbetrag, zielbetrag,
-//               startschuld, startschuldText, startschuldner } (siehe
-//               Spec 006 und 006b, «Datenmodell»)
-// posten:     der verknüpfte Budgetposten
-// ist:        Map 'JJJJ-MM' → Ist-Betrag des Postens (fehlt = kein Ist)
+// topf:       { id, name, zugehoerigkeiten, startMonat, startbetrag,
+//               zielbetrag, startschuld, startschuldText, startschuldner }
+//               (siehe Spec 006, 006b und 008, «Datenmodell»)
+// posten:     der verknüpfte Budgetposten (bis Spec 008, Teil 2: genau
+//             einer, siehe einzigerPostenId)
+// ist:        Map 'JJJJ-MM' → Ist-Betrag des Topfs (fehlt = kein Ist)
 // bewegungen: alle Bewegungen, die den Topf betreffen (siehe
 //             bewegungenFuerTopf), je { id, topfId, monat, art, betrag,
-//             text, schuldner }; art ist 'auszahlung', 'entnahme' oder
-//             'ausgleich'. Das sind die eigenen Bewegungen (topfId ist
+//             text, schuldner, postenId }; art ist 'auszahlung', 'entnahme'
+//             oder 'ausgleich'. postenId (welche Rechnung, Spec 008) hat
+//             nur eine Auszahlung. Das sind die eigenen Bewegungen (topfId ist
 //             dieser Topf) und die Rückzahlungen dieses Topfs an andere
 //             Töpfe (Spec 006b).
 // schuldner:  wer eine Entnahme zurückschuldet oder einen Ausgleich zahlt,
@@ -36,6 +39,59 @@ const { monatVerschieben } = require('./monat');
 
 const BEWEGUNGSARTEN = ['auszahlung', 'entnahme', 'ausgleich'];
 const SCHULDNER_ARTEN = ['topf', 'person', 'konto', 'sonstiges'];
+
+// Zugehörigkeiten (Spec 008): Ein Topf gehört zu einem oder mehreren
+// Posten, jeder ab einem Monat und optional bis zu einem Monat:
+// topf.zugehoerigkeiten = [{ postenId, abMonat, bisMonat }], bisMonat null
+// heisst offen. Ein Posten, der in einem Monat dazugehört, heisst dort
+// Teil-Posten.
+
+// Gilt die Zugehörigkeit im Monat?
+function gehoertZuIn(zugehoerigkeit, monat) {
+  const { abMonat, bisMonat } = zugehoerigkeit;
+  return abMonat <= monat && (bisMonat === null || monat <= bisMonat);
+}
+
+// Die IDs der Teil-Posten eines Topfs im Monat, in der Reihenfolge der
+// Zugehörigkeiten, ohne doppelte.
+function teilPostenIds(topf, monat) {
+  const ids = topf.zugehoerigkeiten.filter((z) => gehoertZuIn(z, monat)).map((z) => z.postenId);
+  return [...new Set(ids)];
+}
+
+// Der erste Monat ab dem Start, in dem der Topf keinen Teil-Posten hat,
+// oder null, wenn ab dem Start jeden Monat einer dazugehört. Weil
+// Zugehörigkeiten nur ab und bis gelten, reicht es, den Start und jeden
+// Monat nach einem bisMonat zu prüfen.
+function ersterMonatOhnePosten(topf) {
+  const kandidaten = [topf.startMonat];
+  for (const z of topf.zugehoerigkeiten) {
+    // Nach dem letzten gültigen Monat gibt es keinen weiteren.
+    if (z.bisMonat !== null && z.bisMonat !== '9999-12') kandidaten.push(monatVerschieben(z.bisMonat, 1));
+  }
+  const luecken = kandidaten
+    .filter((m) => m >= topf.startMonat && teilPostenIds(topf, m).length === 0)
+    .sort();
+  return luecken[0] ?? null;
+}
+
+// Der Topf, zu dem der Posten im Monat gehört, oder null.
+// toepfe: alle Töpfe
+function topfInMonat(toepfe, postenId, monat) {
+  return (
+    toepfe.find((t) => t.zugehoerigkeiten.some((z) => z.postenId === postenId && gehoertZuIn(z, monat))) ?? null
+  );
+}
+
+// Übergang bis Spec 008, Teil 2 und 3: Detailseite, Liste, Monatsansicht
+// und «Ausgaben eintragen» rechnen noch mit genau einem Posten pro Topf.
+// Einen Topf mit mehreren Posten kann man in der Oberfläche noch nicht
+// anlegen. Käme einer doch vor, lieber ein lauter Fehler als falsche Zahlen.
+function einzigerPostenId(topf) {
+  const ids = new Set(topf.zugehoerigkeiten.map((z) => z.postenId));
+  if (ids.size !== 1) throw new RangeError('Töpfe mit mehreren Posten werden hier noch nicht unterstützt');
+  return [...ids][0];
+}
 
 // Ist die Bewegung ein Ausgleich in einem anderen Topf, den der Topf mit
 // topfId bezahlt hat? Dann sinkt sein Stand. Gespeichert ist dafür keine
@@ -81,7 +137,7 @@ function pruefenBis(topf, ist, bewegungen, heute) {
 
 // Verlauf vom Startmonat bis und mit bisMonat, ältester Monat zuerst:
 // [{ monat, einzahlung, bewegungen, stand }]
-//   einzahlung: Ist des Postens im Monat oder null (kein Ist)
+//   einzahlung: Ist des Topfs im Monat oder null (kein Ist)
 //   bewegungen: die Bewegungen dieses Monats
 //   stand:      Stand Ende des Monats (kann unter CHF 0.00 liegen)
 // Liegt bisMonat vor dem Startmonat, ist der Verlauf leer.
@@ -490,6 +546,11 @@ function chf(rappen) {
 }
 
 module.exports = {
+  gehoertZuIn,
+  teilPostenIds,
+  ersterMonatOhnePosten,
+  topfInMonat,
+  einzigerPostenId,
   BEWEGUNGSARTEN,
   SCHULDNER_ARTEN,
   bewegungenFuerTopf,

@@ -19,7 +19,14 @@ const { nichtGefunden, fehlerBehandeln } = require('./fehlerbehandlung');
 const { beitraegeRouten } = require('./beitraege-routen');
 const { toepfeRouten } = require('./toepfe-routen');
 const { gemeinsamerBeitrag } = require('./beitraege');
-const { ausgleicheIn, topfZusammenfassung, bewegungenFuerTopf, inOffenerSchuld } = require('./toepfe');
+const {
+  ausgleicheIn,
+  topfZusammenfassung,
+  bewegungenFuerTopf,
+  inOffenerSchuld,
+  topfInMonat,
+  einzigerPostenId,
+} = require('./toepfe');
 
 // Sicherheits-Header für jede Antwort.
 // - Content-Security-Policy: Der Browser lädt nur Dateien von Fränkli selbst,
@@ -95,11 +102,19 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
   // next() weiter bis zur 404-Seite.
   // Soll, Ist und Übrig aller Posten eines Monats aus dem Speicher. Der
   // gemeinsame Beitrag aller Personen ergibt den Rest (Spec 005).
+  // Gehört ein Posten im Monat zu einem Topf, ist sein Ist das Ist des
+  // Topfs (Spec 008). Bis Teil 3 hat ein Topf genau einen Posten, darum
+  // bleibt die Zeile beim Posten (toepfeJePosten prüft das mit
+  // einzigerPostenId).
   async function uebersichtLaden(monat) {
     const posten = await speicher.postenAlle();
+    const toepfe = await speicher.toepfeAlle();
     const istJePosten = new Map();
     for (const p of posten) {
-      const ist = await speicher.istFinden(p.id, monat);
+      const topf = topfInMonat(toepfe, p.id, monat);
+      const ist = topf
+        ? (await speicher.topfIstVerlauf(topf.id)).get(monat)
+        : await speicher.istFinden(p.id, monat);
       if (ist) istJePosten.set(p.id, ist);
     }
     const beitrag = gemeinsamerBeitrag(await speicher.personenAlle(), monat);
@@ -118,12 +133,12 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
     const toepfe = new Map();
     const alle = await speicher.bewegungenAlle();
     for (const topf of await speicher.toepfeAlle()) {
-      const p = posten.find((x) => x.id === topf.postenId);
+      const p = posten.find((x) => x.id === einzigerPostenId(topf));
       if (!p) continue;
       const daten = {
         topf,
         posten: p,
-        ist: await speicher.istVerlauf(p.id),
+        ist: await speicher.topfIstVerlauf(topf.id),
         bewegungen: bewegungenFuerTopf(topf.id, alle),
       };
       toepfe.set(p.id, { topf, zusammenfassung: topfZusammenfassung(daten, monat) });
@@ -176,8 +191,12 @@ function erstelleApp({ speicher, jetzt = () => new Date() } = {}) {
         .type('html')
         .send(seiteIstEintragen({ monat, uebersicht, eingabe, fehler, markiert }));
     }
+    // Das Ist eines Topf-Postens gehört in diesem Monat dem Topf (Spec 008).
+    const toepfe = await speicher.toepfeAlle();
     for (const [postenId, betrag] of werte) {
-      await speicher.istSetzen(postenId, monat, betrag);
+      const topf = topfInMonat(toepfe, postenId, monat);
+      if (topf) await speicher.topfIstSetzen(topf.id, monat, betrag);
+      else await speicher.istSetzen(postenId, monat, betrag);
     }
     res.redirect(303, `/monat/${monat}`);
   });

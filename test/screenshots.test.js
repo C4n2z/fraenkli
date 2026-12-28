@@ -12,7 +12,7 @@ const { erstelleSpeicher } = require('../src/repository/speicher');
 const { monatsUebersicht } = require('../src/monatsansicht');
 const { NAME_MAX } = require('../src/budgetposten');
 const { gemeinsamerBeitrag } = require('../src/beitraege');
-const { topfZusammenfassung, bewegungenFuerTopf, offeneSchulden } = require('../src/toepfe');
+const { topfZusammenfassung, bewegungenFuerTopf, offeneSchulden, einzigerPostenId, topfInMonat } = require('../src/toepfe');
 const {
   HEUTE,
   MONAT,
@@ -36,9 +36,14 @@ async function gefuellterSpeicher() {
 
 async function uebersicht(speicher, monat, { mitBeitrag = false } = {}) {
   const posten = await speicher.postenAlle();
+  const toepfe = await speicher.toepfeAlle();
   const ist = new Map();
   for (const p of posten) {
-    const betrag = await speicher.istFinden(p.id, monat);
+    // Wie die App: Das Ist eines Topf-Postens gehört dem Topf (Spec 008).
+    const topf = topfInMonat(toepfe, p.id, monat);
+    const betrag = topf
+      ? (await speicher.topfIstVerlauf(topf.id)).get(monat)
+      : await speicher.istFinden(p.id, monat);
     if (betrag) ist.set(p.id, betrag);
   }
   const beitrag = mitBeitrag ? gemeinsamerBeitrag(PERSONEN, monat) : null;
@@ -150,8 +155,8 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
     z[topf.name] = topfZusammenfassung(
       {
         topf,
-        posten: await speicher.postenFinden(topf.postenId),
-        ist: await speicher.istVerlauf(topf.postenId),
+        posten: await speicher.postenFinden(einzigerPostenId(topf)),
+        ist: await speicher.topfIstVerlauf(topf.id),
         bewegungen,
       },
       MONAT,
@@ -181,6 +186,44 @@ test('Testdaten: Töpfe zeigen alle Arten, Anlauf-Lücke, Minus und Schuld', asy
   assert.deepEqual(z['Neues Velo'].schuld, { rappen: 10000, waehrung: 'CHF' });
   assert.equal(z.Zahnarzt.gestartet, false);
   assert.equal(z.Zahnarzt.stand, null);
+});
+
+// Spec 008, Kriterium 1: Die Testdaten tragen das Ist zuerst beim Posten
+// ein und legen danach die Töpfe an. Nach der Umstellung (Ist beim Topf)
+// zeigen Stand und Monatsansicht dieselben Zahlen wie vorher.
+test('Testdaten: nach der Umstellung aufs Topf-Ist gleiche Stände und gleiches Ist (Spec 008)', async () => {
+  const speicher = await gefuellterSpeicher();
+  const alle = await speicher.bewegungenAlle();
+  const staende = {};
+  for (const topf of await speicher.toepfeAlle()) {
+    const z = topfZusammenfassung(
+      {
+        topf,
+        posten: await speicher.postenFinden(einzigerPostenId(topf)),
+        ist: await speicher.topfIstVerlauf(topf.id),
+        bewegungen: bewegungenFuerTopf(topf.id, alle),
+      },
+      MONAT,
+    );
+    staende[topf.name] = z.stand ? z.stand.rappen : null;
+  }
+  assert.deepEqual(staende, {
+    'Neues Velo': 52000,
+    Notgroschen: 86000,
+    Rechtsschutz: 2000,
+    Strom: -5000,
+    Zahnarzt: null,
+  });
+
+  const { zeilen } = await uebersicht(speicher, MONAT);
+  const ist = (id) => zeilen.find((z) => z.posten.id === id).ist?.rappen ?? null;
+  assert.deepEqual(
+    [ID.velo, ID.notgroschen, ID.rechtsschutz, ID.strom].map(ist),
+    [15000, 10000, 2000, 8500],
+  );
+  // Zahnarzt startet erst im Februar 2027: Das Ist vom Dezember bleibt beim Posten.
+  assert.deepEqual(await speicher.istFinden(ID.zahnarzt, MONAT), { rappen: 5000, waehrung: 'CHF' });
+  assert.equal(ist(ID.zahnarzt), 5000);
 });
 
 test('Ansichten: 49 eindeutige Ansichten, 4 Grössen nach Spec, 196 Dateinamen', () => {

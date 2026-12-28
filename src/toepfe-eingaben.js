@@ -42,9 +42,10 @@ const SCHULDNER_TEXT_MIN = 3;
 const SCHULDNER_TEXT_MAX = 50;
 
 // Posten, die einen neuen Topf bekommen können: ohne Topf und nie der
-// Restposten (Spec 006, Kriterium 15). Reihenfolge wie geliefert.
+// Restposten (Spec 006, Kriterium 15). Ein Posten, der in irgendeinem Monat
+// zu einem Topf gehört, ist vergeben (Spec 008). Reihenfolge wie geliefert.
 function waehlbarePosten(posten, toepfe) {
-  const vergeben = new Set(toepfe.map((t) => t.postenId));
+  const vergeben = new Set(toepfe.flatMap((t) => t.zugehoerigkeiten.map((z) => z.postenId)));
   return posten.filter((p) => !vergeben.has(p.id) && !hatRestStaende(p));
 }
 
@@ -58,7 +59,7 @@ function waehlbarePosten(posten, toepfe) {
 // personen:   alle Personen, für «Wer schuldet es zurück?»
 // waehlbar:   beim Anlegen die Posten aus waehlbarePosten
 // topf:       beim Ändern der Topf selbst. Dann zählt postenId aus der
-//             Eingabe nicht: Der Posten lässt sich nicht ändern.
+//             Eingabe nicht: Die Posten bleiben (siehe topfAendern).
 // bewegungen: beim Ändern die Bewegungen des Topfs
 function topfEingabePruefen(eingabe, { andere = [], personen = [], waehlbar = [], topf = null, bewegungen = [] } = {}) {
   const fehler = {};
@@ -80,14 +81,15 @@ function topfEingabePruefen(eingabe, { andere = [], personen = [], waehlbar = []
   }
   werte.name = name;
 
-  // Posten: beim Ändern fest, beim Anlegen nur aus der Auswahl.
-  if (topf) {
-    werte.postenId = topf.postenId;
-  } else if (typeof eingabe.postenId === 'string' && waehlbar.some((p) => p.id === eingabe.postenId)) {
-    werte.postenId = eingabe.postenId;
-  } else {
-    fehler.postenId = 'Bitte einen Budgetposten wählen.';
-    werte.postenId = null;
+  // Posten: beim Ändern fest (topfAendern übernimmt sie), beim Anlegen nur
+  // aus der Auswahl.
+  if (!topf) {
+    if (typeof eingabe.postenId === 'string' && waehlbar.some((p) => p.id === eingabe.postenId)) {
+      werte.postenId = eingabe.postenId;
+    } else {
+      fehler.postenId = 'Bitte einen Budgetposten wählen.';
+      werte.postenId = null;
+    }
   }
 
   // Startmonat: keine Bewegung darf davor liegen.
@@ -162,21 +164,28 @@ function topfEingabePruefen(eingabe, { andere = [], personen = [], waehlbar = []
   return { werte, fehler };
 }
 
-// Legt einen neuen Topf aus geprüften Werten an.
+// Legt einen neuen Topf aus geprüften Werten an. Der Posten gehört ab dem
+// Start dazu, ohne Ende (Spec 008).
 function neuerTopf(werte) {
-  return { id: randomUUID(), ...topfFelder(werte, werte.postenId) };
+  const zugehoerigkeiten = [{ postenId: werte.postenId, abMonat: werte.startMonat, bisMonat: null }];
+  return { id: randomUUID(), ...topfFelder(werte, zugehoerigkeiten) };
 }
 
 // Gibt einen geänderten Topf zurück. ID und Posten bleiben; der übergebene
-// Topf bleibt unverändert.
+// Topf bleibt unverändert. Ändert sich der Start, gehören die Posten, die
+// am alten Start dazukamen, neu ab dem neuen Start dazu (Spec 008).
 function topfAendern(topf, werte) {
-  return { id: topf.id, ...topfFelder(werte, topf.postenId) };
+  const zugehoerigkeiten = topf.zugehoerigkeiten.map((z) => ({
+    ...z,
+    abMonat: z.abMonat === topf.startMonat ? werte.startMonat : z.abMonat,
+  }));
+  return { id: topf.id, ...topfFelder(werte, zugehoerigkeiten) };
 }
 
-function topfFelder(werte, postenId) {
+function topfFelder(werte, zugehoerigkeiten) {
   return {
     name: werte.name,
-    postenId,
+    zugehoerigkeiten,
     startMonat: werte.startMonat,
     startbetrag: { ...werte.startbetrag },
     zielbetrag: werte.zielbetrag ? { ...werte.zielbetrag } : null,
