@@ -230,7 +230,7 @@ test('«Topf bearbeiten»: alle Posten als fester Text, mit Weg zum Ändern', as
   const { status, html } = await seite(basis, `/toepfe/${AUTO.id}/bearbeiten`);
   assert.equal(status, 200);
   assert.ok(html.includes('Posten: Autosteuer, Autoversicherung, Reparaturen, Vignette'));
-  assert.ok(html.includes(`href="/toepfe/${AUTO.id}/posten">Posten hinzufügen oder herausnehmen`));
+  assert.ok(html.includes(`href="/toepfe/${AUTO.id}/posten"><span>Posten hinzufügen oder herausnehmen`));
   assert.ok(!html.includes('lassen sich nicht ändern'));
 });
 

@@ -209,6 +209,16 @@ test('postenZumAendern: Teil-Posten zuerst, dann die übrigen, mit geplanten Än
 
 // --- Seiten ---
 
+test('Formular: geplante Änderung als leiser Zusatz hinter dem Namen', async (t) => {
+  const speicher = erstelleSpeicher();
+  for (const p of ALLE) await speicher.postenSpeichern(p);
+  await speicher.topfSpeichern(topf('t-h', 'Handy', [dazu('m', '2026-12', '2027-02'), dazu('k', '2027-03')]));
+  const basis = await starteApp(t, speicher);
+  const { html } = await holen(basis, '/toepfe/t-h/posten');
+  assert.match(html, /value="m" checked[^>]*> <span>Miete <span class="auswahl-neben">· bis Februar 2027<\/span><\/span>/);
+  assert.match(html, /value="k"[^>]*> <span>Kino <span class="auswahl-neben">· geplant ab März 2027<\/span><\/span>/);
+});
+
 test('Formular: Monat, Häkchen gesetzt für die vier Posten, freie leer, kein Restposten', async (t) => {
   const basis = await starteApp(t, await speicherMitAuto());
   const { status, html } = await holen(basis, `/toepfe/${AUTO.id}/posten`);
@@ -268,6 +278,8 @@ test('Kriterium 10: Den letzten Posten kann man nicht herausnehmen', async (t) =
   assert.match(html, /<title>Fehler: Posten hinzufügen oder herausnehmen – Fränkli<\/title>/);
   assert.ok(html.includes('Ein Topf gehört immer zu mindestens einem Budgetposten.'));
   assert.ok(html.includes('<option value="2027-03" selected>März 2027</option>'));
+  // Nach dem Fehler zeigen die Häkchen die eigene Auswahl, nicht den Stand.
+  assert.ok(html.includes('<p class="hilfe" id="hilfe-abMonat">Frühere Monate bleiben, wie sie sind.</p>'));
   assert.deepEqual((await speicher.topfFinden(WOHNEN.id)).zugehoerigkeiten, WOHNEN.zugehoerigkeiten);
 });
 
@@ -316,5 +328,9 @@ test('«Posten löschen?»: Lücke ab heute → Knopf zum Formular, Lücke davor
   assert.ok(miete.includes('href="/toepfe/t-h/posten">Posten im Topf Handy ändern</a>'));
   const { html: kino } = await holen(basis, '/budgetposten/k/loeschen');
   assert.ok(kino.includes('im November 2026 keinen Posten'));
+  // Keine Anleitung, die sich nicht befolgen lässt.
+  assert.ok(kino.includes('Der November 2026 ist vorbei, dort lässt sich der Topf nicht mehr ändern. Darum bleibt Kino.'));
+  assert.ok(!kino.includes('Zuerst einen anderen Posten'));
+  assert.ok(miete.includes('Zuerst einen anderen Posten ab März 2027 zum Topf «Handy» nehmen.'));
   assert.ok(kino.includes('href="/toepfe/t-h">Topf Handy ansehen</a>'));
 });

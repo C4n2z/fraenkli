@@ -402,15 +402,18 @@ function sperreText(posten, topf, folgen, sperre, heute) {
     ziel = escapeHtml(`/toepfe/${id}?verlauf=alle`);
   } else {
     const monat = monatAnzeigen(folgen.luecke);
-    saetze = `    <p>Ohne ${name} hätte der Topf «${topfName}» im ${monat} keinen Posten.</p>
-    <p>Zuerst einen anderen Posten ab ${monat} zum Topf «${topfName}» nehmen.</p>`;
+    const ohne = `    <p>Ohne ${name} hätte der Topf «${topfName}» im ${monat} keinen Posten.</p>`;
     // Ab heute (oder ab dem Start) lässt sich das im Formular «Posten
-    // hinzufügen oder herausnehmen» beheben (Spec 008, Teil 5b); frühere
-    // Monate nicht mehr.
+    // hinzufügen oder herausnehmen» beheben (Spec 008, Teil 5b). Frühere
+    // Monate nicht mehr: dann keine Anleitung, die sich nicht befolgen
+    // lässt (Bild-Review Teil 5b).
     if (folgen.luecke >= fruehesterAenderungsMonat(topf, heute)) {
-      return `${saetze}
+      return `${ohne}
+    <p>Zuerst einen anderen Posten ab ${monat} zum Topf «${topfName}» nehmen.</p>
     <a class="knopf knopf-haupt" href="${escapeHtml(`/toepfe/${id}/posten`)}">Posten im Topf ${topfName} ändern</a>`;
     }
+    saetze = `${ohne}
+    <p>Der ${monat} ist vorbei, dort lässt sich der Topf nicht mehr ändern. Darum bleibt ${name}.</p>`;
   }
   return `${saetze}
     <a class="knopf knopf-haupt" href="${ziel}">Topf ${topfName} ansehen</a>`;

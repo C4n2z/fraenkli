@@ -937,6 +937,13 @@ a.blaettern:hover {
   hyphens: auto;
 }
 
+/* Zusatz hinter einem Namen, zum Beispiel «· bis Februar 2027» (Spec 008,
+   Teil 5b): leiser als der Name. */
+.auswahl .auswahl-neben {
+  color: var(--nebentext);
+  font-size: 13px;
+}
+
 .hilfe {
   margin: 0;
   font-size: 13px;

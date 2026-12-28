@@ -1035,8 +1035,9 @@ function postenHaekchen(eintraege, fehler, { legende, hilfe }) {
   const haekchen = eintraege.map(({ posten, gewaehlt, neben }, i) => {
     const id = i === 0 ? 'feld-postenId' : `feld-postenId-${i + 1}`;
     const checked = gewaehlt ? ' checked' : '';
-    const text = neben ? `${posten.name} · ${neben}` : posten.name;
-    return `\n        <label class="auswahl"><input type="checkbox" name="postenId" id="${id}" value="${escapeHtml(posten.id)}"${checked}${ariaAttribute('postenId', fehler, 'hilfe-postenId')}> <span>${escapeHtml(text)}</span></label>`;
+    // Der Zusatz ist leiser als der Name (Nebentext, Bild-Review Teil 5b).
+    const nebenHtml = neben ? ` <span class="auswahl-neben">· ${escapeHtml(neben)}</span>` : '';
+    return `\n        <label class="auswahl"><input type="checkbox" name="postenId" id="${id}" value="${escapeHtml(posten.id)}"${checked}${ariaAttribute('postenId', fehler, 'hilfe-postenId')}> <span>${escapeHtml(posten.name)}${nebenHtml}</span></label>`;
   });
   return `      <fieldset class="feld">
         <legend>${legende}</legend>
@@ -1051,7 +1052,7 @@ function postenFeld({ eingabe, fehler, waehlbar, posten, topf }) {
   if (posten) {
     return `      <div class="feld">
         <p class="feld-fest">Posten: ${escapeHtml(posten.map((p) => p.name).join(', '))}</p>
-        <a class="link-neben" href="${topfAdresse(topf, '/posten')}">Posten hinzufügen oder herausnehmen<span aria-hidden="true">›</span></a>
+        <a class="link-neben" href="${topfAdresse(topf, '/posten')}"><span>Posten hinzufügen oder herausnehmen<span aria-hidden="true">&nbsp;›</span></span></a>
       </div>`;
   }
   const gewaehlt = gewaehltePosten(eingabe.postenId);
@@ -1202,6 +1203,11 @@ function seitePostenAendern({ topf, haekchen, monat, heute, eingabe = null, fehl
   const gewaehlt = eingabe ? gewaehltePosten(eingabe.postenId) : null;
   const eintraege = haekchen.map((e) => (gewaehlt ? { ...e, gewaehlt: gewaehlt.includes(e.posten.id) } : e));
   const abMonat = eingabe ? textWert(eingabe.abMonat) : monat;
+  // Nach einem Fehler zeigen die Häkchen die eigene Auswahl, nicht den
+  // Stand (Bild-Review Teil 5b).
+  const standHilfe = eingabe
+    ? 'Frühere Monate bleiben, wie sie sind.'
+    : `Frühere Monate bleiben, wie sie sind. Die Häkchen zeigen den Stand im ${monatAnzeigen(monat)}.`;
   const haekchenHtml = postenHaekchen(eintraege, fehler, {
     legende: 'Welche Posten gehören ab dann dazu?',
     hilfe: 'Häkchen weg: Der Posten ist ab diesem Monat wieder ein normaler Posten mit eigenem Ist.',
@@ -1211,7 +1217,7 @@ function seitePostenAendern({ topf, haekchen, monat, heute, eingabe = null, fehl
         <label for="feld-abMonat">Ab welchem Monat?</label>
         <select id="feld-abMonat" name="abMonat"${ariaAttribute('abMonat', fehler, 'hilfe-abMonat')}>${monatsOptionen(abMonat, heute, monat)}
         </select>
-        <p class="hilfe" id="hilfe-abMonat">Frühere Monate bleiben, wie sie sind. Die Häkchen zeigen den Stand im ${monatAnzeigen(monat)}.</p>${feldFehler('abMonat', fehler)}
+        <p class="hilfe" id="hilfe-abMonat">${standHilfe}</p>${feldFehler('abMonat', fehler)}
       </div>
 ${haekchenHtml}
       <button class="knopf knopf-haupt" type="submit">Speichern</button>
