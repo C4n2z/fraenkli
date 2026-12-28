@@ -510,6 +510,60 @@ function naechsteOffeneFaelligkeit(topf, posten, bewegungen, monat) {
   }
 }
 
+// Zählt der Posten ab dem Monat als Rechnungs-Teil? Ja, wenn er im Monat
+// eine Fälligkeit hat oder ab dem Monat noch eine bekommt. So erscheint
+// ein jährlicher Posten, dessen erstes Soll erst später beginnt, nicht als
+// «ohne Fälligkeit» (Spec 008, Teil 4c).
+function istRechnungsTeilAb(posten, monat) {
+  return hatFaelligkeitIn(posten, monat) || naechsteFaelligkeit(posten, monat) !== null;
+}
+
+// Nächste Fälligkeit des Postens ab dem Monat (der Monat zählt mit), für
+// «fällig im …» in Postenliste und Monatsansicht (Spec 008, Teil 4c). Wie
+// naechsteFaelligkeit, aber eine Fälligkeit, deren Rechnung im Topf schon
+// bezahlt ist, wird übersprungen (gleiche Zuordnung wie «bezahlt», siehe
+// rechnungBezahlt). So sagen Liste, Monatsansicht und die Karte «Posten in
+// diesem Topf» dasselbe. Gehört der Posten in jenem Monat zu keinem Topf,
+// gilt die Fälligkeit nach Kalender.
+// toepfeMitBewegungen: [{ topf, bewegungen }] aller Töpfe
+// Die Schleife endet: Jede Auszahlung gehört zu höchstens einer Fälligkeit.
+function naechsteUnbezahlteFaelligkeit(posten, toepfeMitBewegungen, monat) {
+  let ab = monat;
+  for (;;) {
+    const faellig = naechsteFaelligkeit(posten, ab);
+    if (faellig === null) return null;
+    const eintrag = toepfeMitBewegungen.find(({ topf }) =>
+      topf.zugehoerigkeiten.some((z) => z.postenId === posten.id && gehoertZuIn(z, faellig)),
+    );
+    if (!eintrag || !rechnungBezahlt(eintrag.topf, posten, eintrag.bewegungen, faellig)) return faellig;
+    ab = verschobenOderNull(faellig, 1);
+    if (ab === null) return null;
+  }
+}
+
+// Was passiert, wenn der Posten gelöscht wird, der zum Topf gehört (Spec
+// 008, «Löschen»)? Die eine Stelle für diese Regel; Speicher und Seite
+// «Posten löschen?» fragen beide hier.
+// bewegungen: die Bewegungen des Topfs
+//
+// Rückgabe: {
+//   topfBleibt: der Topf hat noch andere Posten und bleibt; sonst wird er
+//               mitgelöscht (Spec 006, mit der Schulden-Sperre aus 006b)
+//   rechnungen: Anzahl «Rechnung bezahlt» für diesen Posten im Topf; ist
+//               sie grösser als 0, ist das Löschen gesperrt (nur wenn der
+//               Topf bleibt)
+//   luecke:     erster Monat, in dem der Topf danach keinen Posten hätte,
+//               oder null; auch dann ist das Löschen gesperrt
+// }
+function postenLoeschFolgen(topf, postenId, bewegungen) {
+  const andere = topf.zugehoerigkeiten.filter((z) => z.postenId !== postenId);
+  if (andere.length === 0) return { topfBleibt: false, rechnungen: 0, luecke: null };
+  const rechnungen = bewegungen.filter(
+    (b) => b.topfId === topf.id && b.art === 'auszahlung' && b.postenId === postenId,
+  ).length;
+  return { topfBleibt: true, rechnungen, luecke: ersterMonatOhnePosten({ ...topf, zugehoerigkeiten: andere }) };
+}
+
 // «Reicht der Stand für die Rechnungen des Topfs?» für den Monat M (Spec
 // 006, für mehrere Teil-Posten Spec 008).
 // Nur bei Art «Rechnung» und ab dem Startmonat, sonst null. Ebenso null, wenn
@@ -621,12 +675,13 @@ function nachName(liste, name = (e) => e.name) {
 //                   Rechnung zählt nicht mehr), oder null: bei einem
 //                   Reserve-Teil (rechnung false) oder wenn im Topf keine
 //                   mehr offen ist
-//          rechnung: der Posten hat im Monat eine Fälligkeit
+//          rechnung: der Posten hat im Monat eine Fälligkeit oder bekommt
+//                   noch eine (istRechnungsTeilAb)
 //   summe: Soll des Topfs (topfSoll)
 function topfTeile({ topf, postenListe, bewegungen }, monat) {
   const m = monat < topf.startMonat ? topf.startMonat : monat;
   const teile = teilPostenIn(topf, postenListe, m).map((posten) => {
-    const rechnung = hatFaelligkeitIn(posten, m);
+    const rechnung = istRechnungsTeilAb(posten, m);
     const soll = istRestStand(geltenderSollStand(posten, m)) ? null : monatsSoll(posten, m);
     return {
       posten: { ...posten },
@@ -647,8 +702,8 @@ function topfTeile({ topf, postenListe, bewegungen }, monat) {
 // monat: der vorgewählte oder gewählte Monat, für die Fälligkeit
 //
 // Rückgabe: [{ posten, rechnung, faellig }] alphabetisch nach Name
-//   rechnung: der Posten hat im Monat eine Fälligkeit (sonst «ohne
-//             Fälligkeit»)
+//   rechnung: der Posten hat im Monat eine Fälligkeit oder bekommt noch
+//             eine (istRechnungsTeilAb; sonst «ohne Fälligkeit»)
 //   faellig:  nächste offene Fälligkeit ab dem Monat, oder null
 // Gehören weniger als zwei Posten zum Topf, ist die Liste leer: Dann gibt
 // es kein Feld, der Posten wird automatisch gesetzt.
@@ -656,7 +711,7 @@ function rechnungsAuswahl({ topf, postenListe, bewegungen }, monat) {
   const posten = alleTeilPosten(topf, postenListe);
   if (posten.length < 2) return [];
   const liste = posten.map((p) => {
-    const rechnung = hatFaelligkeitIn(p, monat);
+    const rechnung = istRechnungsTeilAb(p, monat);
     return {
       posten: { ...p },
       rechnung,
@@ -798,5 +853,7 @@ module.exports = {
   topfZusammenfassung,
   topfTeile,
   rechnungsAuswahl,
+  naechsteUnbezahlteFaelligkeit,
+  postenLoeschFolgen,
   standSumme,
 };

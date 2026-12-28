@@ -19,12 +19,12 @@ const {
   geltenderSollStand,
   geplanteAenderungen,
   monatsanteil,
-  naechsteFaelligkeit,
   istRestStand,
   istFestStand,
   NAME_MAX,
   ZYKLUS_REST,
 } = require('../budgetposten');
+const { naechsteUnbezahlteFaelligkeit, topfInMonat } = require('../toepfe');
 
 // Text für einen Soll-Stand, der den Rest bekommt (Spec 005). Klein im Satz
 // («Ab Februar 2027: bekommt den Rest»), gross am Zeilenanfang.
@@ -96,7 +96,10 @@ function sollStandText(stand) {
 // Beispiele: ['Jährlich', 'CHF 20.00 pro Monat', 'fällig im März 2027', 'fest'],
 // ['Monatlich', 'fest']
 // Beim Restposten nur ['Bekommt den Rest'].
-function rhythmusTeile(posten, stand, monat) {
+// toepfe: [{ topf, bewegungen }] aller Töpfe. Eine Fälligkeit, deren
+// Rechnung im Topf schon bezahlt ist, zählt dann nicht (Spec 008, Teil 4c);
+// ohne Töpfe gilt die Fälligkeit nach Kalender.
+function rhythmusTeile(posten, stand, monat, toepfe = []) {
   if (istRestStand(stand)) return [REST_KNOPF];
   const teile = [rhythmus(stand.zyklus).knopf];
   if (stand.zyklus !== 'monatlich') {
@@ -105,7 +108,7 @@ function rhythmusTeile(posten, stand, monat) {
         ? `${betragFormatieren(monatsanteil(stand.betrag, stand.zyklus))} pro Monat`
         : 'ohne Ansparen',
     );
-    const faellig = naechsteFaelligkeit(posten, monat);
+    const faellig = naechsteUnbezahlteFaelligkeit(posten, toepfe, monat);
     if (faellig) teile.push(`fällig im ${monatAnzeigen(faellig)}`);
   }
   if (istFestStand(stand)) teile.push(FEST_TEXT);
@@ -122,7 +125,10 @@ function anfangsbuchstabe(name) {
 // monat: aktueller Monat ('JJJJ-MM'). Gilt der Posten noch nicht, zeigen wir
 // sein erstes Soll und «Startet im …».
 // Ein Restposten hat keinen festen Betrag: rechts steht dann nichts.
-function postenZeile(posten, monat) {
+// toepfe: [{ topf, bewegungen }] aller Töpfe. Gehört der Posten im
+// gezeigten Monat zu einem Topf, steht darunter «Im Topf Auto» (Spec 008).
+// Kein Link: Die ganze Zeile ist schon der Link zum Bearbeiten.
+function postenZeile(posten, monat, toepfe = []) {
   let stand = geltenderSollStand(posten, monat);
   let geplant = geplanteAenderungen(posten, monat);
   let start = null;
@@ -139,10 +145,12 @@ function postenZeile(posten, monat) {
     : '';
   // Erste Nebenzeile: jeder Teil bleibt ganz (CSS: kein Umbruch darin),
   // umgebrochen wird nur an den Trennpunkten.
-  const teile = rhythmusTeile(posten, stand, ab)
+  const teile = rhythmusTeile(posten, stand, ab, toepfe)
     .map((text) => `<span class="neben-teil">${escapeHtml(text)}</span>`)
     .join(' · ');
   const nebenzeilen = [];
+  const topf = topfInMonat(toepfe.map((e) => e.topf), posten.id, ab);
+  if (topf) nebenzeilen.push(`Im Topf ${topf.name}`);
   if (start) nebenzeilen.push(start);
   for (const s of geplant) {
     nebenzeilen.push(`Ab ${monatAnzeigen(s.abMonat)}: ${sollStandText(s)}`);
@@ -162,14 +170,16 @@ function postenZeile(posten, monat) {
 }
 
 // Liste aller Posten. posten ist schon alphabetisch sortiert (Speicher).
-function seitePostenliste({ posten, monat }) {
+// toepfe: [{ topf, bewegungen }] aller Töpfe (für «Im Topf …» und die
+// Fälligkeit)
+function seitePostenliste({ posten, monat, toepfe = [] }) {
   const hauptknopf = `    <a class="knopf knopf-haupt" href="/budgetposten/neu"><span class="knopf-plus" aria-hidden="true">+</span>Neuer Budgetposten</a>`;
   // Zurückhaltender Weg zur Seite «Beiträge» (Spec 005: kein Eintrag in der
   // Navigation). Nur «Beiträge» ist Link.
   const beitraege = `    <p class="nebentext nebentext-link">Wer wie viel einzahlt: <a class="link-neben" href="/beitraege">Beiträge<span aria-hidden="true">›</span></a></p>`;
   const liste = posten.length
     ? `    <ul class="postenliste">
-${posten.map((p) => postenZeile(p, monat)).join('\n')}
+${posten.map((p) => postenZeile(p, monat, toepfe)).join('\n')}
     </ul>`
     : `    <p class="nebentext">Noch keine Budgetposten. Lege mit dem Knopf oben den ersten an, zum Beispiel für die Miete.</p>`;
 
@@ -361,24 +371,65 @@ function seitePostenBearbeiten({ posten, eingabe, fehler = {}, heute }) {
   });
 }
 
+// Grund und Weg bei einer Löschsperre, als Absätze und Hauptknopf.
+//   'schulden':   offene Schulden des Topfs (Spec 006b)
+//   'rechnungen': für den Posten ist im Topf «Rechnung bezahlt» erfasst
+//                 (Spec 008, Kriterium 11). Der Knopf zeigt den ganzen
+//                 Verlauf, damit auch ältere Rechnungen zu sehen sind.
+//   'luecke':     der Topf hätte danach einen Monat ohne Posten. Die
+//                 Topf-Seite zeigt, welche Posten ab wann dazugehören.
+function sperreText(posten, topf, folgen, sperre) {
+  if (sperre === 'schulden') {
+    return `    <p>Zuerst die offenen Schulden zurückzahlen oder löschen.</p>
+    <a class="knopf knopf-haupt" href="/toepfe/schulden">Interne Schulden ansehen</a>`;
+  }
+  const name = escapeHtml(posten.name);
+  const topfName = escapeHtml(topf.name);
+  const id = encodeURIComponent(topf.id);
+  let saetze;
+  let ziel = escapeHtml(`/toepfe/${id}`);
+  if (sperre === 'rechnungen') {
+    const eine = folgen.rechnungen === 1;
+    saetze = eine
+      ? `    <p>Im Topf «${topfName}» ist eine bezahlte Rechnung für ${name} erfasst.</p>
+    <p>Zuerst diese Rechnung im Verlauf des Topfs löschen.</p>`
+      : `    <p>Im Topf «${topfName}» sind ${folgen.rechnungen} bezahlte Rechnungen für ${name} erfasst.</p>
+    <p>Zuerst diese Rechnungen im Verlauf des Topfs löschen.</p>`;
+    ziel = escapeHtml(`/toepfe/${id}?verlauf=alle`);
+  } else {
+    const monat = monatAnzeigen(folgen.luecke);
+    saetze = `    <p>Ohne ${name} hätte der Topf «${topfName}» im ${monat} keinen Posten.</p>
+    <p>Zuerst einen anderen Posten ab ${monat} zum Topf «${topfName}» nehmen.</p>`;
+  }
+  return `${saetze}
+    <a class="knopf knopf-haupt" href="${ziel}">Topf ${topfName} ansehen</a>`;
+}
+
 // Bestätigung vor dem Löschen. Gelöscht wird nur mit POST; ein Link allein
 // löscht nie etwas.
-// topf: der Topf des Postens oder null. Er wird mitgelöscht (Spec 006),
-//       darum nennt ihn die Seite in einem eigenen Absatz.
-// gesperrt: true, wenn der Topf noch offene Schulden hat oder schuldet
-//       (Spec 006b, «Löschen»). Dann gibt es keinen Löschknopf, nur den
-//       Grund und den Weg zur Seite «Interne Schulden».
-function seitePostenLoeschen({ posten, topf = null, gesperrt = false }) {
-  if (gesperrt) {
+// topf: der Topf des Postens oder null. Hat er keine anderen Posten, wird
+//       er mitgelöscht (Spec 006), sonst bleibt er (Spec 008). Die Seite
+//       nennt das in einem eigenen Absatz.
+// folgen: postenLoeschFolgen (src/toepfe.js) oder null ohne Topf
+// sperre: null oder warum nicht gelöscht werden kann (siehe
+//       postenZumLoeschen in src/app.js): 'schulden' (Spec 006b),
+//       'rechnungen' oder 'luecke' (Spec 008). Dann gibt es keinen
+//       Löschknopf, nur den Grund und den Weg dorthin, wo man ihn behebt.
+function seitePostenLoeschen({ posten, topf = null, folgen = null, sperre = null }) {
+  if (sperre) {
     const inhalt = `    <p>«${escapeHtml(posten.name)}» lässt sich noch nicht löschen.</p>
-    <p>Zuerst die offenen Schulden zurückzahlen oder löschen.</p>
-    <a class="knopf knopf-haupt" href="/toepfe/schulden">Interne Schulden ansehen</a>
+${sperreText(posten, topf, folgen, sperre)}
     <a class="link-zurueck" href="${postenAdresse(posten, '/bearbeiten')}">Zurück zum Posten</a>`;
     return seite({ titel: 'Posten löschen?', aktiv: 'budgetposten', inhalt });
   }
-  const topfSatz = topf
-    ? `\n    <p>Auch der Topf «${escapeHtml(topf.name)}» und alle seine Bewegungen werden gelöscht.</p>`
-    : '';
+  let topfSatz = '';
+  if (topf && folgen?.topfBleibt) {
+    topfSatz =
+      `\n    <p>Der Topf «${escapeHtml(topf.name)}» bleibt mit seinem Stand und seinen Bewegungen. ` +
+      `Sein Soll ist danach ohne ${escapeHtml(posten.name)}, auch in früheren Monaten.</p>`;
+  } else if (topf) {
+    topfSatz = `\n    <p>Auch der Topf «${escapeHtml(topf.name)}» und alle seine Bewegungen werden gelöscht.</p>`;
+  }
   const inhalt = `    <p>«${escapeHtml(posten.name)}» wird gelöscht, zusammen mit allen eingetragenen Ausgaben. Das lässt sich nicht rückgängig machen.</p>${topfSatz}
     <form method="post" action="${postenAdresse(posten, '/loeschen')}">
       <button class="knopf knopf-loeschen" type="submit">Ja, Posten löschen</button>

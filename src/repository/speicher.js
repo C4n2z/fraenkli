@@ -24,6 +24,7 @@ const {
   teilPostenIds,
   ersterMonatOhnePosten,
   topfInMonat,
+  postenLoeschFolgen,
 } = require('../toepfe');
 const { istGueltigerMonat, monatAnzeigen } = require('../monat');
 const { SCHULDNER_TEXT_MIN, SCHULDNER_TEXT_MAX } = require('../toepfe-eingaben');
@@ -231,21 +232,17 @@ function erstelleSpeicher() {
     async postenLoeschen(id) {
       if (!posten.has(id)) return false;
       const eigener = topfMitPosten(id);
-      const andere = eigener ? eigener.zugehoerigkeiten.filter((z) => z.postenId !== id) : [];
+      // Regel und Sperren: postenLoeschFolgen in src/toepfe.js (Spec 008).
+      const folgen = eigener ? postenLoeschFolgen(eigener, id, [...bewegungen.values()]) : null;
       let bleibt = null;
-      if (eigener && andere.length === 0) {
+      if (eigener && !folgen.topfBleibt) {
         if (inOffenerSchuld({ art: 'topf', id: eigener.id }, toepfeMitBewegungen())) {
           throw new RangeError('Der Topf hat noch offene Schulden');
         }
       } else if (eigener) {
-        const rechnung = [...bewegungen.values()].some(
-          (b) => b.topfId === eigener.id && b.art === 'auszahlung' && b.postenId === id,
-        );
-        if (rechnung) throw new RangeError('Für den Posten sind Rechnungen im Topf erfasst');
-        bleibt = { ...eigener, zugehoerigkeiten: andere };
-        if (fruehesterAbMonat(andere) !== eigener.startMonat || ersterMonatOhnePosten(bleibt) !== null) {
-          throw new RangeError('Der Topf hätte sonst einen Monat ohne Posten');
-        }
+        if (folgen.rechnungen > 0) throw new RangeError('Für den Posten sind Rechnungen im Topf erfasst');
+        if (folgen.luecke !== null) throw new RangeError('Der Topf hätte sonst einen Monat ohne Posten');
+        bleibt = { ...eigener, zugehoerigkeiten: eigener.zugehoerigkeiten.filter((z) => z.postenId !== id) };
       }
       posten.delete(id);
       for (const schluessel of [...ist.keys()]) {
