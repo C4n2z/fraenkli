@@ -921,8 +921,8 @@ a.blaettern:hover {
    Monat gleich ist: bei «Monatlich» oder mit «Monatlich ansparen». Nie beim
    Restposten. Ohne :has bleibt der Schalter sichtbar; der Server setzt dann
    false, wo er nicht möglich ist. */
-.formular:has(#zyklus-rest:checked) .feld-fest,
-.formular:not(:has(#zyklus-monatlich:checked)):not(:has(#feld-ansparen:checked)) .feld-fest {
+.formular:has(#zyklus-rest:checked) .feld-fester-betrag,
+.formular:not(:has(#zyklus-monatlich:checked)):not(:has(#feld-ansparen:checked)) .feld-fester-betrag {
   display: none;
 }
 

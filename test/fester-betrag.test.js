@@ -159,7 +159,7 @@ test('Formular «neu»: Schalter mit Hilfetext, aus, zwischen Rhythmus-Block und
   const body = await (await fetch(`${baseUrl}/budgetposten/neu`)).text();
   assert.match(
     body,
-    /<\/fieldset>\s*<div class="feld feld-fest">\s*<label class="auswahl"><input type="checkbox" name="fest" id="feld-fest" value="ja" aria-describedby="hilfe-fest"> Fester Betrag jeden Monat<\/label>\s*<p class="hilfe" id="hilfe-fest">Zum Beispiel ein Dauerauftrag. Dann kann «Wie geplant übernehmen» den Betrag vorschlagen.<\/p>\s*<\/div>\s*<div class="feld">\s*<label for="feld-abMonat">/,
+    /<\/fieldset>\s*<div class="feld feld-fester-betrag">\s*<label class="auswahl"><input type="checkbox" name="fest" id="feld-fest" value="ja" aria-describedby="hilfe-fest"> Fester Betrag jeden Monat<\/label>\s*<p class="hilfe" id="hilfe-fest">Zum Beispiel ein Dauerauftrag. Dann kann «Wie geplant übernehmen» den Betrag vorschlagen.<\/p>\s*<\/div>\s*<div class="feld">\s*<label for="feld-abMonat">/,
   );
 });
 
@@ -241,6 +241,6 @@ test('CSS: Schalter nur sichtbar, wenn fest möglich ist', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8').replaceAll('\r\n', '\n');
   assert.match(
     css,
-    /\.formular:has\(#zyklus-rest:checked\) \.feld-fest,\n\.formular:not\(:has\(#zyklus-monatlich:checked\)\):not\(:has\(#feld-ansparen:checked\)\) \.feld-fest \{\n {2}display: none;\n\}/,
+    /\.formular:has\(#zyklus-rest:checked\) \.feld-fester-betrag,\n\.formular:not\(:has\(#zyklus-monatlich:checked\)\):not\(:has\(#feld-ansparen:checked\)\) \.feld-fester-betrag \{\n {2}display: none;\n\}/,
   );
 });

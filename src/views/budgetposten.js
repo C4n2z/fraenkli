@@ -260,7 +260,7 @@ function postenFormular({ eingabe, fehler, heute, action, abText, abHilfe, gepla
           <p class="hilfe" id="hilfe-ansparen">Fränkli verteilt den Betrag auf die Monate. Passend zu einem Dauerauftrag in einen Space.</p>
         </div>
       </fieldset>
-      <div class="feld feld-fest">
+      <div class="feld feld-fester-betrag">
         <label class="auswahl"><input type="checkbox" name="fest" id="feld-fest" value="ja"${fest} aria-describedby="hilfe-fest"> ${FEST_KNOPF}</label>
         <p class="hilfe" id="hilfe-fest">${escapeHtml(FEST_HILFE)}</p>
       </div>
