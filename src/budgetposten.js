@@ -17,12 +17,16 @@
 //     rest: true | false (Spec 005). true: Der Posten bekommt ab abMonat den
 //           Rest. Dann ist zyklus 'monatlich' und betrag null; das Soll
 //           rechnet src/rest.js. Fehlt das Feld (ältere Daten), gilt false.
+//     fest: true | false (Spec 007). true: «Fester Betrag jeden Monat», das
+//           Ist ist normalerweise genau das Soll (z. B. ein Dauerauftrag).
+//           Nur möglich, wenn das Soll jeden Monat gleich ist (siehe
+//           festMoeglich). Fehlt das Feld (ältere Daten), gilt false.
 //   }, …]
 // }
 // Höchstens ein Posten darf überhaupt Soll-Stände mit rest: true haben
 // (siehe andererRestposten).
 // sollStaende ist immer nach abMonat aufsteigend sortiert. Betrag, Rhythmus,
-// Fälligkeitsmonat, Ansparen und Rest haben so einen gemeinsamen Verlauf: Eine
+// Fälligkeitsmonat, Ansparen, Rest und Fest haben so einen gemeinsamen Verlauf: Eine
 // Änderung gilt ab einem Monat, frühere Monate bleiben, wie sie waren.
 
 const { randomUUID } = require('node:crypto');
@@ -56,9 +60,11 @@ function nameVergleichswert(name) {
 
 // Prüft die Eingaben aus dem Formular «neu» oder «ändern».
 //
-// eingabe: { name, betrag, zyklus, faelligkeitsmonat, ansparen, abMonat }
-//          als Texte. ansparen ist 'ja', wenn der Schalter an ist; ein
-//          Schalter, der aus ist, wird vom Browser gar nicht mitgeschickt.
+// eingabe: { name, betrag, zyklus, faelligkeitsmonat, ansparen, fest, abMonat }
+//          als Texte. ansparen und fest sind 'ja', wenn der Schalter an ist;
+//          ein Schalter, der aus ist, wird vom Browser gar nicht mitgeschickt.
+//          fest gilt nur, wo es möglich ist (festMoeglich, Spec 007); sonst
+//          wird es still false, ohne Fehler.
 //          zyklus 'rest' heisst «Bekommt den Rest» (Spec 005): Dann
 //          braucht es weder Betrag noch Fälligkeit; mitgeschickte Werte
 //          werden ignoriert.
@@ -142,6 +148,13 @@ function postenEingabePruefen(
     werte.ansparen = eingabe.ansparen === 'ja';
   }
 
+  // «Fester Betrag jeden Monat» (Spec 007). Wo das Soll nicht jeden Monat
+  // gleich ist, wird ein mitgeschickter Schalter ignoriert.
+  werte.fest =
+    eingabe.fest === 'ja' &&
+    werte.zyklus !== null &&
+    festMoeglich({ rest: werte.rest, zyklus: werte.zyklus, ansparen: werte.ansparen });
+
   // Gilt ab
   if (istGueltigerMonat(eingabe.abMonat)) {
     werte.abMonat = eingabe.abMonat;
@@ -164,12 +177,27 @@ function sollStandAus(werte) {
     faelligkeitsmonat: rest ? null : werte.faelligkeitsmonat,
     ansparen: rest ? null : werte.ansparen,
     rest,
+    fest: !rest && werte.fest === true,
   };
 }
 
 // Bekommt dieser Soll-Stand den Rest? Fehlt das Feld, nein.
 function istRestStand(stand) {
   return Boolean(stand) && stand.rest === true;
+}
+
+// Ist das Soll dieses Stands jeden Monat gleich, so dass «Fester Betrag jeden
+// Monat» möglich ist (Spec 007)? Ja bei monatlich und bei den anderen
+// Rhythmen mit Ansparen. Nein beim Restposten und ohne Ansparen: Dort gibt es
+// nur im Fälligkeitsmonat ein Soll.
+function festMoeglich(stand) {
+  if (istRestStand(stand)) return false;
+  return stand.zyklus === 'monatlich' || stand.ansparen === true;
+}
+
+// Hat dieser Soll-Stand einen festen Betrag? Fehlt das Feld, nein.
+function istFestStand(stand) {
+  return Boolean(stand) && stand.fest === true;
 }
 
 // Hat der Posten irgendwann einen Soll-Stand mit «bekommt den Rest»?
@@ -194,7 +222,8 @@ function neuerPosten(werte) {
 }
 
 // Haben zwei Soll-Stände dieselben Werte (Betrag, Rhythmus,
-// Fälligkeitsmonat, Ansparen, Rest)? abMonat zählt dabei nicht.
+// Fälligkeitsmonat, Ansparen, Rest, Fest)? abMonat zählt dabei nicht.
+// Fest zählt mit, sonst würde ein reines Umschalten nicht gespeichert.
 // Zwei Rest-Stände haben beide keinen Betrag und sind damit gleich.
 function sollWerteGleich(a, b) {
   if (!a || !b) return false;
@@ -204,14 +233,15 @@ function sollWerteGleich(a, b) {
     (rest ? a.betrag === null && b.betrag === null : betraegeGleich(a.betrag, b.betrag)) &&
     a.zyklus === b.zyklus &&
     a.faelligkeitsmonat === b.faelligkeitsmonat &&
-    a.ansparen === b.ansparen
+    a.ansparen === b.ansparen &&
+    istFestStand(a) === istFestStand(b)
   );
 }
 
 // Gibt einen geänderten Posten zurück. Der übergebene Posten bleibt unverändert.
 //
 // Der Name wird einfach ersetzt (ohne Verlauf). Betrag, Rhythmus,
-// Fälligkeitsmonat, Ansparen und Rest haben einen Verlauf: Sind alle Werte
+// Fälligkeitsmonat, Ansparen, Rest und Fest haben einen Verlauf: Sind alle Werte
 // gleich wie im Soll-Stand, der im gewählten Monat ohnehin gilt, ändert sich nichts.
 // Sonst gilt ein neuer Soll-Stand ab diesem Monat. Spätere, schon geplante
 // Soll-Stände bleiben bestehen.
@@ -360,6 +390,8 @@ module.exports = {
   sollStandSetzen,
   sollWerteGleich,
   istRestStand,
+  festMoeglich,
+  istFestStand,
   hatRestStaende,
   andererRestposten,
   bekommtRestIn,

@@ -26,6 +26,9 @@
 // - Spec 006, Monatsansicht: Strom mit Auszahlung im Februar 2027 (dort
 //   fällig: «Rechnung Februar 2027 bezahlt»); Rechtsschutz im März 2027
 //   fällig ohne Auszahlung (Block «Diesen Monat fällig»)
+// - Spec 007: Miete, Streaming, Notgroschen, Neues Velo, Rechtsschutz und
+//   Strom haben einen festen Betrag jeden Monat (Daueraufträge); Mobilität,
+//   Haftpflicht und Zahnarzt nicht. Die Postenliste zeigt beide Fälle.
 // Die Summe «Übrig» im Dezember 2026 bleibt trotzdem positiv, damit die
 // Monatsansicht den normalen Kopf zeigt.
 //
@@ -96,6 +99,9 @@ const jaehrlich = (faelligkeitsmonat) => ({ zyklus: 'jaehrlich', faelligkeitsmon
 // Mit «monatlich ansparen»: erscheint jeden Monat mit dem Monatsanteil.
 const ansparen = (zyklus, faelligkeitsmonat) => ({ zyklus, faelligkeitsmonat, ansparen: true });
 
+// «Fester Betrag jeden Monat» (Spec 007).
+const FEST = { fest: true };
+
 function posten(id, name, sollStaende) {
   return { id, name, sollStaende };
 }
@@ -108,16 +114,16 @@ const POSTEN = [
     stand(80000),
     restStand(MONAT_REST),
   ]),
-  posten(ID.miete, 'Miete', [stand(185000), stand(192000, { abMonat: '2027-04' })]),
+  posten(ID.miete, 'Miete', [stand(185000, FEST), stand(192000, { abMonat: '2027-04', ...FEST })]),
   posten(ID.mobilitaet, 'Mobilität', [stand(15000)]),
-  posten(ID.velo, 'Neues Velo', [stand(15000)]),
-  posten(ID.notgroschen, 'Notgroschen', [stand(10000)]),
+  posten(ID.velo, 'Neues Velo', [stand(15000, FEST)]),
+  posten(ID.notgroschen, 'Notgroschen', [stand(10000, FEST)]),
   posten(ID.rechtsschutz, 'Rechtsschutz', [
-    stand(24000, ansparen('jaehrlich', 3)),
-    stand(2000, { abMonat: '2027-04' }),
+    stand(24000, { ...ansparen('jaehrlich', 3), ...FEST }),
+    stand(2000, { abMonat: '2027-04', ...FEST }),
   ]),
-  posten(ID.strom, 'Strom', [stand(25500, ansparen('quartal', 2))]),
-  posten(ID.streaming, 'Streaming', [stand(3500)]),
+  posten(ID.strom, 'Strom', [stand(25500, { ...ansparen('quartal', 2), ...FEST })]),
+  posten(ID.streaming, 'Streaming', [stand(3500, FEST)]),
   posten(ID.versicherung, 'Versicherung', [stand(120000, jaehrlich(3))]),
   posten(ID.zahnarzt, 'Zahnarzt', [stand(30000, ansparen('halbjahr', 6))]),
 ];

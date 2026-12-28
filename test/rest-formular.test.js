@@ -21,6 +21,7 @@ const stand = (abMonat, rappen) => ({
   faelligkeitsmonat: null,
   ansparen: null,
   rest: false,
+  fest: false,
 });
 const restStand = (abMonat) => ({
   abMonat,
@@ -29,6 +30,7 @@ const restStand = (abMonat) => ({
   faelligkeitsmonat: null,
   ansparen: null,
   rest: true,
+  fest: false,
 });
 
 const MELDUNG_ZWEITER = 'Nur ein Posten kann den Rest bekommen. Das ist schon «Lebensmittel».';
